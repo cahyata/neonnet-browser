@@ -93,6 +93,7 @@ private:
         std::vector<char> buffer;
         int retries = 0, request = 0;
         long long asked = 0;    // where the present request begins
+        long long failedAt = 0; // how far the part was when a request for it last failed
         bool whole = false;     // it asks for the whole file
         bool active = false, done = false;
     };

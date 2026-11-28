@@ -237,6 +237,27 @@ void BrokenConnections() {
     CHECK(dead.net.last == 4);
     CHECK(dead.transfer.state() == State::Failed && dead.disk.aborted && dead.ends == std::vector<State>{ State::Failed });
 
+    // tries that bring the file further do not use them up
+    Server flaky(4 * MB, 1);
+    flaky.transfer.Start();
+    for (int i = 0; i < 40 && flaky.transfer.state() == State::Running; i++) {
+        const int id = flaky.net.last;
+        flaky.Send(id, 200 * KB);
+        flaky.Close(id);
+    }
+    CHECK(flaky.Complete());
+
+    // a few bytes each time are no way forward
+    Server trickle(4 * MB, 1);
+    trickle.transfer.Start();
+    int tries = 0;
+    for (; tries < 40 && trickle.transfer.state() == State::Running; tries++) {
+        const int id = trickle.net.last;
+        trickle.Send(id, 10);
+        trickle.Close(id);
+    }
+    CHECK(tries == 4 && trickle.transfer.state() == State::Failed);
+
     // another connection takes over a part that was given up
     Server two(8 * MB, 2);
     two.transfer.Start();

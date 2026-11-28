@@ -42,7 +42,8 @@ void MarkFromInternet(const std::wstring& path) {
 
 constexpr size_t WRITE_IN = 256 * 1024;                  // a part gathers this much before it is written
 constexpr long long WORTH_TAKING = 2 * 1024 * 1024;      // a part with less left is not split again
-constexpr int RETRIES = 3;
+constexpr int RETRIES = 3;                               // tries in a row that may get a part no further
+constexpr long long PROGRESS = 64 * 1024;                // what counts as further
 
 }  // namespace
 
@@ -184,7 +185,7 @@ void Transfer::Start() {
     parts_.resize(n);
     for (int i = 0; i < n; i++) {
         Part& p = parts_[i];
-        p.start = p.pos = (size_ * i) / n;
+        p.start = p.pos = p.failedAt = (size_ * i) / n;
         p.end = i == n - 1 ? size_ - 1 : (size_ * (i + 1)) / n - 1;
         p.active = true;
     }
@@ -285,7 +286,7 @@ void Transfer::PartFinished(int i) {
     const int n = (int)parts_.size();
     auto take = [&](long long from, long long to) {
         Part& p = parts_[i];
-        p.start = p.pos = from;
+        p.start = p.pos = p.failedAt = from;
         p.end = to;
         p.retries = 0;
         p.done = false;
@@ -334,6 +335,8 @@ void Transfer::PartFailed(int i) {
     Flush(i);
     Part& p = parts_[i];
     if (p.pos > p.end) { PartFinished(i); return; }
+    if (p.pos - p.failedAt >= PROGRESS) p.retries = 0;
+    p.failedAt = p.pos;
     if (p.retries < RETRIES) {
         p.retries++;
         Begin(i);
