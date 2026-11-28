@@ -92,6 +92,8 @@ private:
         long long bufferAt = 0;
         std::vector<char> buffer;
         int retries = 0, request = 0;
+        long long asked = 0;    // where the present request begins
+        bool whole = false;     // it asks for the whole file
         bool active = false, done = false;
     };
     void Begin(int i);
@@ -101,6 +103,7 @@ private:
     void PartFailed(int i);
     void End(State result);
     int PartOf(int request) const;
+    bool Answers(const Part& part, int status, const std::wstring& contentRange) const;
 
     Network& network_;
     Disk& disk_;

@@ -273,6 +273,39 @@ void ServersThatIgnoreTheRange() {
     CHECK(extra.transfer.received() == 512 * KB);
 }
 
+void WrongParts() {
+    // an answer that is not the part asked for is not written anywhere
+    for (const wchar_t* answer : { L"bytes 0-4194303/8388608", L"bytes 4194305-8388607/8388608", L"bytes 4194304-8388607/9000000", L"", L"nonsense" }) {
+        Server s(8 * MB, 2);
+        s.transfer.Start();
+        s.transfer.Data(2, 206, answer, s.content.data(), 100 * KB);
+        CHECK(s.transfer.received() == 0 && !s.net.asked[2].open);
+        CHECK(s.net.At(4 * MB) == 3);   // asked for again
+    }
+    // the right start is enough: a server may hand out less than was asked for, or not name the size
+    Server less(8 * MB, 2);
+    less.transfer.Start();
+    less.transfer.Data(2, 206, L"bytes 4194304-4200000/8388608", less.content.data() + 4 * MB, 1000);
+    less.transfer.Data(1, 206, L"Bytes 0-100/*", less.content.data(), 100);
+    CHECK(less.transfer.received() == 1100);
+    // a server that only ever sends the start of the file ends in a failed download, not a wrong file
+    Server wrong(8 * MB, 4);
+    wrong.transfer.Start();
+    for (int guard = 0; guard < 100 && !wrong.net.Open().empty(); guard++) {
+        const int id = wrong.net.Open().front();
+        const auto asked = wrong.net.asked[id];
+        if (asked.from == 0) { wrong.Serve(id); continue; }
+        wrong.transfer.Data(id, 206, wrong.Range(0, asked.to - asked.from), wrong.content.data(), 100 * KB);
+    }
+    CHECK(wrong.transfer.state() == State::Failed && !wrong.disk.finished);
+    // "200, the whole file" arrives in many pieces
+    Server whole(300 * KB, 1);
+    whole.transfer.Start();
+    whole.Send(1, -1, 200);
+    CHECK(whole.net.last == 1);
+    CHECK(whole.Complete());
+}
+
 void StoppingEarly() {
     Server s(8 * MB, 4);
     s.transfer.Start();
@@ -371,6 +404,7 @@ void DownloadsTests() {
     AFreeConnectionHelps();
     BrokenConnections();
     ServersThatIgnoreTheRange();
+    WrongParts();
     StoppingEarly();
     Writing();
 }

@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
 ### Fixes
+- A fast download no longer saves a damaged file as finished when a server sends a different part of the file than the one asked for: that part is asked for again, and the download fails if it keeps happening.
 - **Open in system player** works for a video link that forwards to another address: it no longer asks again or saves the file instead.
 - An incognito window never writes the saved passwords: a delete request from it would have erased those of the normal window.
 

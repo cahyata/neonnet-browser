@@ -205,6 +205,8 @@ void Transfer::Begin(int i) {
     Part& p = parts_[i];
     if (p.pos > p.end) { PartFinished(i); return; }
     p.active = true;
+    p.asked = p.pos;
+    p.whole = p.pos == 0 && p.end == size_ - 1;
     p.request = network_.Request(p.pos, p.end);
     if (!p.request) PartFailed(i);
 }
@@ -224,12 +226,23 @@ void Transfer::Flush(int i) {
     disk_.Write(p.bufferAt, std::move(chunk));
 }
 
-void Transfer::Data(int request, int status, const std::wstring&, const char* data, size_t length) {
+// Whether an answer is the one to the part's request. Anything else would end up in the wrong place in
+// the file.
+bool Transfer::Answers(const Part& part, int status, const std::wstring& contentRange) const {
+    // a server that ignores the range may only be believed when the whole file was asked for
+    if (status == 200) return part.whole;
+    if (status != 206) return false;
+    // "bytes first-last/size", the size possibly "*"
+    long long first = -1, last = -1, size = -1;
+    const int read = swscanf_s(contentRange.c_str(), L" %*[bytesBYTES] %lld-%lld/%lld", &first, &last, &size);
+    return read >= 2 && first == part.asked && (read == 2 || size == size_);
+}
+
+void Transfer::Data(int request, int status, const std::wstring& contentRange, const char* data, size_t length) {
     const int i = PartOf(request);
     if (state_ != State::Running || i < 0 || length == 0) return;
     Part& p = parts_[i];
-    // a server that ignores the range may only be believed when the whole file was asked for
-    if (status != 206 && !(status == 200 && p.pos == 0 && p.end == size_ - 1)) {
+    if (!Answers(p, status, contentRange)) {
         Drop(i);
         PartFailed(i);
         return;
