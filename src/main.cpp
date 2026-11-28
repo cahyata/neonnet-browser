@@ -1255,16 +1255,6 @@ static bool HttpsExempt(const std::wstring& h) {
 static bool IsCertError(int code) { return code <= -200 && code >= -219; }
 
 // ---------------------------------------------------------------------------
-// Saved passwords
-//
-// %LOCALAPPDATA%\NeonNet\passwords.dat. Every secret in it is encrypted with Windows DPAPI (the key
-// belongs to the signed-in Windows account; no other user or computer can open the file): a line per
-// saved login holds the site and user name as one encrypted blob and the password as another, and a
-// line per "never save for this site" holds the site as a blob. In memory only the password stays
-// encrypted: it is decrypted for the moment it is filled into a page, and a page never receives it
-// before the user has clicked a saved user name. Incognito windows neither save nor fill.
-
-// ---------------------------------------------------------------------------
 // Built-in Proxy / Tunnel switcher (Opera GX-style per-browser routing)
 // The saved servers are in proxies.h. Here: which one is used, whether the tunnel is on, and the
 // connection. Applies only inside NeonNet via CEF's "proxy" and "webrtc.ip_handling_policy"
