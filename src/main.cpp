@@ -53,6 +53,7 @@
 #include "json.h"
 #include "files.h"
 #include "engines.h"
+#include "newtab.h"
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
@@ -1915,137 +1916,43 @@ static bool KeybindSetFromJson(const std::string& body, std::string& errOut) {
 }
 
 // ---------------------------------------------------------------------------
-// New Tab Scratchpad / Quick Notes & Customizable Speed Dial
+// The new tab page's note and links (newtab.h keeps them)
 
-struct DialItem { std::wstring title, url; };
-static std::mutex g_ntMu;
-static std::wstring g_ntNote;
-static std::vector<DialItem> g_ntDials;
-
-static std::wstring NewTabPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\newtab.dat"; }
-
-static void NewTabSeedDialsLocked() {
-    g_ntDials = {
-        { L"YOUTUBE",   L"https://www.youtube.com" },
-        { L"GITHUB",    L"https://github.com" },
-        { L"WIKIPEDIA", L"https://en.wikipedia.org" },
-        { L"REDDIT",    L"https://www.reddit.com" },
-        { L"GMAIL",     L"https://mail.google.com" },
-        { L"MAPS",      L"https://www.google.com/maps" },
-    };
-}
-
-static bool ValidDialUrl(const std::wstring& u) {
-    if (u.empty() || u.size() > 1024) return false;
-    for (wchar_t c : u) if (c < 0x20 || c == 0x7f) return false;
-    std::wstring low = u;
-    for (auto& c : low) c = (wchar_t)towlower(c);
-    return low.rfind(L"https://", 0) == 0 || low.rfind(L"http://", 0) == 0 || low.rfind(L"file:///", 0) == 0;
-}
-
-static files::Saved& NewTabFile() { static files::Saved file(NewTabPath(), 512 * 1024); return file; }
-
-static void NewTabSaveLocked() {
-    if (g.incognito) return;
-    std::string out = "{\"note\":" + JsonUtf8(g_ntNote) + ",\"dials\":[";
-    for (size_t i = 0; i < g_ntDials.size(); i++) {
-        if (i) out += ",";
-        out += "{\"title\":" + JsonUtf8(g_ntDials[i].title) + ",\"url\":" + JsonUtf8(g_ntDials[i].url) + "}";
-    }
-    out += "]}\n";
-    NewTabFile().Save(out);
-}
-
-static void NewTabLoad() {
-    std::lock_guard<std::mutex> lk(g_ntMu);
-    g_ntNote.clear();
-    NewTabSeedDialsLocked();
-    std::string data;
-    if (NewTabFile().Load(data) != files::Saved::State::Read) return;
-    CefRefPtr<CefValue> v = CefParseJSON(data, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { NewTabFile().Unrecognised(); return; }
+// For newtab.h: a JSON object with "note", "dials" or both, from newtab.dat or from the page.
+static bool DecodeNewTab(const std::string& json, newtab::Document& doc) {
+    CefRefPtr<CefValue> v = CefParseJSON(json, JSON_PARSER_RFC);
+    if (!v || v->GetType() != VTYPE_DICTIONARY) return false;
     CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    bool understood = d->GetSize() == (size_t)d->HasKey("note") + (size_t)d->HasKey("dials");
+    doc.complete = d->GetSize() == (size_t)d->HasKey("note") + (size_t)d->HasKey("dials");
     if (d->HasKey("note")) {
-        if (d->GetType("note") != VTYPE_STRING) understood = false;
-        g_ntNote = d->GetString("note").ToWString();
-        if (g_ntNote.size() > 65536) { g_ntNote.resize(65536); understood = false; }
+        doc.hasNote = true;
+        doc.note = d->GetString("note").ToWString();
+        if (d->GetType("note") != VTYPE_STRING) doc.complete = false;
     }
-    if (d->HasKey("dials") && d->GetType("dials") == VTYPE_LIST) {
-        CefRefPtr<CefListValue> arr = d->GetList("dials");
-        std::vector<DialItem> loaded;
-        size_t i = 0;
-        for (; i < arr->GetSize() && loaded.size() < 18; i++) {
-            if (arr->GetType(i) != VTYPE_DICTIONARY) { understood = false; continue; }
-            CefRefPtr<CefDictionaryValue> it = arr->GetDictionary(i);
-            std::wstring title = it->GetString("title").ToWString();
-            std::wstring url = it->GetString("url").ToWString();
-            if (!ValidDialUrl(url)) { understood = false; continue; }
-            if (title.empty()) title = url;
-            if (title.size() > 60) { title.resize(60); understood = false; }
-            loaded.push_back({ title, url });
-        }
-        if (i < arr->GetSize()) understood = false;
-        g_ntDials = std::move(loaded);
-    } else if (d->HasKey("dials")) understood = false;
-    if (!understood) NewTabFile().Unrecognised();
-}
-
-static std::string NewTabJson() {
-    std::lock_guard<std::mutex> lk(g_ntMu);
-    std::string o = std::string("{\"incognito\":") + (g.incognito ? "true" : "false") +
-                    ",\"note\":" + JsonUtf8(g_ntNote) + ",\"dials\":[";
-    for (size_t i = 0; i < g_ntDials.size(); i++) {
-        if (i) o += ",";
-        o += "{\"title\":" + JsonUtf8(g_ntDials[i].title) + ",\"url\":" + JsonUtf8(g_ntDials[i].url) + "}";
+    if (!d->HasKey("dials")) return true;
+    if (d->GetType("dials") != VTYPE_LIST) { doc.complete = false; return true; }
+    doc.hasDials = true;
+    CefRefPtr<CefListValue> list = d->GetList("dials");
+    for (size_t i = 0; i < list->GetSize(); i++) {
+        if (list->GetType(i) != VTYPE_DICTIONARY) { doc.complete = false; continue; }
+        CefRefPtr<CefDictionaryValue> item = list->GetDictionary(i);
+        doc.dials.push_back({ item->GetString("title").ToWString(), item->GetString("url").ToWString() });
     }
-    return o + "]}";
+    return true;
 }
 
 static bool NewTabSaveNoteFromJson(const std::string& body) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) return false;
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    if (!d->HasKey("note")) return false;
-    std::wstring note = d->GetString("note").ToWString();
-    if (note.size() > 65536) note.resize(65536);
-    std::lock_guard<std::mutex> lk(g_ntMu);
-    g_ntNote = std::move(note);
-    NewTabSaveLocked();
+    newtab::Document doc;
+    if (!DecodeNewTab(body, doc) || !doc.hasNote) return false;
+    newtab::SetNote(std::move(doc.note));
     return true;
 }
 
 static bool NewTabSaveDialsFromJson(const std::string& body, std::string& errOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    if (!d->HasKey("dials") || d->GetType("dials") != VTYPE_LIST) { errOut = "Missing dials list."; return false; }
-    CefRefPtr<CefListValue> arr = d->GetList("dials");
-    std::vector<DialItem> next;
-    for (size_t i = 0; i < arr->GetSize() && next.size() < 18; i++) {
-        if (arr->GetType(i) != VTYPE_DICTIONARY) continue;
-        CefRefPtr<CefDictionaryValue> it = arr->GetDictionary(i);
-        std::wstring title = it->GetString("title").ToWString();
-        std::wstring url = it->GetString("url").ToWString();
-        while (!title.empty() && iswspace(title.front())) title.erase(title.begin());
-        while (!title.empty() && iswspace(title.back())) title.pop_back();
-        while (!url.empty() && iswspace(url.front())) url.erase(url.begin());
-        while (!url.empty() && iswspace(url.back())) url.pop_back();
-        if (!ValidDialUrl(url)) { errOut = "URL must start with http://, https://, or file:///."; return false; }
-        if (title.empty()) title = url;
-        if (title.size() > 60) title.resize(60);
-        next.push_back({ title, url });
-    }
-    std::lock_guard<std::mutex> lk(g_ntMu);
-    g_ntDials = std::move(next);
-    NewTabSaveLocked();
-    return true;
-}
-
-static void NewTabResetDials() {
-    std::lock_guard<std::mutex> lk(g_ntMu);
-    NewTabSeedDialsLocked();
-    NewTabSaveLocked();
+    newtab::Document doc;
+    if (!DecodeNewTab(body, doc)) { errOut = "Invalid JSON payload."; return false; }
+    if (!doc.hasDials) { errOut = "Missing dials list."; return false; }
+    return newtab::SetDials(doc.dials, errOut);
 }
 
 // ---------------------------------------------------------------------------
@@ -4451,14 +4358,14 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         break;
     }
 
-    case Api::NewTab: a.body = NewTabJson(); break;
+    case Api::NewTab: a.body = newtab::Json(); break;
     case Api::NewTabNote: if (!NewTabSaveNoteFromJson(body)) return fail("invalid note payload"); break;
     case Api::NewTabDials: {
         std::string err;
         if (!NewTabSaveDialsFromJson(body, err)) return fail(err);
         break;
     }
-    case Api::NewTabReset: NewTabResetDials(); a.body = NewTabJson(); break;
+    case Api::NewTabReset: newtab::ResetDials(); a.body = newtab::Json(); break;
 
     case Api::EngineSave: {
         std::string err;
@@ -9046,7 +8953,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     if (!g.incognito) PwLoad();
     static commands::FileStorage shortcuts(KeybindsPath());
     commands::Load(shortcuts, g.incognito);
-    NewTabLoad();
+    newtab::Load(DataFolder(), DecodeNewTab, g.incognito);
     engines::Load(DataFolder(), Registry(), g.incognito);
     ProxyLoad();
     SpLoad();

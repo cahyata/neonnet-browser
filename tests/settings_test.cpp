@@ -223,6 +223,7 @@ void CommandsTests();   // commands_test.cpp
 void RequestsTests();   // requests_test.cpp
 void DownloadsTests();  // downloads_test.cpp
 void FilesTests();   // files_test.cpp
+void NewTabTests();   // newtab_test.cpp
 void EnginesTests();   // engines_test.cpp
 
 int main() {
@@ -243,6 +244,7 @@ int main() {
     RequestsTests();
     DownloadsTests();
     FilesTests();
+    NewTabTests();
     EnginesTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
