@@ -215,6 +215,8 @@ In **Settings > SECURITY**:
 
 The `PROXY` button routes NeonNet's own traffic through a SOCKS5, HTTPS or HTTP proxy; other programs are not affected. Add server profiles in **Settings > PROXY TUNNEL** (proxy passwords are encrypted with Windows DPAPI). NeonNet first checks that the server can be reached, so a dead proxy does not cut your connection. **Prevent WebRTC IP leaks** stops WebRTC from going around the tunnel while it is on.
 
+A **user name and password** in a profile are sent to an HTTP or HTTPS proxy server when it asks for them. With a wrong one, pages show SIGNAL LOST: correct it in the settings and reload. SOCKS5 servers that require a login do not work, because the browser engine has no way to log in to them.
+
 ## Theme and language
 
 - **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Toggle NeonNet UI** in the command palette, switches between Dark Synthwave and Light Cyber Paper.
@@ -263,7 +265,7 @@ When a page shows an alert, a question (OK / CANCEL), a box to type in, or asks 
 
 A **permission prompt** appears when a site wants to use your camera, microphone, location, notifications, the clipboard, or another feature of your device. It lists what it wants, and has **ALLOW** and **BLOCK**. Enter blocks; Esc dismisses the question without an answer (the site is told the permission was denied, and may ask again later). Your answer is remembered for that site, also after a restart (an incognito window keeps it only until the window closes), so the same site is not asked twice. Change or forget it with the lock icon in the address bar or at `neonnet://permissions` (see [Site information and permissions](#site-information-and-permissions)).
 
-Not covered: a site that asks for a **user name and password** (HTTP sign-in) fails with a SIGNAL LOST page in this version, because the engine does not hand these requests to NeonNet. File choosers, print and the colour picker are windows of Windows or of Chromium.
+Not covered: NeonNet cannot sign in to a site that asks for a **user name and password** itself (HTTP sign-in); you see the page the site shows when no login is given. File choosers, print and the colour picker are windows of Windows or of Chromium.
 
 ## Pinned tabs and moving tabs
 

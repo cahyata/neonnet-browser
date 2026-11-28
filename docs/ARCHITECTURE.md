@@ -278,7 +278,7 @@ The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page
 
 `Client` is also a `CefJSDialogHandler` and a `CefPermissionHandler`. `OnJSDialog()` (alert, confirm, prompt), `OnBeforeUnloadDialog()`, `OnShowPermissionPrompt()` and `OnRequestMediaAccessPermission()` do not show anything: they put a `DlgReq` (kind, origin, text, and the CEF callback) in a posted `WM_APP_DIALOG` message and return `true`. The window procedure runs `OnDialogMsg()`, which queues the request and shows them one at a time with `ShowDlgReq()`; it then answers the callback (so a callback is never answered from inside the browser's own callback, the same pattern as the right-click menu). `RunDialog()` builds one window class (`NeonNetDialog`): title, message, optional `EDIT` controls and clipped buttons, painted like the menus (`PaintScanlines()` is shared with `PaintMenu()`). It disables the main window (`EnableWindow(FALSE)`) while it runs its own message loop, handles Enter, Esc and Tab itself, and answers `cancelId` when NeonNet closes, so no callback is left open. `g.permMemo` keeps allow/block answers by origin and permission set for the life of the process. Pages of NeonNet itself (`IsUiBrowser()`) never get a prompt: they are answered with "deny", which also stops Chromium's "access other apps on this device" bubble when the toolbar loads a site icon from a local address.
 
-HTTP sign-in is not covered (so the password manager does not cover it either): in this Chrome-style build `CefRequestHandler::GetAuthCredentials()` is never called (a trace in the handler stayed empty), and the request ends with `ERR_INVALID_AUTH_CREDENTIALS` (-338), shown as the SIGNAL LOST page.
+**Logins asked for by a server** reach `GetAuthCredentials()` only because of the `disable-chrome-login-prompt` switch (see [Chromium settings and why](#chromium-settings-and-why)). `ProxyAuthLookup()` answers the proxy server that is in use (`proxies::IsServer()`) with its saved login, and nobody else; after two tries for the same server within three seconds it gives up, so a wrong password ends the request. Chromium keeps a login that worked and asks again only when it is turned down. A website's own request (HTTP sign-in) is not answered: its page for status 401 is shown, and the password manager does not cover it. SOCKS5 logins are not possible: Chromium offers a SOCKS5 server no way to log in. Fast download requests have no login handler of their own and rely on the login Chromium already keeps.
 
 ## Tab order, pinned tabs and session restore
 
@@ -424,6 +424,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 | `disable-extensions` switch | on | Other software (for example download managers) registers Chrome extensions system-wide. Chromium would load them and open their pages as stray Chrome windows. Built-in components such as the PDF viewer keep working. |
 | `background_color` | `#12062c` | No white flash while pages load |
 | Browser style | Alloy (automatic with `SetAsChild`) | A browser without Chrome's own UI, so all UI is NeonNet's |
+| `disable-chrome-login-prompt` switch | on | Without it CEF leaves a server's login request to Chromium's prompt, which these browsers do not have, and `GetAuthCredentials()` is never called: a saved proxy login would never be sent |
 
 ## Auto update
 

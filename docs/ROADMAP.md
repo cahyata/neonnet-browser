@@ -38,7 +38,7 @@ Done without being planned here first (the planned ones are ticked in the lists 
 - [x] **Open unplayable videos in the system player, and warn about DRM** (M, 1.3.0). NeonNet has no H.264 or AAC (patent licences), so such videos are opened in the user's own player from a temporary copy that is deleted afterwards. The status bar warns when a site asks for DRM.
 - [x] **Clear browsing data** (S, 1.4.0). Cookies, site data, cache and history, each for a chosen period.
 - [x] **Permission prompts** (M, 1.6.0). Camera, microphone, location, notifications and similar requests show a NeonNet-themed prompt with allow and block. The choice is remembered per site and can be changed from the lock icon or `neonnet://permissions`. Page alerts and the leave-site question use the same themed window.
-- [ ] **HTTP sign-in dialog** (M). Sites that ask for a user name and password (HTTP Basic) fail with SIGNAL LOST, because the engine never calls `GetAuthCredentials` in this build. Needs another way to get the credentials.
+- [ ] **HTTP sign-in dialog** (M). Sites that ask for a user name and password (HTTP Basic) cannot be signed in to: only their 401 page is shown. `GetAuthCredentials` receives these requests (it answers proxy servers only), so what is missing is the dialog and its answer.
 
 ## Tabs and windows
 

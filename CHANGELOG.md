@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
 ### Fixes
+- The user name and password of a proxy profile were never sent to the proxy server, so a proxy that asks for them did not work. HTTP and HTTPS proxies get them now (the browser engine cannot log in to a SOCKS5 server). A site that asks for a login of its own now shows its own page instead of SIGNAL LOST; NeonNet still cannot sign in to it.
 - Passwords, bookmarks, history and the other lists NeonNet saves could be lost for good: when a file could not be read at start-up (held by another program, or damaged), NeonNet treated the list as empty and wrote over the file at the next change. A file that cannot be opened is now left alone and NeonNet says so; one it cannot fully understand is copied to `.bad` first.
 - Saved passwords and proxy profiles that Windows could not decrypt were deleted at the next change. They stay in the file now.
 - Saved files are forced onto the disk before they replace the old ones, so a power cut is less likely to leave a damaged file.
