@@ -52,6 +52,7 @@
 #include "resource.h"
 #include "json.h"
 #include "files.h"
+#include "engines.h"
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
@@ -410,16 +411,6 @@ static COLORREF SecondaryAccent() {
     return On(Setting::LightMode) ? DarkenForLight(c) : c;
 }
 
-// Search engines for text typed in the address bar. `id` is what is saved in the registry.
-struct SearchEngine { const wchar_t* id; const wchar_t* name; const wchar_t* url; };
-static const SearchEngine SEARCH_ENGINES[] = {
-    { L"google",     L"Google",     L"https://www.google.com/search?q=" },
-    { L"duckduckgo", L"DuckDuckGo", L"https://duckduckgo.com/?q=" },
-    { L"bing",       L"Bing",       L"https://www.bing.com/search?q=" },
-    { L"brave",      L"Brave",      L"https://search.brave.com/search?q=" },
-    { L"ecosia",     L"Ecosia",     L"https://www.ecosia.org/search?q=" },
-};
-static const int SEARCH_ENGINE_COUNT = (int)(sizeof(SEARCH_ENGINES) / sizeof(SEARCH_ENGINES[0]));
 static std::wstring ResolveDohTemplate(const std::wstring& provider, const std::wstring& custom) {
     if (provider == L"custom") return custom;
     for (int i = 0; i < DOH_PROVIDER_COUNT; i++) {
@@ -911,6 +902,9 @@ static void EnsureDefaultWorkspaces() {
     if (!FindWs(g.activeWs)) g.activeWs = g.workspaces.front().id;
 }
 
+// %LOCALAPPDATA%\NeonNet, where the saved files are.
+static std::wstring DataFolder() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME; }
+
 static std::wstring WorkspacesPath() {
     return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\workspaces.txt";
 }
@@ -991,10 +985,7 @@ static void LoadWorkspaces() {
 static std::wstring ProxyStateJson();
 
 static std::wstring ThemeStateJson();
-static void CurrentEngineInfo(std::wstring& idOut, std::wstring& nameOut, std::wstring& urlOut);
-static std::wstring CurrentEngineName();
 static std::wstring SearchUrlFor(const std::wstring& query);
-static std::string EnginesJsonArray(bool includeUrl);
 static void SendState() {
     EnsureDefaultWorkspaces();
     Tab* a = Active();
@@ -1050,12 +1041,11 @@ static void SendState() {
     j += std::wstring(L",\"findCase\":") + (g.findCase ? L"true" : L"false");
     j += L",\"findText\":" + JsonStr(g.findText);
     {
-        std::wstring seId, seName, seUrl;
-        CurrentEngineInfo(seId, seName, seUrl);
-        j += L",\"search\":" + JsonStr(seUrl);
-        j += L",\"searchId\":" + JsonStr(seId);
-        j += L",\"searchName\":" + JsonStr(seName);
-        j += L",\"engines\":" + Wide(EnginesJsonArray(false));
+        const engines::Engine chosen = engines::Current();
+        j += L",\"search\":" + JsonStr(chosen.url);
+        j += L",\"searchId\":" + JsonStr(chosen.id);
+        j += L",\"searchName\":" + JsonStr(chosen.name);
+        j += L",\"engines\":" + Wide(engines::Json(false));
     }
     j += L",\"site\":" + SiteJson(cur);
     j += L",\"splitActive\":" + std::wstring(IsSplitActive() ? L"true" : L"false");
@@ -2059,197 +2049,16 @@ static void NewTabResetDials() {
 }
 
 // ---------------------------------------------------------------------------
-// Custom Search Engines (built-in presets + user-defined engines in engines.dat)
+// Search engines (engines.h keeps them)
 
-struct CustomEngine { std::wstring id, name, url; };
-static std::mutex g_engMu;
-static std::vector<CustomEngine> g_customEngines;
-static int g_customEngNext = 1;
-static std::wstring g_activeEngineId = L"google";
+static std::wstring SearchUrlFor(const std::wstring& query) { return engines::SearchUrl(CefURIEncode(query, false).ToWString()); }
 
-static std::wstring EnginesPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\engines.dat"; }
-
-static bool ValidSearchUrl(const std::wstring& u) {
-    if (u.empty() || u.size() > 500) return false;
-    for (wchar_t c : u) if (c < 0x20 || c == 0x7f) return false;
-    std::wstring low = u;
-    for (auto& c : low) c = (wchar_t)towlower(c);
-    return low.rfind(L"https://", 0) == 0 || low.rfind(L"http://", 0) == 0;
-}
-
-static bool ValidEngineName(const std::wstring& s) {
-    if (s.empty() || s.size() > 40) return false;
-    for (wchar_t c : s) if (c < 0x20 || c == 0x7f) return false;
-    return true;
-}
-
-static files::Saved& EnginesFile() { static files::Saved file(EnginesPath(), 256 * 1024); return file; }
-
-static void EnginesSaveLocked() {
-    if (g.incognito) return;
-    std::string out = "NEONNET-ENGINES 1\n";
-    for (const auto& e : g_customEngines) {
-        out += Utf8(e.id) + "\t" + Utf8(e.name) + "\t" + Utf8(e.url) + "\n";
-    }
-    EnginesFile().Save(out);
-}
-
-static bool EngineExistsLocked(const std::wstring& id) {
-    for (int i = 0; i < SEARCH_ENGINE_COUNT; i++) if (id == SEARCH_ENGINES[i].id) return true;
-    for (const auto& e : g_customEngines) if (id == e.id) return true;
-    return false;
-}
-
-static void EnginesLoad() {
-    std::lock_guard<std::mutex> lk(g_engMu);
-    g_customEngines.clear();
-    g_customEngNext = 1;
-    std::string data;
-    if (EnginesFile().Load(data) == files::Saved::State::Read) {
-        size_t pos = data.find('\n');
-        if (pos != std::string::npos && data.compare(0, pos, "NEONNET-ENGINES 1") == 0) {
-            for (++pos; pos < data.size();) {
-                size_t e = data.find('\n', pos);
-                if (e == std::string::npos) e = data.size();
-                std::string line = data.substr(pos, e - pos);
-                pos = e + 1;
-                if (line.empty()) continue;
-                const size_t before = g_customEngines.size();
-                size_t t1 = line.find('\t'), t2 = (t1 == std::string::npos) ? std::string::npos : line.find('\t', t1 + 1);
-                if (t2 != std::string::npos) {
-                    CustomEngine ce{ Wide(line.substr(0, t1)), Wide(line.substr(t1 + 1, t2 - t1 - 1)), Wide(line.substr(t2 + 1)) };
-                    if (ce.id.rfind(L"c", 0) == 0 && ValidEngineName(ce.name) && ValidSearchUrl(ce.url)) {
-                        int n = _wtoi(ce.id.c_str() + 1);
-                        if (n >= g_customEngNext) g_customEngNext = n + 1;
-                        g_customEngines.push_back(std::move(ce));
-                    }
-                }
-                if (g_customEngines.size() == before) EnginesFile().Unrecognised();
-                if (g_customEngines.size() >= 32) { if (pos < data.size()) EnginesFile().Unrecognised(); break; }
-            }
-        } else EnginesFile().Unrecognised();
-    }
-    std::wstring eid = RegGetString(L"SearchEngine");
-    g_activeEngineId = EngineExistsLocked(eid) ? eid : L"google";
-}
-
-static void CurrentEngineInfo(std::wstring& idOut, std::wstring& nameOut, std::wstring& urlOut) {
-    std::lock_guard<std::mutex> lk(g_engMu);
-    for (int i = 0; i < SEARCH_ENGINE_COUNT; i++) {
-        if (g_activeEngineId == SEARCH_ENGINES[i].id) {
-            idOut = SEARCH_ENGINES[i].id; nameOut = SEARCH_ENGINES[i].name; urlOut = SEARCH_ENGINES[i].url;
-            return;
-        }
-    }
-    for (const auto& e : g_customEngines) {
-        if (g_activeEngineId == e.id) { idOut = e.id; nameOut = e.name; urlOut = e.url; return; }
-    }
-    idOut = SEARCH_ENGINES[0].id; nameOut = SEARCH_ENGINES[0].name; urlOut = SEARCH_ENGINES[0].url;
-}
-
-static std::wstring CurrentEngineName() {
-    std::wstring id, name, url;
-    CurrentEngineInfo(id, name, url);
-    return name;
-}
-
-// The chosen engine's results page for `query`. A custom engine marks the place with %s or
-// {query}, otherwise the query goes at the end (as buildSearchUrl() in chrome.html does).
-static std::wstring SearchUrlFor(const std::wstring& query) {
-    std::wstring id, name, url;
-    CurrentEngineInfo(id, name, url);
-    std::wstring enc = CefURIEncode(query, false).ToWString();
-    for (const wchar_t* mark : { L"%s", L"{query}" }) {
-        size_t p = url.find(mark);
-        if (p == std::wstring::npos) continue;
-        for (; p != std::wstring::npos; p = url.find(mark, p + enc.size())) url.replace(p, wcslen(mark), enc);
-        return url;
-    }
-    return url + enc;
-}
-
-static std::string EnginesJsonArray(bool includeUrl) {
-    std::lock_guard<std::mutex> lk(g_engMu);
-    std::string o = "[";
-    bool first = true;
-    for (int i = 0; i < SEARCH_ENGINE_COUNT; i++) {
-        if (!first) o += ",";
-        first = false;
-        o += "{\"id\":" + JsonUtf8(SEARCH_ENGINES[i].id) + ",\"name\":" + JsonUtf8(SEARCH_ENGINES[i].name) + ",\"custom\":false";
-        if (includeUrl) o += ",\"url\":" + JsonUtf8(SEARCH_ENGINES[i].url);
-        o += "}";
-    }
-    for (const auto& e : g_customEngines) {
-        if (!first) o += ",";
-        first = false;
-        o += "{\"id\":" + JsonUtf8(e.id) + ",\"name\":" + JsonUtf8(e.name) + ",\"custom\":true";
-        if (includeUrl) o += ",\"url\":" + JsonUtf8(e.url);
-        o += "}";
-    }
-    return o + "]";
-}
-
-static bool EngineValidId(const std::wstring& id) {
-    std::lock_guard<std::mutex> lk(g_engMu);
-    return EngineExistsLocked(id);
-}
-
-static bool EngineSelect(const std::wstring& id) {
-    {
-        std::lock_guard<std::mutex> lk(g_engMu);
-        if (!EngineExistsLocked(id)) return false;
-        g_activeEngineId = id;
-    }
-    if (!g.incognito) RegSetBin(L"SearchEngine", REG_SZ, id.c_str(), (DWORD)((id.size() + 1) * sizeof(wchar_t)));
-    return true;
-}
-
+// The settings page's {"id":"","name":"","url":""}: an engine to add or to change.
 static bool EngineSaveFromJson(const std::string& body, std::string& errOut, std::wstring& savedIdOut) {
     CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
     if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
     CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    std::wstring id = d->GetString("id").ToWString();
-    std::wstring name = d->GetString("name").ToWString();
-    std::wstring url = d->GetString("url").ToWString();
-    while (!name.empty() && iswspace(name.front())) name.erase(name.begin());
-    while (!name.empty() && iswspace(name.back())) name.pop_back();
-    while (!url.empty() && iswspace(url.front())) url.erase(url.begin());
-    while (!url.empty() && iswspace(url.back())) url.pop_back();
-    if (!ValidEngineName(name)) { errOut = "Engine name must be 1-40 characters."; return false; }
-    if (!ValidSearchUrl(url)) { errOut = "URL must start with https:// or http:// (use %s for query)."; return false; }
-
-    std::lock_guard<std::mutex> lk(g_engMu);
-    if (!id.empty()) {
-        for (auto& e : g_customEngines) {
-            if (e.id == id) {
-                e.name = name; e.url = url;
-                EnginesSaveLocked();
-                savedIdOut = e.id;
-                return true;
-            }
-        }
-    }
-    if (g_customEngines.size() >= 32) { errOut = "Maximum 32 custom search engines reached."; return false; }
-    CustomEngine ce{ L"c" + std::to_wstring(g_customEngNext++), name, url };
-    savedIdOut = ce.id;
-    g_customEngines.push_back(std::move(ce));
-    g_activeEngineId = savedIdOut;
-    EnginesSaveLocked();
-    if (!g.incognito) RegSetBin(L"SearchEngine", REG_SZ, savedIdOut.c_str(), (DWORD)((savedIdOut.size() + 1) * sizeof(wchar_t)));
-    return true;
-}
-
-static bool EngineDelete(const std::wstring& id) {
-    std::lock_guard<std::mutex> lk(g_engMu);
-    size_t before = g_customEngines.size();
-    g_customEngines.erase(std::remove_if(g_customEngines.begin(), g_customEngines.end(), [&](const CustomEngine& e) { return e.id == id; }), g_customEngines.end());
-    if (g_customEngines.size() == before) return false;
-    if (g_activeEngineId == id) {
-        g_activeEngineId = L"google";
-        if (!g.incognito) RegSetBin(L"SearchEngine", REG_SZ, g_activeEngineId.c_str(), (DWORD)((g_activeEngineId.size() + 1) * sizeof(wchar_t)));
-    }
-    EnginesSaveLocked();
-    return true;
+    return engines::Save(d->GetString("id").ToWString(), d->GetString("name").ToWString(), d->GetString("url").ToWString(), errOut, savedIdOut);
 }
 
 // ---------------------------------------------------------------------------
@@ -3957,7 +3766,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             // one line, shortened, for the menu text
             for (auto& c : sel) if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
             if (sel.size() > 28) { sel.resize(27); sel += L"\x2026"; }
-            model->InsertItemAt(0, MENU_SEARCH_SELECTION, L"Search " + CurrentEngineName() + L" for \"" + sel + L"\"");
+            model->InsertItemAt(0, MENU_SEARCH_SELECTION, L"Search " + engines::Current().name + L" for \"" + sel + L"\"");
             model->InsertSeparatorAt(1);
         }
         if (model->GetCount() > 0) model->AddSeparator();
@@ -4409,9 +4218,8 @@ static bool ProxyDelete(int id) {
 // Settings, and what else the settings page shows. Runs on the IO thread.
 static std::string SettingsJson() {
     auto b = [](bool v) { return v ? "true" : "false"; };
-    std::wstring eid, ename, eurl;
-    CurrentEngineInfo(eid, ename, eurl);
-    std::string o = "{\"searchUrl\":" + JsonUtf8(eurl) + ",\"search\":" + JsonUtf8(eid) + ",\"engines\":" + EnginesJsonArray(true);
+    const engines::Engine chosen = engines::Current();
+    std::string o = "{\"searchUrl\":" + JsonUtf8(chosen.url) + ",\"search\":" + JsonUtf8(chosen.id) + ",\"engines\":" + engines::Json(true);
     std::wstring chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
                             std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
     size_t scriptTotal = 0, scriptEnabled = 0;
@@ -4615,7 +4423,7 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         Setting setting;
         if (settings::Find(key, setting)) ok = settings::Allowed(setting, val);
         // the rest are actions, not settings
-        else if (key == L"search") ok = EngineValidId(val);
+        else if (key == L"search") ok = engines::Exists(val);
         else if (key == L"adsExemptDel" || key == L"trackersExemptDel" || key == L"darkExemptDel" || key == L"cookie3pExemptAdd" || key == L"cookie3pExemptDel") ok = !val.empty() && val.size() < 256;
         else if (key == L"defaultBrowser") ok = (val == L"1");
         else if (key == L"checkUpdate") ok = (val == L"1" || val == L"restart" || val == L"download");
@@ -4657,13 +4465,13 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         std::wstring savedId;
         if (!EngineSaveFromJson(body, err, savedId)) return fail(err);
         SendState();
-        a.body = "{\"ok\":true,\"id\":" + JsonUtf8(savedId) + ",\"engines\":" + EnginesJsonArray(true) + "}";
+        a.body = "{\"ok\":true,\"id\":" + JsonUtf8(savedId) + ",\"engines\":" + engines::Json(true) + "}";
         break;
     }
     case Api::EngineDelete:
-        if (!EngineDelete(QueryParam(query, L"id"))) return fail("engine not found", 404);
+        if (!engines::Remove(QueryParam(query, L"id"))) return fail("engine not found", 404);
         SendState();
-        a.body = "{\"ok\":true,\"engines\":" + EnginesJsonArray(true) + "}";
+        a.body = "{\"ok\":true,\"engines\":" + engines::Json(true) + "}";
         break;
 
     case Api::ProxyTest:   // see ProxyTestResource()
@@ -7188,7 +6996,7 @@ static void OnChromeCommand(const std::wstring& msg) {
         SendState();
     }
     else if (cmd == L"engine.select") {
-        if (EngineSelect(arg)) SendState();
+        if (engines::Select(arg)) SendState();
     }
     else if (cmd == L"palette") OpenPalette();
     else if (cmd == L"split") ExecCmd(Cmd::SplitView);
@@ -8207,8 +8015,11 @@ static void RemoveException(sites::List list, const std::wstring& entry) {
     else sites::Remove(list, entry);
 }
 
+// Where the settings and the other single choices are kept.
+static settings::RegistryStorage& Registry() { static settings::RegistryStorage storage(REG_KEY); return storage; }
+
 static void LoadSettings() {
-    static settings::RegistryStorage storage(REG_KEY);
+    settings::RegistryStorage& storage = Registry();
     settings::Setup setup;
     setup.incognito = g.incognito;
     setup.systemReducedMotion = SystemReducedMotion();
@@ -8227,7 +8038,7 @@ static void ApplySetting(const std::wstring& key, const std::wstring& val) {
     if (settings::Find(key, id)) {
         settings::Set(id, val);
     } else if (key == L"search") {
-        if (EngineSelect(val)) SendState();
+        if (engines::Select(val)) SendState();
     } else if (key == L"checkUpdate") {
         if (val == L"restart") ExecCmd(Cmd::UpdateRestart);
         else if (val == L"download") ExecCmd(Cmd::UpdatePage);
@@ -9236,7 +9047,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     static commands::FileStorage shortcuts(KeybindsPath());
     commands::Load(shortcuts, g.incognito);
     NewTabLoad();
-    EnginesLoad();
+    engines::Load(DataFolder(), Registry(), g.incognito);
     ProxyLoad();
     SpLoad();
     if (On(Setting::BlockAds) || On(Setting::BlockTrackers)) LoadBlocklistAsync();
