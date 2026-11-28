@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Passwords, bookmarks, history and the other lists NeonNet saves could be lost for good: when a file could not be read at start-up (held by another program, or damaged), NeonNet treated the list as empty and wrote over the file at the next change. A file that cannot be opened is now left alone and NeonNet says so; one it cannot fully understand is copied to `.bad` first.
 - Saved passwords and proxy profiles that Windows could not decrypt were deleted at the next change. They stay in the file now.
 - Saved files are forced onto the disk before they replace the old ones, so a power cut is less likely to leave a damaged file.
+- With the interface in Indonesian, the **BERSIHKAN DAFTAR** button of the downloads page and the **HAPUS** button of Clear browsing data turned back into English after a click.
+- After a change of language, pages that were already open still asked for the second click in the old language.
 - A fast download no longer saves a damaged file as finished when a server sends a different part of the file than the one asked for: that part is asked for again, and the download fails if it keeps happening.
 - A fast download from a server that keeps breaking off no longer fails while the file is still arriving: only tries that bring it no further count.
 - Closing NeonNet while a download was being finished could leave it as an unusable `.nnpart` file. NeonNet now waits for the file to be written.
@@ -23,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - An incognito window never writes the saved passwords: a delete request from it would have erased those of the normal window.
 
 ### Under the hood
+- The seven list pages share one script and one style sheet (`ui/common.js`, `ui/common.css`) instead of a copy each.
 - Who may send NeonNet a message, and on which thread it is answered, is decided in one module (`src/requests.cpp`), tested like the others. Everything a NeonNet page changes now happens on the window thread.
 - The download rules and the fast download live in one module (`src/downloads.cpp`), tested against a stand-in server.
 - Passwords, proxy profiles, search engines, the new tab page's note and links, and site permissions each have a module of their own, and every saved file is read and written by one (`src/files.cpp`).
