@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ### Fixes
 - A fast download no longer saves a damaged file as finished when a server sends a different part of the file than the one asked for: that part is asked for again, and the download fails if it keeps happening.
 - A fast download from a server that keeps breaking off no longer fails while the file is still arriving: only tries that bring it no further count.
+- Closing NeonNet while a download was being finished could leave it as an unusable `.nnpart` file. NeonNet now waits for the file to be written.
 - **Open in system player** works for a video link that forwards to another address: it no longer asks again or saves the file instead.
 - An incognito window never writes the saved passwords: a delete request from it would have erased those of the normal window.
 

@@ -8501,10 +8501,20 @@ static bool FastDlCancel(unsigned cefId) {
     return true;
 }
 
-static void FastDlCancelAll() {
+// NeonNet is closing: a download that has all its bytes is put in place, the others are canceled, and
+// each one's writing is waited for. The writing threads die with the process, and what they report would
+// come too late.
+static void FastDlCloseAll() {
     auto copy = g_fastDlJobs;
     for (auto& kv : copy) {
-        if (kv.second) FastDlCancel(kv.first);
+        const std::shared_ptr<FastDlJob> job = kv.second;
+        if (!job) continue;
+        if (job->transfer && job->transfer->state() == downloads::State::Finishing) {
+            job->transfer->Written(job->file->Wait());   // lists it as it ended
+        } else {
+            FastDlCancel(kv.first);
+            if (job->file) job->file->Wait();   // until the unfinished file is gone
+        }
     }
 }
 
@@ -8902,14 +8912,14 @@ static void SavePlacement() {
 
 static void BeginClose() {
     if (g.closing) return;
-    FastDlCancelAll();
     SavePlacement();
+    ShowWindow(g.hwnd, SW_HIDE);   // at once: waiting for a slow disk below must not leave the window hanging
+    FastDlCloseAll();
     store::SaveIfDirty();
     SaveWorkspaces();
     SaveSession();   // before the browsers start closing and take the tabs with them
     SweepTemp();
     g.closing = true;
-    ShowWindow(g.hwnd, SW_HIDE);
     for (auto& t : g.tabs) if (t->browser) t->browser->GetHost()->CloseDevTools();
     std::vector<CefRefPtr<CefBrowser>> all = g_all;
     for (auto& b : all) b->GetHost()->CloseBrowser(true);
