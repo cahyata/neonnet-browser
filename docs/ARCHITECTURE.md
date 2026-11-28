@@ -130,9 +130,33 @@ NeonNet is told things in three ways: its pages ask `https://neonnet.ui/api/...`
 
 Every response carries `X-Frame-Options: DENY`, so websites cannot load NeonNet's pages in a frame.
 
+## Saved files
+
+Everything NeonNet keeps in a file under `%LOCALAPPDATA%\NeonNet` is read and written through `src/files.h` / `files.cpp`:
+
+- **Writing** (`files::Write()`): into `<file>.tmp`, forced onto the disk, then moved over the old file. A crash or a power cut leaves the old file or the new one.
+- **A file that cannot be read** (it exists, but another program holds it, or it is larger than the reader allows): `files::Saved` refuses to save or delete it until it has been read, so changes to that list last only until NeonNet closes. A normal window says so at start-up (`WarnAboutUnreadableFiles()`). A userscript whose file cannot be read blocks changes to all userscripts.
+- **A file that is not understood** (a damaged line, another header, an entry the reader does not keep): the reader calls `Unrecognised()`, and the file is copied to `<file>.bad` (`.bad2`, ... if taken) before it is first replaced. A reader must accept everything its own writer writes, or every start leaves a copy.
+- **Entries that cannot be decrypted** (passwords and proxy profiles) are written back as they are. **DELETE ALL SAVED PASSWORDS** on the passwords page (shown when at least one login is listed) also removes the logins among them.
+
+Each list has a module with its own lock and file, none with CEF or window code, and a test:
+
+| Module | File | Holds |
+|---|---|---|
+| `passwords` (and `secrets`: DPAPI, base64) | `passwords.dat` | saved logins and the sites to save none for |
+| `proxies` | `proxies.dat` | proxy server profiles; the tunnel's state stays in `main.cpp` |
+| `engines` | `engines.dat` | the user's search engines, and which engine is chosen (registry) |
+| `newtab` | `newtab.dat` | the quick note and speed dial; `main.cpp` reads the JSON with CEF and passes it in |
+| `permissions` | `sitepermissions.txt` | what each origin may do; `main.cpp` maps CEF's flags to them and tells Chromium (`OnSiteAnswer()`) |
+| `commands` | `keybindings.dat` | changed shortcuts (see [Commands and shortcuts](#commands-and-shortcuts)) |
+| `store` | `history.txt`, `bookmarks.txt`, `downloads.txt` | history, bookmarks and the downloads list |
+| `userscripts` | `userscripts\` | userscripts |
+
+The workspaces and the session of tabs belong to the window and stay in `main.cpp`.
+
 ## History and bookmarks
 
-`src/store.cpp` keeps both lists in memory and writes them to `%LOCALAPPDATA%\NeonNet\history.txt` and `bookmarks.txt`, one record per line: `unix-time-ms TAB url TAB title`, with tabs, newlines and backslashes escaped. Files are written to a `.tmp` file first and then renamed over the old one, two seconds after a change (`TIMER_SAVE`) and when NeonNet closes. An SRW lock protects the lists, because the UI thread records visits while the IO thread serves the API.
+`src/store.cpp` keeps both lists in memory and writes them to `%LOCALAPPDATA%\NeonNet\history.txt` and `bookmarks.txt`, one record per line: `unix-time-ms TAB url TAB title`, with tabs, newlines and backslashes escaped. They are saved two seconds after a change (`TIMER_SAVE`) and when NeonNet closes (see [Saved files](#saved-files)). An SRW lock protects the lists, because the UI thread records visits while the IO thread serves the API.
 
 - **Recording:** `OnAddressChange` calls `store::Visit()` for http, https and file URLs (also for same-page navigations such as `pushState`). Reloading the newest entry updates its time instead of adding a row. `OnTitleChange` fills in the title. `OnLoadError` removes the visit again with `store::Forget()`.
 - **Limits:** visits older than 90 days, and anything beyond 20,000 visits, are dropped when NeonNet starts.
@@ -204,9 +228,9 @@ The same wrapper reports a dock side choice (`setPreference currentDockState`, a
 
 ## Site permissions and the lock panel
 
-`PERM_DEFS` lists the permissions NeonNet knows (key, label, the CEF permission and media flags that mean it). `PermKeys()` turns a request (`OnShowPermissionPrompt` or `OnRequestMediaAccessPermission`) into keys. `ShowDlgReq()` first looks each key up in the store (`g_sp`, origin -> key -> 1 allow / 2 block, guarded by `g_spMu`): any block denies, all allowed accepts, otherwise the themed dialog asks and the answer is stored for every key of the request. The store is `sitepermissions.txt` next to the password file (a plain list: origin, key, value; loaded by `SpLoad()`, not read or written in an incognito window).
+`src/permissions.cpp` lists the permissions NeonNet knows (key, label, question) and keeps the answers in `sitepermissions.txt` (a plain list: origin, key, 1 allow or 2 block), which an incognito window neither reads nor writes. `PERM_FLAGS` in `main.cpp` says which CEF permission and media flags mean each of them, and `PermKeys()` turns a request (`OnShowPermissionPrompt` or `OnRequestMediaAccessPermission`) into keys. `ShowDlgReq()` first looks each key up (`permissions::Get()`): any block denies, all allowed accepts, otherwise the themed dialog asks and the answer is stored for every key of the request. The module reports every change, and `OnSiteAnswer()` passes the JavaScript and pop-up answers on to Chromium's content settings.
 
-`SendState()` adds `site` (`SiteJson()`: origin, host, kind secure/insecure/internal, `warn` for a certificate exception, and the permission values) to the state the toolbar gets. The lock panel in `chrome.html` is drawn like the address suggestions (the host makes the toolbar taller through `dropdown`, and clips the toolbar window to its top row plus the panel's x range so the page stays visible beside it). Its buttons send `siteperm\n<key>\n<0|1|2>`; the host applies it to the origin of the page that is shown, never to an address the toolbar names. `opentab` opens a NeonNet page in a new tab. `neonnet://permissions` (`ui/permissions.html`) uses `/api/siteperms`, `/set`, `/reset` and `/clear`, validated with `SpOriginValid()` and `PermKeyValid()`.
+`SendState()` adds `site` (`SiteJson()`: origin, host, kind secure/insecure/internal, `warn` for a certificate exception, and the permission values) to the state the toolbar gets. The lock panel in `chrome.html` is drawn like the address suggestions (the host makes the toolbar taller through `dropdown`, and clips the toolbar window to its top row plus the panel's x range so the page stays visible beside it). Its buttons send `siteperm\n<key>\n<0|1|2>`; the host applies it to the origin of the page that is shown, never to an address the toolbar names. `opentab` opens a NeonNet page in a new tab. `neonnet://permissions` (`ui/permissions.html`) uses `/api/siteperms`, `/set`, `/reset` and `/clear`, validated with `permissions::ValidOrigin()` and `permissions::Find()`.
 
 ## Network speed
 
@@ -246,7 +270,7 @@ What this cannot stop: a page that gets a real click from the user can still use
 
 ## Saved passwords
 
-`passwords.dat` holds one line per login (`E`, an encrypted blob with the site and user name, and an encrypted blob with the password) and one per never-save site (`N`); every blob is `CryptProtectData` output with a fixed entropy string, base64 encoded. In memory the password stays encrypted (`PwEntry::passBlob`) and is decrypted for the moment of filling; the list is guarded by `g_pwMu` because the manager page reads it on the IO thread. An incognito window neither loads nor saves the file. Chromium's own password manager and autofill are turned off with preferences (`credentials_enable_service`, `profile.password_manager_enabled`, `autofill.*`) in both request contexts.
+`passwords.dat` holds one line per login (`E`, an encrypted blob with the site and user name, and an encrypted blob with the password) and one per never-save site (`N`); every blob is `CryptProtectData` output with a fixed entropy string (`secrets::Protect()`; changing the string would make every saved file unreadable), base64 encoded. `src/passwords.cpp` keeps the list: in memory the password stays encrypted and is decrypted for the moment of filling, and the list has a lock because the manager page reads it on the IO thread. An incognito window neither loads nor saves the file. Chromium's own password manager and autofill are turned off with preferences (`credentials_enable_service`, `profile.password_manager_enabled`, `autofill.*`) in both request contexts.
 
 The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page in `OnContextCreated()` next to `MEDIA_HOOK_JS`. It receives two native functions (`send` and `reg`, removed from the global object at once, like the media reporter). It reports a login being sent (a trusted `submit`, click on a button, or Enter in a password field: `isTrusted` is checked), then whether the password field went away on the same page (`ok`) or what the next page shows (`page`, sent by every page). It shows the list of saved user names in a closed shadow root under the field, and fills the fields only when a trusted click on an entry comes back as a `fill` message. The browser process (`Client::OnPw()`) keeps what was typed in `Tab::pw` for 25 seconds, asks only when the login seems to have worked, and works from the frame's address as the browser knows it, never from what the page claims. Replies go to the renderer as the process message `nn.pw`; the renderer keeps the page's receiving function in C++ (`g_pwRecv`, by frame), out of the page's reach. The save question is a `DlgReq::PWSAVE` in the normal dialog queue.
 
@@ -380,7 +404,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 - **Shortcuts:** `OnPreKeyEvent` catches keys before the page does, for every browser (chrome and tabs); see [Commands and shortcuts](#commands-and-shortcuts).
 - **Fullscreen:** combines two sources: `fsUser` from F11, and `fsElement` from the page (for example a video) through `OnFullscreenModeChange`. In fullscreen the window covers the whole monitor and the chrome and status bar are hidden.
 - **Downloads:** see [Downloads](#downloads); progress is also shown in the status bar.
-- **Extensions (Userscripts):** `src/userscripts.cpp` stores `.user.js` scripts and `index.txt` in `%LOCALAPPDATA%\NeonNet\userscripts\` (read-only in incognito windows). `OnLoadStart` injects `@run-at document-start` scripts and `OnLoadEnd` injects `document-end` / `document-idle` scripts into matching `http://` / `https://` main frames with `GM_addStyle`, `localStorage`-scoped `GM_getValue`/`GM_setValue`/`GM_deleteValue`/`GM_listValues`, `GM_openInTab`, `GM_info`, and `GM.*` wrappers, while keeping `neonnet.ui` pages excluded.
+- **Extensions (Userscripts):** `src/userscripts.cpp` stores `.user.js` scripts and `index.txt` in `%LOCALAPPDATA%\NeonNet\userscripts\` (read-only in incognito windows). A new script never takes the file of one the index no longer names. `OnLoadStart` injects `@run-at document-start` scripts and `OnLoadEnd` injects `document-end` / `document-idle` scripts into matching `http://` / `https://` main frames with `GM_addStyle`, `localStorage`-scoped `GM_getValue`/`GM_setValue`/`GM_deleteValue`/`GM_listValues`, `GM_openInTab`, `GM_info`, and `GM.*` wrappers, while keeping `neonnet.ui` pages excluded.
 - **Single instance:** CEF locks the profile folder. A second instance fails in `CefInitialize`, and Chromium forwards its command line to the first instance through `OnAlreadyRunningAppRelaunch`, which opens the URL in a new tab.
 - **New tab page idle pause:** `ui/newtab.html` listens to `visibilitychange` (and checks `document.hidden`) to toggle `html.idle` (`animation-play-state: paused` on `#grid`) and stop the clock interval while the tab is hidden.
 

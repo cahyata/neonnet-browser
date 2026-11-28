@@ -24,6 +24,10 @@ _Avoid_: keybinding, hotkey, accelerator
 A window whose browsing leaves nothing behind once it is closed.
 _Avoid_: private mode, ghost mode
 
+**Saved list**:
+Something NeonNet remembers as a list in a file of its own, such as the saved passwords, the search engines or the history. A **Setting** is a single choice, not a saved list.
+_Avoid_: database, store
+
 ## Websites
 
 **Host**:

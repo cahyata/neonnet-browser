@@ -372,6 +372,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 | Application | `%LOCALAPPDATA%\Programs\NeonNet`, or the folder you chose (an install for all users: `Program Files\NeonNet`) |
 | Profile (cookies, cache, sign-ins, site data) | `%LOCALAPPDATA%\NeonNet\Profile` |
 | Saved passwords (encrypted) | `%LOCALAPPDATA%\NeonNet\passwords.dat` |
+| Proxy profiles (passwords encrypted), search engines, new tab note and speed dial, site permissions, shortcuts, workspaces | `%LOCALAPPDATA%\NeonNet\proxies.dat`, `engines.dat`, `newtab.dat`, `sitepermissions.txt`, `keybindings.dat` and `workspaces.txt` |
 | Tabs of the last session | `%LOCALAPPDATA%\NeonNet\session.txt` |
 | History, bookmarks and downloads list | `%LOCALAPPDATA%\NeonNet\history.txt`, `bookmarks.txt` and `downloads.txt` (plain UTF-8 text) |
 | Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated) |
@@ -379,6 +380,12 @@ Automatic updates only work for the copy installed for this user (in the folder 
 | Downloaded updates (deleted after installing) | `%LOCALAPPDATA%\NeonNet\Updates` |
 | Settings, site exceptions and window position | Registry `HKEY_CURRENT_USER\Software\NeonNet` |
 | Shortcuts | Start menu `NeonNet`, and the desktop if chosen (an install for all users: the shared Start menu and desktop) |
+
+**If one of these files is damaged or cannot be opened**, NeonNet does not throw away what is in it:
+
+- A file it cannot open (another program holds it, for example) is left as it is. The status bar says `CANNOT READ ...` at start-up, and what you change in that list is gone after a restart (userscripts cannot be changed at all until then). Close the other program and restart NeonNet.
+- A file it cannot fully understand is copied to the same name with `.bad` at the end (`.bad2` and so on) before NeonNet writes a new one. To go back, close NeonNet and put the copy in place of the file.
+- Saved passwords and proxy profiles that Windows cannot decrypt (after moving the profile to another Windows account, for example) are not listed, but stay in the file. **DELETE ALL SAVED PASSWORDS** on the passwords page, shown when at least one password is listed, also removes the passwords among them.
 
 Session cookies (cookies without an expiry date) are cleared when NeonNet closes, as in Chrome's default setup. Normal sign-in cookies are kept.
 
