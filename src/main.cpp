@@ -7364,7 +7364,8 @@ static void BroadcastThemeAccent() {
                       std::wstring(On(Setting::HighContrast) ? L"true" : L"false") +
                       L");let s=document.getElementById('nn-accent');if(!s){s=document.createElement('style');s.id='nn-accent';document.head.appendChild(s);}s.textContent=" +
                       JsonStr(Wide(ThemeRuleCss())) +
-                      L";window.__nnSetLang&&window.__nnSetLang(" + JsonStr(Indonesian() ? L"id" : L"en") + L");})();";
+                      L";window.__nnLang=" + JsonStr(Indonesian() ? L"id" : L"en") +
+                      L";window.__nnSetLang&&window.__nnSetLang(window.__nnLang);})();";
     auto push = [&](CefRefPtr<CefBrowser> b) {
         if (b && b->GetMainFrame()) b->GetMainFrame()->ExecuteJavaScript(js, "", 0);
     };
