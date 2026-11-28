@@ -1297,6 +1297,7 @@ static int g_pwNextId = 1;
 static std::wstring PwPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\passwords.dat"; }
 
 static void PwSaveLocked() {
+    if (g.incognito) return;   // it never loads the file: saving would replace it with what this window has
     std::string text = "NEONNET-PASSWORDS 1\n";
     for (auto& e : g_pw) {
         std::string hdr;
