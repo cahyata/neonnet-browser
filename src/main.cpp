@@ -8432,6 +8432,17 @@ static std::unordered_set<unsigned> g_fastDlOwned;
 
 static void StartSegmentRequest(std::shared_ptr<FastDlJob> job, int idx);
 
+// What Windows looks at before it runs a downloaded program or the macros in a document (the "mark of
+// the web"). Chromium sets it on the files it writes itself; a fast download has to do the same.
+static void MarkFromInternet(const std::wstring& path) {
+    HANDLE h = CreateFileW((path + L":Zone.Identifier").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;   // a drive that cannot hold the mark (FAT32)
+    static const char ZONE[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
+    DWORD written = 0;
+    WriteFile(h, ZONE, sizeof(ZONE) - 1, &written, nullptr);
+    CloseHandle(h);
+}
+
 static void StartDiskWorker(const std::shared_ptr<FastDlJob>& job) {
     if (!job || job->diskStarted) return;
     job->diskStarted = true;
@@ -8470,6 +8481,7 @@ static void StartDiskWorker(const std::shared_ptr<FastDlJob>& job) {
             } else if (cmd.type == DiskWriteCmd::CMD_FINISH_OK) {
                 CloseHandle(hf);
                 hf = INVALID_HANDLE_VALUE;
+                MarkFromInternet(job->partPath);   // before the file appears under its name
                 bool ok = !job->diskError.load() &&
                           MoveFileExW(job->partPath.c_str(), job->targetPath.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
                 if (!ok) DeleteFileW(job->partPath.c_str());

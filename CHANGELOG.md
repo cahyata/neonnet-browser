@@ -7,9 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ### Security
 - A web page could read the password saved for its own site without anyone clicking anything, so any script running on that site could take it. A page can no longer reach the list of saved passwords or click it itself.
 - A web page could make NeonNet download a video or audio file and open it in your media player on its own. That now needs a real click on the page.
+- Files from fast (multi-connection) downloads were not marked as coming from the internet, so Windows ran downloaded programs without its SmartScreen warning and Office did not block their macros. They are marked now. Files downloaded with NeonNet 1.10.0 to 1.11.1 stay unmarked.
+- The downloads page no longer offers to open a program or script whose name ends in a dot or a space, and also refuses Python scripts, add-ins, app packages and similar files.
 - Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
 ### Fixes
+- **Open in system player** works for a video link that forwards to another address: it no longer asks again or saves the file instead.
 - An incognito window never writes the saved passwords: a delete request from it would have erased those of the normal window.
 
 ### Under the hood
