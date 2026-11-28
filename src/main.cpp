@@ -55,6 +55,8 @@
 #include "engines.h"
 #include "newtab.h"
 #include "permissions.h"
+#include "passwords.h"
+#include "secrets.h"
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
@@ -1261,152 +1263,6 @@ static bool IsCertError(int code) { return code <= -200 && code >= -219; }
 // encrypted: it is decrypted for the moment it is filled into a page, and a page never receives it
 // before the user has clicked a saved user name. Incognito windows neither save nor fill.
 
-static const BYTE PW_ENTROPY[] = "NeonNet passwords v1";
-
-static bool DpProtect(const std::string& plain, std::string& blob) {
-    DATA_BLOB in{ (DWORD)plain.size(), (BYTE*)plain.data() }, ent{ (DWORD)(sizeof(PW_ENTROPY) - 1), (BYTE*)PW_ENTROPY }, out{};
-    if (!CryptProtectData(&in, L"NeonNet", &ent, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return false;
-    blob.assign((const char*)out.pbData, out.cbData);
-    LocalFree(out.pbData);
-    return true;
-}
-static bool DpUnprotect(const std::string& blob, std::string& plain) {
-    DATA_BLOB in{ (DWORD)blob.size(), (BYTE*)blob.data() }, ent{ (DWORD)(sizeof(PW_ENTROPY) - 1), (BYTE*)PW_ENTROPY }, out{};
-    if (!CryptUnprotectData(&in, nullptr, &ent, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)) return false;
-    plain.assign((const char*)out.pbData, out.cbData);
-    SecureZeroMemory(out.pbData, out.cbData);
-    LocalFree(out.pbData);
-    return true;
-}
-static std::string B64(const std::string& s) { return CefBase64Encode(s.data(), s.size()).ToString(); }
-static bool UnB64(const std::string& s, std::string& out) {
-    CefRefPtr<CefBinaryValue> b = CefBase64Decode(s);
-    if (!b) return false;
-    out.assign(b->GetSize(), '\0');
-    if (!out.empty()) b->GetData(&out[0], out.size(), 0);
-    return true;
-}
-
-struct PwEntry { int id = 0; std::wstring origin, user; std::string passBlob; };
-static std::mutex g_pwMu;                 // the settings page reads the list on the IO thread
-static std::vector<PwEntry> g_pw;
-static std::set<std::wstring> g_pwNever;
-static std::vector<std::string> g_pwKept;   // lines of the file that cannot be decrypted: written back as they are
-static int g_pwNextId = 1;
-
-static std::wstring PwPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\passwords.dat"; }
-
-static files::Saved& PwFile() { static files::Saved file(PwPath(), 16 * 1024 * 1024); return file; }
-
-static void PwSaveLocked() {
-    if (g.incognito) return;   // it never loads the file: saving would replace it with what this window has
-    std::string text = "NEONNET-PASSWORDS 1\n";
-    for (auto& e : g_pw) {
-        std::string hdr;
-        if (DpProtect(Utf8(e.origin) + "\x1f" + Utf8(e.user), hdr)) text += "E\t" + B64(hdr) + "\t" + B64(e.passBlob) + "\n";
-    }
-    for (auto& o : g_pwNever) {
-        std::string b;
-        if (DpProtect(Utf8(o), b)) text += "N\t" + B64(b) + "\n";
-    }
-    for (const auto& line : g_pwKept) text += line + "\n";
-    PwFile().Save(text);
-}
-
-static void PwLoad() {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    g_pw.clear(); g_pwNever.clear(); g_pwKept.clear();
-    std::string data;
-    if (PwFile().Load(data) != files::Saved::State::Read) return;
-    size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-PASSWORDS 1") != 0) { PwFile().Unrecognised(); return; }
-    for (++pos; pos < data.size();) {
-        size_t e = data.find('\n', pos);
-        if (e == std::string::npos) e = data.size();
-        std::string line = data.substr(pos, e - pos);
-        pos = e + 1;
-        if (line.empty()) continue;
-        std::vector<std::string> f;
-        for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
-        std::string hdr, plain;
-        const bool entry = f.size() == 3 && f[0] == "E", never = f.size() == 2 && f[0] == "N";
-        if (!entry && !never) {
-            PwFile().Unrecognised();
-        } else if (!UnB64(f[1], hdr) || !DpUnprotect(hdr, plain)) {
-            // another Windows account's, or Windows cannot get at the key now: not ours to throw away
-            g_pwKept.push_back(line);
-        } else if (entry) {
-            size_t sep = plain.find('\x1f');
-            PwEntry en;
-            en.id = g_pwNextId++;
-            en.origin = Wide(plain.substr(0, sep));
-            en.user = sep == std::string::npos ? L"" : Wide(plain.substr(sep + 1));
-            if (UnB64(f[2], en.passBlob) && !en.origin.empty()) g_pw.push_back(std::move(en));
-            else PwFile().Unrecognised();
-        } else g_pwNever.insert(Wide(plain));
-        if (g_pw.size() > 5000) { PwFile().Unrecognised(); break; }
-    }
-}
-
-static std::vector<std::wstring> PwUsers(const std::wstring& origin) {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    std::vector<std::wstring> v;
-    for (auto& e : g_pw) if (e.origin == origin) v.push_back(e.user);
-    return v;
-}
-static bool PwFind(const std::wstring& origin, const std::wstring& user, std::wstring& pass) {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    for (auto& e : g_pw) {
-        if (e.origin != origin || e.user != user) continue;
-        std::string plain;
-        if (!DpUnprotect(e.passBlob, plain)) return false;
-        pass = Wide(plain);
-        SecureZeroMemory(&plain[0], plain.size());
-        return true;
-    }
-    return false;
-}
-static bool PwHas(const std::wstring& origin, const std::wstring& user) {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    for (auto& e : g_pw) if (e.origin == origin && e.user == user) return true;
-    return false;
-}
-static bool PwNeverHas(const std::wstring& origin) { std::lock_guard<std::mutex> lk(g_pwMu); return g_pwNever.count(origin) != 0; }
-static bool PwSame(const std::wstring& origin, const std::wstring& user, const std::wstring& pass) {
-    std::wstring cur;
-    if (!PwFind(origin, user, cur)) return false;
-    bool same = cur == pass;
-    SecureZeroMemory(&cur[0], cur.size() * sizeof(wchar_t));
-    return same;
-}
-static void PwStore(const std::wstring& origin, const std::wstring& user, const std::wstring& pass) {
-    std::string blob;
-    if (!DpProtect(Utf8(pass), blob)) return;
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    for (auto& e : g_pw) if (e.origin == origin && e.user == user) { e.passBlob = blob; PwSaveLocked(); return; }
-    if (g_pw.size() >= 5000) return;
-    PwEntry en; en.id = g_pwNextId++; en.origin = origin; en.user = user; en.passBlob = blob;
-    g_pw.push_back(std::move(en));
-    PwSaveLocked();
-}
-static void PwDelete(int id) {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    g_pw.erase(std::remove_if(g_pw.begin(), g_pw.end(), [&](const PwEntry& e) { return e.id == id; }), g_pw.end());
-    PwSaveLocked();
-}
-static void PwNeverAdd(const std::wstring& origin) { std::lock_guard<std::mutex> lk(g_pwMu); g_pwNever.insert(origin); PwSaveLocked(); }
-static void PwNeverRemove(const std::wstring& origin) { std::lock_guard<std::mutex> lk(g_pwMu); g_pwNever.erase(origin); PwSaveLocked(); }
-static void PwClear() {   // every saved password, also those that cannot be decrypted
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    g_pw.clear();
-    g_pwKept.erase(std::remove_if(g_pwKept.begin(), g_pwKept.end(), [](const std::string& line) { return line[0] == 'E'; }), g_pwKept.end());
-    PwSaveLocked();
-}
-static size_t PwCount() { std::lock_guard<std::mutex> lk(g_pwMu); return g_pw.size(); }
-static std::string PwJsonList();   // below, next to JsonUtf8
-
-static std::string PwJsonList();   // below, next to JsonUtf8
-
 // ---------------------------------------------------------------------------
 // Built-in Proxy / Tunnel switcher (Opera GX-style per-browser routing)
 // Profiles live in %LOCALAPPDATA%\NeonNet\proxies.dat with DPAPI-encrypted
@@ -1458,7 +1314,7 @@ static void ProxySaveLocked() {
         std::string hdr;
         std::string meta = Utf8(p.name) + "\x1f" + Utf8(p.scheme) + "\x1f" + Utf8(p.host) + "\x1f" +
                            std::to_string(p.port) + "\x1f" + Utf8(p.user) + "\x1f" + Utf8(p.bypass);
-        if (DpProtect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + B64(hdr) + "\t" + B64(p.passBlob) + "\n";
+        if (secrets::Protect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + secrets::Encode(hdr) + "\t" + secrets::Encode(p.passBlob) + "\n";
     }
     for (const auto& line : g_proxyKept) text += line + "\n";
     ProxyFile().Save(text);
@@ -1497,7 +1353,7 @@ static void ProxyLoad() {
             for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
             std::string hdr, meta;
             const bool entry = f.size() == 4 && f[0] == "P";
-            if (entry && (!UnB64(f[2], hdr) || !DpUnprotect(hdr, meta))) {
+            if (entry && (!secrets::Decode(f[2], hdr) || !secrets::Unprotect(hdr, meta))) {
                 g_proxyKept.push_back(line);
                 g_proxyNextId = std::max(g_proxyNextId, atoi(f[1].c_str()) + 1);   // its number stays taken
                 continue;
@@ -1510,7 +1366,7 @@ static void ProxyLoad() {
                     p.id = std::max(1, atoi(f[1].c_str()));
                     p.name = Wide(m[0]); p.scheme = Wide(m[1]); p.host = Wide(m[2]);
                     p.port = atoi(m[3].c_str()); p.user = Wide(m[4]); p.bypass = Wide(m[5]);
-                    UnB64(f[3], p.passBlob);
+                    secrets::Decode(f[3], p.passBlob);
                     if ((p.scheme == L"socks5" || p.scheme == L"https" || p.scheme == L"http") &&
                         ValidProxyHost(p.host) && p.port >= 1 && p.port <= 65535 && !p.name.empty()) {
                         g_proxyNextId = std::max(g_proxyNextId, p.id + 1);
@@ -1747,7 +1603,7 @@ static bool ProxyAuthLookup(const std::wstring& host, int port, std::wstring& us
         g_proxyAuthBurst = 1;
     }
     std::string plain;
-    if (!act->passBlob.empty() && !DpUnprotect(act->passBlob, plain)) return false;
+    if (!act->passBlob.empty() && !secrets::Unprotect(act->passBlob, plain)) return false;
     userOut = act->user;
     passOut = Wide(plain);
     if (!plain.empty()) SecureZeroMemory(&plain[0], plain.size());
@@ -3620,25 +3476,25 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             if (!QueueDialog(r)) {}   // QueueDialog deletes r when it fails
         };
         if (kind == "list") {
-            std::vector<std::wstring> users = PwUsers(origin);
+            std::vector<std::wstring> users = passwords::Users(origin);
             if (users.empty()) return;
             std::wstring j = L"[";
             for (size_t i = 0; i < users.size(); i++) { if (i) j += L","; j += JsonStr(users[i]); }
             frame->SendProcessMessage(PID_RENDERER, reply("list", j + L"]"));
         } else if (kind == "get") {
             std::wstring user = a->GetString(1).ToWString(), pass;
-            if (!PwFind(origin, user, pass)) return;
+            if (!passwords::Find(origin, user, pass)) return;
             CefRefPtr<CefProcessMessage> m = reply("fill", user);
             m->GetArgumentList()->SetString(2, pass);
             frame->SendProcessMessage(PID_RENDERER, m);
             SecureZeroMemory(&pass[0], pass.size() * sizeof(wchar_t));
         } else if (kind == "submit") {
-            if (!On(Setting::SavePasswords) || PwNeverHas(origin)) return;
+            if (!On(Setting::SavePasswords) || passwords::Never(origin)) return;
             CefRefPtr<CefValue> v = CefParseJSON(a->GetString(1), JSON_PARSER_RFC);
             if (!v || v->GetType() != VTYPE_DICTIONARY) return;
             CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
             std::wstring u = d->GetString("u").ToWString(), p = d->GetString("p").ToWString();
-            if (p.empty() || p.size() > 500 || u.size() > 300 || PwSame(origin, u, p)) return;
+            if (p.empty() || p.size() > 500 || u.size() > 300 || passwords::Same(origin, u, p)) return;
             wipe(t->pw);
             t->pw.origin = origin; t->pw.user = u; t->pw.pass = p; t->pw.at = GetTickCount64();
         } else if (kind == "ok") {
@@ -3891,19 +3747,6 @@ static std::wstring RegGetString(const wchar_t* name);
 static bool AutoUpdateEnabled();
 static bool IsInstalledCopy();
 
-static std::string PwJsonList() {
-    std::lock_guard<std::mutex> lk(g_pwMu);
-    std::string o = "{\"saved\":[";
-    for (size_t i = 0; i < g_pw.size(); i++) {
-        if (i) o += ",";
-        o += "{\"id\":" + std::to_string(g_pw[i].id) + ",\"origin\":" + JsonUtf8(g_pw[i].origin) + ",\"user\":" + JsonUtf8(g_pw[i].user) + "}";
-    }
-    o += "],\"never\":[";
-    bool first = true;
-    for (const auto& n : g_pwNever) { if (!first) o += ","; first = false; o += JsonUtf8(n); }
-    return o + "]}";
-}
-
 static std::string ProxyJsonList() {
     std::lock_guard<std::mutex> lk(g_proxyMu);
     auto b = [](bool v) { return v ? "true" : "false"; };
@@ -3957,7 +3800,7 @@ static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int&
             if (p.id != id) continue;
             std::string nextBlob;
             if (!pass.empty()) {
-                if (!DpProtect(Utf8(pass), nextBlob)) { errOut = "Failed to encrypt password."; return false; }
+                if (!secrets::Protect(Utf8(pass), nextBlob)) { errOut = "Failed to encrypt password."; return false; }
             } else if (keepPass) {
                 nextBlob = p.passBlob;
             }
@@ -3973,7 +3816,7 @@ static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int&
     ProxyProfile np;
     np.id = g_proxyNextId++;
     np.name = name; np.scheme = scheme; np.host = host; np.port = port; np.user = user; np.bypass = bypass;
-    if (!pass.empty() && !DpProtect(Utf8(pass), np.passBlob)) { errOut = "Failed to encrypt password."; return false; }
+    if (!pass.empty() && !secrets::Protect(Utf8(pass), np.passBlob)) { errOut = "Failed to encrypt password."; return false; }
     g_proxyList.push_back(std::move(np));
     if (g_proxyList.size() == 1) g_proxyActiveId = g_proxyList.front().id;
     ProxySaveLocked();
@@ -4022,7 +3865,7 @@ static std::string SettingsJson() {
          ",\"updState\":\"" + updState + "\",\"updPercent\":" + std::to_string(us.percent) + ",\"updVersion\":" + JsonUtf8(us.version) +
          ",\"updResult\":" + JsonUtf8(us.result) + ",\"updError\":" + JsonUtf8(us.error) +
          ",\"defaultBrowser\":" + b(browserreg::IsDefault()) + ",\"strippedCount\":" + std::to_string(g.strippedCount.load()) +
-         ",\"passwordCount\":" + std::to_string(PwCount()) + ",\"blocked\":" + std::to_string(g.blockedCount.load()) +
+         ",\"passwordCount\":" + std::to_string(passwords::Count()) + ",\"blocked\":" + std::to_string(g.blockedCount.load()) +
          ",\"scriptTotal\":" + std::to_string(scriptTotal) + ",\"scriptEnabled\":" + std::to_string(scriptEnabled) +
          ",\"downloadDir\":" + JsonUtf8(DownloadBaseDir(false)) + ",";
     settings::AppendJson(o);
@@ -4152,10 +3995,10 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         break;
     }
 
-    case Api::Passwords: a.body = PwJsonList(); break;
-    case Api::PasswordDelete: PwDelete((int)id); break;
-    case Api::PasswordNeverRemove: PwNeverRemove(QueryParam(query, L"origin")); break;
-    case Api::PasswordClear: PwClear(); break;
+    case Api::Passwords: a.body = passwords::ListJson(); break;
+    case Api::PasswordDelete: passwords::Remove((int)id); break;
+    case Api::PasswordNeverRemove: passwords::NeverRemove(QueryParam(query, L"origin")); break;
+    case Api::PasswordClear: passwords::Clear(); break;
 
     case Api::SitePerms: a.body = permissions::ListJson(); break;
     case Api::SitePermSet:
@@ -6401,7 +6244,7 @@ static void ShowDlgReq(DlgReq& r) {
         st.buttons = { { r.isReload ? L"RELOAD" : L"LEAVE", 1 }, { L"STAY", 0 } }; st.defId = 1; st.cancelId = 0;
         break;
     case DlgReq::PWSAVE: {
-        bool exists = PwHas(r.origin, r.defText);
+        bool exists = passwords::Has(r.origin, r.defText);
         st.title = host + (exists ? L" - UPDATE PASSWORD?" : L" - SAVE PASSWORD?");
         st.message = (exists ? L"Replace the saved password for " : L"Save the password for ") + (r.defText.empty() ? std::wstring(L"this account") : r.defText) +
                      L" on " + r.origin + L"?" + (r.origin.rfind(L"http://", 0) == 0 ? L"\nThis site is not encrypted (http)." : L"") +
@@ -6424,7 +6267,7 @@ static void ShowDlgReq(DlgReq& r) {
     case DlgReq::PROMPT: r.js->Continue(res == 1, st.fields[0].value); break;
     case DlgReq::UNLOAD: r.js->Continue(res == 1, CefString()); break;
     case DlgReq::PWSAVE:
-        if (res == 1) PwStore(r.origin, r.defText, r.secret); else if (res == 2) PwNeverAdd(r.origin);
+        if (res == 1) passwords::Store(r.origin, r.defText, r.secret); else if (res == 2) passwords::NeverAdd(r.origin);
         if (!r.secret.empty()) SecureZeroMemory(&r.secret[0], r.secret.size() * sizeof(wchar_t));
         break;
     case DlgReq::PERM:
@@ -8826,7 +8669,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
         DownloadBaseDir(true);
     }
     EnableDarkMenus();
-    if (!g.incognito) PwLoad();
+    passwords::Load(DataFolder(), g.incognito);
     static commands::FileStorage shortcuts(KeybindsPath());
     commands::Load(shortcuts, g.incognito);
     newtab::Load(DataFolder(), DecodeNewTab, g.incognito);
