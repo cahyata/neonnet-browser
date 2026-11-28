@@ -35,7 +35,7 @@ Since CEF 138, the Chromium sandbox on Windows can only be used through CEF's pr
 
 NeonNet uses `CefRunMessageLoop()`: one UI thread runs both Windows messages and CEF work. This means:
 - `WndProc` and all CEF UI-thread callbacks run on the same thread, so no locking is needed.
-- Code on other threads: request handlers and `UiSchemeFactory::Create` (IO thread), and a few background workers (update check, block list loading, download disk writes, proxy test). The IO thread reads only atomics and data behind a mutex; commands and changes go to the UI thread with `PostMessageW` or `SendMessageTimeout`.
+- Code on other threads: request handlers and `UiSchemeFactory::Create` (IO thread), and a few background workers (update check, block list loading, download disk writes, proxy test). The IO thread reads only atomics and data behind a mutex. What changes something happens on the UI thread: other threads send it there with `PostMessageW` (see [Messages and threads](#messages-and-threads)).
 
 ## Main window
 
@@ -88,7 +88,7 @@ The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a 
 
 **App → UI:** `SendState()` runs `window.__nn({...})` in the chrome browser with the full state: tabs (id, title, loading), active tab, URL, canBack, canFwd, loading, scan, max, canStar, starred, find, findCase, findText, search. The UI re-renders from that state. Two smaller messages exist: `findResult` (match count and selected match) and `focusFind`.
 
-**Channel security:** `https://neonnet.ui/` is served by the app's own scheme handler, so these requests never reach the network. `/cmd` is only accepted from the chrome browser (checked by browser id). Web pages in tabs cannot send commands.
+**Channel security:** `https://neonnet.ui/` is served by the app's own scheme handler, so these requests never reach the network. `/cmd` is accepted from the toolbar and, for its own `perf.*` commands, from the performance panel (checked by browser id). Web pages in tabs cannot send commands.
 
 **API security:** `/api/...` changes settings and data, so three things must hold.
 
@@ -97,6 +97,22 @@ The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a 
 - Web pages cannot open NeonNet's pages in the first place: `OnBeforePopup`, `OnOpenURLFromTab` and `OnBeforeBrowse` refuse it. What NeonNet loads itself (the address bar, menus, the warning page) and going back or forward still work.
 
 A NeonNet page must never run script taken from its own address or from stored data, because that script would hold the key. `warning.html` opens `http` and `https` addresses only.
+
+## Messages and threads
+
+NeonNet is told things in three ways: its pages ask `https://neonnet.ui/api/...`, the toolbar and the performance panel ask `/cmd`, `/suggest` and `/bookmarks`, and the helper scripts in web pages send process messages. `src/requests.h` / `requests.cpp` decide for all of them **who may send** and, for the API, **which thread answers**. The module has no CEF and no window code: the caller describes the sender (which browser, main frame or not, the frame's address) with what the browser process knows itself, and `tests/requests_test.cpp` checks the rules.
+
+| Function | Rule |
+|---|---|
+| `Check()` (`/api`) | The key of this run, from a main frame that shows a NeonNet page. Some addresses refuse an incognito window |
+| `MayCommand()` | The toolbar: every command. The performance panel: `perf.*` only |
+| `MayReadToolbarData()` | The toolbar |
+| `MayUsePasswords()` | The main frame of an http or https page in a tab, never in an incognito window |
+| `MayReportMedia()` | A tab. Sound and typed text from any tab, the rest only from the shown one |
+
+**Threads:** the module's table marks every API address `Network` (it only reads, and is answered on the IO thread) or `Window` (it changes something). A `Window` request is posted to the UI thread as `WM_APP_API` as soon as it arrives (`WindowResource`), because a page that is closing may be gone a moment later. The page gets its answer when the change is done, so a read that follows sees the result. `RunApi()` holds what each address does. Reading on the IO thread is safe because every store has its own lock or uses atomics. Two cases differ: the downloads actions are posted once more, so that a question they ask does not hold up the page's request, and `proxy/test` waits for the network on a thread that may block.
+
+**Adding an API address:** an `Api` value and a table row in the requests module (`Window` if it changes anything), its case in `RunApi()`, and a line in `tests/requests_test.cpp`.
 
 ## Embedded pages
 
@@ -135,26 +151,26 @@ Every response carries `X-Frame-Options: DENY`, so websites cannot load NeonNet'
   | `settings` | Current settings (search engine, engine list and search URL, scanlines, automatic updates, installed copy, home page, ask-where-to-save, Downloads folder, versions) |
   | `settings/set?key=&value=` | Change one setting. Keys: `search` (an engine id), `scan`, `autoUpdate`, `askDownload` (`0` or `1`), `home` (empty, or an http, https or file address under 500 characters). Anything else answers 400 |
 
-  The API answers only a **main frame that shows a `https://neonnet.ui/` page** in a tab (403 otherwise). A website's `fetch`, even with `no-cors`, cannot read or change the lists. Changes made through the API post `WM_APP_STORE` to the UI thread, which saves and refreshes the star.
+  The API answers only NeonNet's own pages (403 otherwise, see "API security"). A website's `fetch`, even with `no-cors`, cannot read or change the lists. A change made through the API runs on the UI thread, which then saves and refreshes the star (`OnStoreChanged()`).
 - **Pages:** `history.html`, `bookmarks.html` and the new tab page fetch this API and build their lists with `textContent`. Links are only made for http, https and file URLs.
 
 ## Toolbar host and zoom
 
-The toolbar (`chrome.html`) is served from `https://chrome.neonnet.ui/`, a second host handled by the same `UiSchemeFactory`, while the pages (new tab, history, bookmarks, downloads) stay on `https://neonnet.ui/`. Chromium stores zoom per host. On one shared host, zooming a page also zoomed the toolbar, which sits in a fixed-height area, so it shrank or was clipped. Its `/cmd` requests are relative, so they go to the same host. The `api/` calls still require a main frame on `https://neonnet.ui/`, so the toolbar host cannot use them.
+The toolbar (`chrome.html`) is served from `https://chrome.neonnet.ui/`, a second host handled by the same `UiSchemeFactory`, while the pages (new tab, history, bookmarks, downloads) stay on `https://neonnet.ui/`. Chromium stores zoom per host. On one shared host, zooming a page also zoomed the toolbar, which sits in a fixed-height area, so it shrank or was clipped. Its `/cmd` requests are relative, so they go to the same host. The toolbar may also use `api/` from its own host (for the downloads panel); the performance panel may not.
 
 ## Downloads
 
 `OnBeforeDownload` and `OnDownloadUpdated` in `Client` feed `store::DownloadUpdate()`, which creates the entry the first time it sees a CEF download id (so a download is listed as soon as the save dialog opens) and then updates sizes, speed and state. The list is written to `downloads.txt` (`time TAB url TAB name TAB path TAB total TAB state`) like the others, but only when a state changes (start, finish, cancel): saving on every progress report would keep restarting the 2-second save timer. Entries loaded from disk that were still running become `DL_INTERRUPTED`. At most 500 entries are kept.
 
-`ServeApi()` runs on the IO thread, but cancelling needs the `CefDownloadItemCallback`, which `OnDownloadUpdated` keeps in `g.dlCallbacks` on the UI thread. So `downloads/cancel`, `open` and `show` only post `WM_APP_DOWNLOAD` with the entry id, and `DoDownloadAction()` does the work on the UI thread. The page never sends a path: the file is looked up by id in the list, must exist and be finished, and `OPEN` is refused for programs and scripts (`store::DownloadOpenable()`). `SHOW` runs `explorer.exe /select,"<path>"`. `downloads.html` polls `/api/downloads` once a second while it is visible and updates rows in place, so buttons stay clickable.
+Cancelling needs the `CefDownloadItemCallback`, which `OnDownloadUpdated` keeps in `g.dlCallbacks` on the UI thread. `downloads/cancel`, `open`, `show`, `retry` and `folder` post `WM_APP_DOWNLOAD` with the entry id, and `DoDownloadAction()` does the work after the page has its answer. The page never sends a path: the file is looked up by id in the list, must exist and be finished, and `OPEN` is refused for programs and scripts (`store::DownloadOpenable()`). `SHOW` runs `explorer.exe /select,"<path>"`. `downloads.html` polls `/api/downloads` once a second while it is visible and updates rows in place, so buttons stay clickable.
 
 `OnContextInitialized` also sets the Chromium preference `download_bubble.partial_view_enabled` to false (the "Don't show when downloads finish" option). Without it Chromium pops up its own unthemed download bubble after every download. A `disable-features=DownloadBubble` switch did not remove it; the preference does.
 
 ## Performance panel
 
-The panel is a second UI browser, `g.panel`, showing `performance.html` on `chrome.neonnet.ui` (like the toolbar: its own zoom, and allowed to use `/cmd`; `api/` stays closed to it). It is created when opened and closed when hidden, so it costs nothing while closed. `ContentRect()` loses `PANEL_DIP` on the right while it is open, `PanelRect()` is the strip it takes, and `Layout()` places it. `IsUiBrowser()` (toolbar or panel) replaces `IsChrome()` where the rule is "NeonNet's own UI": no popups, no context menu. The app pushes data to the page with `ExecuteJavaScript("nnPerf(json)")` every 2 seconds (`TIMER_PERF`; 4 seconds when only a limiter is on, the timer stops when nothing needs it), and the page sends commands as `perf.*` through `/cmd` (`OnPerfCommand()`).
+The panel is a second UI browser, `g.panel`, showing `performance.html` on `chrome.neonnet.ui` (like the toolbar: its own zoom, and allowed to use `/cmd`; `api/` stays closed to it). It is created when opened and closed when hidden, so it costs nothing while closed. `ContentRect()` loses `PANEL_DIP` on the right while it is open, `PanelRect()` is the strip it takes, and `Layout()` places it. `IsUiBrowser()` (toolbar or panel) replaces `IsChrome()` where the rule is "NeonNet's own UI": no popups, no context menu. The app pushes data to the page with `ExecuteJavaScript("nnPerf(json)")` every 2 seconds (`TIMER_PERF`; 4 seconds when only a limiter is on, the timer stops when nothing needs it), and the page sends commands as `perf.*` through `/cmd` (`OnPerfCommand()`); no other command is accepted from it.
 
-**Tab to process:** a renderer sends its process id to the browser process from `OnContextCreated` for every main frame (`nn.pid`), which sets `Tab::pid`. CEF has no call for it, and a DevTools or task manager route does not map tabs to processes. Tabs that share a process (same site, related windows) get the same figures, flagged `shared`. Cross-process iframes use other processes and are not counted for the tab.
+**Tab to process:** a renderer sends its process id to the browser process from `OnContextCreated` for every main frame (`nn.pid`), which sets `Tab::pid`; it is believed only when it names a process NeonNet started (`perf::Started()`). CEF has no call for it, and a DevTools or task manager route does not map tabs to processes. Tabs that share a process (same site, related windows) get the same figures, flagged `shared`. Cross-process iframes use other processes and are not counted for the tab.
 
 `perf.cpp` has the Windows part: `Sample()` takes one process snapshot, follows the parent ids from this process, and reads each one's private working set (`PROCESS_MEMORY_COUNTERS_EX2`, declared in `perf.cpp` because the header target is older) and CPU time, as a share of all processors since the last sample. `TrimWorkingSets()` calls `EmptyWorkingSet` on all of them, and `SetBackground()` sets `BELOW_NORMAL_PRIORITY_CLASS` plus the power-throttling state (EcoQoS). Clean memory (`CleanMemory()`) sends `HeapProfiler.collectGarbage` to every tab, and 1.2 seconds later (`TIMER_TRIM`) trims all working sets and samples again. Trimming changes the working set, not the commit: pages come back when used, so the drop is not a lasting saving.
 
@@ -252,7 +268,7 @@ HTTP sign-in is not covered (so the password manager does not cover it either): 
 
 ## Clear browsing data
 
-`settings.html` calls `api/cleardata/run?range=<hour|day|week|month|all>&cookies=0|1&cache=0|1` and polls `api/cleardata/status` (`g.clearState`: 0 idle, 1 running, 2 done, plus counts). The page sends a range name, never a time: `ServeApi()` turns it into a cut-off and posts `WM_APP_CLEARDATA` to the UI thread, where `StartClearData()` runs. CEF has no "delete everything since" call, so the work is split:
+`settings.html` calls `api/cleardata/run?range=<hour|day|week|month|all>&cookies=0|1&cache=0|1` and polls `api/cleardata/status` (`g.clearState`: 0 idle, 1 running, 2 done, plus counts). The page sends a range name, never a time: `RunApi()` turns it into a cut-off and calls `StartClearData()` on the UI thread. CEF has no "delete everything since" call, so the work is split:
 
 - **Cookies:** `CefCookieManager::VisitAllCookies()` with `CookieClearer`, which sets `deleteCookie` for cookies whose `creation` (microseconds since 1601) is at or after the cut-off, and remembers their domains. The context is `g.reqCtx` in an incognito window, the global one otherwise.
 - **Site data:** the visitor's destructor (it runs when the visit is over, also when there were no cookies) posts `WM_APP_CLEARSITES`, and `ClearSiteData()` sends `Storage.clearDataForOrigin` through `ExecuteDevToolsMethod()` for each origin: both schemes of the cookie domains, `store::OriginsSince()` (history in the period), and the pages open now (cookies carry no port, and an incognito window has no history). Storage types are everything except cookies. This is a best match, not a full sweep: the engine offers no list of sites with stored data. At most 600 origins.
@@ -300,7 +316,7 @@ A copy for the player goes to `%LOCALAPPDATA%\NeonNet\Temp\media` (`TempMediaPat
 
 Not settings, and kept elsewhere: **actions** the page asks for (`checkUpdate`, `defaultBrowser`, `proceed`, removing per-site exceptions), the search engine and other lists (`SearchEngine`, proxy profiles, site permissions), keyboard shortcuts (see below), and internal notes such as the window placement and the update check time.
 
-`ServeApi()` runs on the IO thread. `api/settings/set` checks the value there (`Allowed()` for a setting), then sends `WM_APP_SETTING` to the UI thread with `SendMessageTimeout` and waits (at most 2 seconds), so the page can read the new value straight back; `ApplySetting()` calls `Set()` or runs the action. A changed search engine goes to the toolbar in the state message (`search`, the URL prefix that `chrome.html` appends the encoded query to). `newtab.html` reads `searchUrl` from `api/settings`. `HomeUrl()` is used by the `Home` command and for the first tab. With `AskDownload` off (the default), `OnBeforeDownload` calls `Continue(path, false)` with a path from `DownloadTarget()` in the Downloads folder (name sanitised, `" (n)"` added until the file is new).
+`api/settings/set` runs on the UI thread like every change: `RunApi()` checks the value (`Allowed()` for a setting) and `ApplySetting()` calls `Set()` or runs the action before the page is answered, so the page can read the new value straight back. A changed search engine goes to the toolbar in the state message (`search`, the URL prefix that `chrome.html` appends the encoded query to). `newtab.html` reads `searchUrl` from `api/settings`. `HomeUrl()` is used by the `Home` command and for the first tab. With `AskDownload` off (the default), `OnBeforeDownload` calls `Continue(path, false)` with a path from `DownloadTarget()` in the Downloads folder (name sanitised, `" (n)"` added until the file is new).
 
 ## Commands and shortcuts
 

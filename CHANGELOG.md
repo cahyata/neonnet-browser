@@ -7,9 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ### Security
 - A web page could read the password saved for its own site without anyone clicking anything, so any script running on that site could take it. A page can no longer reach the list of saved passwords or click it itself.
 - A web page could make NeonNet download a video or audio file and open it in your media player on its own. That now needs a real click on the page.
+- Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
 ### Fixes
 - An incognito window never writes the saved passwords: a delete request from it would have erased those of the normal window.
+
+### Under the hood
+- Who may send NeonNet a message, and on which thread it is answered, is decided in one module (`src/requests.cpp`), tested like the others. Everything a NeonNet page changes now happens on the window thread.
 
 ## [1.11.1] - 2026-11-28
 
