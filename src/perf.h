@@ -22,6 +22,9 @@ struct Snapshot {
 // first value after a long pause covers the whole pause.
 Snapshot Sample();
 
+// Whether `pid` is a process this one started, directly or through another. False for this process.
+bool Started(DWORD pid);
+
 // Asks Windows to take unused pages out of the working set of this process and all its
 // descendants (they come back from the page file or from the standby list when used again).
 // Returns how many processes were trimmed.

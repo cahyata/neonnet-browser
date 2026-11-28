@@ -93,6 +93,9 @@ void Toolbar() {
     CHECK(MayCommand(TOOLBAR, L"newtab"));
     CHECK(MayCommand(TOOLBAR, L"perf"));
     CHECK(MayCommand(PANEL, L"perf.clean"));
+    CHECK(MayCommand(PANEL, L"perf.hide"));
+    // the panel sends its own commands only
+    for (const wchar_t* other : { L"newtab", L"exec", L"quit", L"navigate", L"perf", L"perfx", L"" }) CHECK(!MayCommand(PANEL, other));
     CHECK(!MayCommand(PAGE, L"newtab"));
     CHECK(!MayCommand(WEB_TAB, L"newtab"));
     CHECK(!MayCommand(Sender{}, L"newtab"));

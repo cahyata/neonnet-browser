@@ -2,6 +2,7 @@
 
 #include <tlhelp32.h>
 #include <psapi.h>
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -88,6 +89,12 @@ Snapshot Sample() {
     g_lastCpu = std::move(cpuNow);
     g_lastWall = wall;
     return s;
+}
+
+bool Started(DWORD pid) {
+    if (pid == GetCurrentProcessId()) return false;
+    const std::vector<DWORD> family = Family();
+    return std::find(family.begin(), family.end(), pid) != family.end();
 }
 
 int TrimWorkingSets() {

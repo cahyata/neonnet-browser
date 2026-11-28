@@ -96,8 +96,8 @@ Decision Check(std::wstring_view path, const Sender& from, bool keyMatches, bool
     return { 404, "not found" };
 }
 
-bool MayCommand(const Sender& from, std::wstring_view) {
-    return from.browser == Browser::Toolbar || from.browser == Browser::Panel;
+bool MayCommand(const Sender& from, std::wstring_view command) {
+    return from.browser == Browser::Toolbar || (from.browser == Browser::Panel && StartsWith(command, L"perf."));
 }
 
 bool MayReadToolbarData(const Sender& from) { return from.browser == Browser::Toolbar; }

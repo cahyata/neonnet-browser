@@ -4071,11 +4071,19 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefProcessId,
                                   CefRefPtr<CefProcessMessage> message) override {
     if (message->GetName() == "nn.pid") {
-        DWORD rpid = (DWORD)message->GetArgumentList()->GetInt(0);
-        if (Tab* pt = TabOf(browser)) { pt->pid = rpid; ApplyBackgroundLimit(); }
-        else if (IsChrome(browser)) { g.chromePid = rpid; }
-        else if (IsPanel(browser)) { g.panelPid = rpid; }
-        else if (int di = DockIndexOf(browser); di >= 0) { g.dockPids[di] = rpid; ApplyBackgroundLimit(); }
+        const DWORD rpid = (DWORD)message->GetArgumentList()->GetInt(0);
+        DWORD* known = nullptr;
+        bool limited = false;   // the background limiter looks after this browser's process
+        if (Tab* pt = TabOf(browser)) { known = &pt->pid; limited = true; }
+        else if (IsChrome(browser)) known = &g.chromePid;
+        else if (IsPanel(browser)) known = &g.panelPid;
+        else if (int di = DockIndexOf(browser); di >= 0) { known = &g.dockPids[di]; limited = true; }
+        // The performance panel measures this process and the limiter slows it down, so a renderer is
+        // believed only when it names a process NeonNet started (looked up when the number changes).
+        if (known && (*known == rpid || perf::Started(rpid))) {
+            *known = rpid;
+            if (limited) ApplyBackgroundLimit();
+        }
         if (frame && frame->IsMain()) SendSmooth(frame);   // a new page: tell it the smooth scrolling settings
         return true;
     }

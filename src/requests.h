@@ -59,7 +59,8 @@ Decision Check(std::wstring_view path, const Sender& from, bool keyMatches, bool
 
 // ---- the toolbar and the performance panel: /cmd, /suggest, /bookmarks
 
-// `command` is the name alone ("newtab"), without its arguments.
+// The toolbar may send every command, the panel only its own ("perf.…"). `command` is the name alone
+// ("newtab"), without its arguments.
 bool MayCommand(const Sender& from, std::wstring_view command);
 // Address suggestions and the bookmarks bar.
 bool MayReadToolbarData(const Sender& from);
