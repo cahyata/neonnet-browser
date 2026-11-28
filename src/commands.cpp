@@ -1,4 +1,5 @@
 #include "commands.h"
+#include "files.h"
 #include "json.h"
 #include <cwchar>
 #include <cwctype>
@@ -272,15 +273,7 @@ bool FileStorage::Read(std::string& data) {
     return ok;
 }
 
-void FileStorage::Write(const std::string& data) {
-    const std::wstring tmp = path_ + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD written = 0;
-    BOOL ok = WriteFile(h, data.data(), (DWORD)data.size(), &written, nullptr) && written == data.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path_.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
-}
+void FileStorage::Write(const std::string& data) { files::Write(path_, data); }
 
 void Load(Storage& storage, bool incognito) {
     std::lock_guard<std::mutex> lock(g_mu);

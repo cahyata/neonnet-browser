@@ -1,4 +1,5 @@
 #include "userscripts.h"
+#include "files.h"
 #include "resource.h"
 
 #include <windows.h>
@@ -96,29 +97,6 @@ bool ReadFileBytes(const std::wstring& path, std::string& out) {
     return true;
 }
 
-bool WriteFileAtomic(const std::wstring& path, const std::string& data) {
-    std::wstring tmp = path + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    size_t off = 0;
-    while (off < data.size()) {
-        DWORD chunk = (DWORD)std::min<size_t>(data.size() - off, 1024 * 1024);
-        DWORD wr = 0;
-        if (!WriteFile(f, data.data() + off, chunk, &wr, nullptr) || wr == 0) {
-            CloseHandle(f);
-            DeleteFileW(tmp.c_str());
-            return false;
-        }
-        off += wr;
-    }
-    CloseHandle(f);
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        DeleteFileW(tmp.c_str());
-        return false;
-    }
-    return true;
-}
-
 std::wstring ScriptFilePath(long long id) {
     return g_dir + L"\\" + std::to_wstring(id) + L".user.js";
 }
@@ -130,7 +108,7 @@ bool SaveIndexLocked() {
     for (const auto& s : g_scripts) {
         out += std::to_string(s.id) + "\t" + (s.enabled ? "1" : "0") + "\n";
     }
-    return WriteFileAtomic(g_dir + L"\\index.txt", out);
+    return files::Write(g_dir + L"\\index.txt", out);
 }
 
 bool LoadEmbeddedScript(int resId, std::string& out) {
@@ -672,7 +650,7 @@ long long SaveFromJson(const std::string& bodyUtf8, std::string& errOut) {
             if (existing.id == reqId) {
                 parsed.id = reqId;
                 parsed.enabled = hasEn ? en : existing.enabled;
-                if (!WriteFileAtomic(ScriptFilePath(parsed.id), parsed.code)) {
+                if (!files::Write(ScriptFilePath(parsed.id), parsed.code)) {
                     errOut = "could not write script file";
                     return 0;
                 }
@@ -687,7 +665,7 @@ long long SaveFromJson(const std::string& bodyUtf8, std::string& errOut) {
 
     parsed.id = g_nextId++;
     parsed.enabled = hasEn ? en : true;
-    if (!WriteFileAtomic(ScriptFilePath(parsed.id), parsed.code)) {
+    if (!files::Write(ScriptFilePath(parsed.id), parsed.code)) {
         errOut = "could not write script file";
         return 0;
     }

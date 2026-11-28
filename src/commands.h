@@ -33,7 +33,7 @@ class FileStorage : public Storage {
 public:
     explicit FileStorage(std::wstring path) : path_(std::move(path)) {}
     bool Read(std::string& data) override;
-    void Write(const std::string& data) override;   // all or nothing
+    void Write(const std::string& data) override;   // all or nothing (files::Write)
 private:
     std::wstring path_;
 };

@@ -222,6 +222,7 @@ void SitesTests();      // sites_test.cpp
 void CommandsTests();   // commands_test.cpp
 void RequestsTests();   // requests_test.cpp
 void DownloadsTests();  // downloads_test.cpp
+void FilesTests();   // files_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -240,6 +241,7 @@ int main() {
     CommandsTests();
     RequestsTests();
     DownloadsTests();
+    FilesTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

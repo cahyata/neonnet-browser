@@ -51,6 +51,7 @@
 #include "include/cef_v8.h"
 #include "resource.h"
 #include "json.h"
+#include "files.h"
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
@@ -930,14 +931,7 @@ static void SaveWorkspaces() {
         out += std::to_string(w.id) + "\t" + Utf8(w.icon) + "\t" + Utf8(w.color) + "\t" + Utf8(w.name) + "\n";
     }
     if (out == g.lastWorkspaces) return;
-    std::wstring path = WorkspacesPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD wr = 0;
-    bool ok = WriteFile(h, out.data(), (DWORD)out.size(), &wr, nullptr) && wr == out.size();
-    CloseHandle(h);
-    if (ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) g.lastWorkspaces = out;
-    else DeleteFileW(tmp.c_str());
+    if (files::Write(WorkspacesPath(), out)) g.lastWorkspaces = out;
 }
 
 static void LoadWorkspaces() {
@@ -1322,13 +1316,7 @@ static void PwSaveLocked() {
         std::string b;
         if (DpProtect(Utf8(o), b)) text += "N\t" + B64(b) + "\n";
     }
-    std::wstring path = PwPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w = 0;
-    bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &w, nullptr) && w == text.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
+    files::Write(PwPath(), text);
 }
 
 static void PwLoad() {
@@ -1471,13 +1459,7 @@ static void ProxySaveLocked() {
                            std::to_string(p.port) + "\x1f" + Utf8(p.user) + "\x1f" + Utf8(p.bypass);
         if (DpProtect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + B64(hdr) + "\t" + B64(p.passBlob) + "\n";
     }
-    std::wstring path = ProxyPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w = 0;
-    bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &w, nullptr) && w == text.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
+    files::Write(ProxyPath(), text);
 }
 
 static void ProxySeedDefaultsLocked() {
@@ -1966,13 +1948,7 @@ static void NewTabSaveLocked() {
         out += "{\"title\":" + JsonUtf8(g_ntDials[i].title) + ",\"url\":" + JsonUtf8(g_ntDials[i].url) + "}";
     }
     out += "]}\n";
-    std::wstring path = NewTabPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD wr = 0;
-    BOOL ok = WriteFile(h, out.data(), (DWORD)out.size(), &wr, nullptr) && wr == out.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
+    files::Write(NewTabPath(), out);
 }
 
 static void NewTabLoad() {
@@ -2101,13 +2077,7 @@ static void EnginesSaveLocked() {
     for (const auto& e : g_customEngines) {
         out += Utf8(e.id) + "\t" + Utf8(e.name) + "\t" + Utf8(e.url) + "\n";
     }
-    std::wstring path = EnginesPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD wr = 0;
-    BOOL ok = WriteFile(h, out.data(), (DWORD)out.size(), &wr, nullptr) && wr == out.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
+    files::Write(EnginesPath(), out);
 }
 
 static bool EngineExistsLocked(const std::wstring& id) {
@@ -2334,14 +2304,8 @@ static void SpSaveLocked() {
     if (g.incognito) return;
     std::string text = "NEONNET-SITEPERMS 1\n";
     for (const auto& s : g_sp) for (const auto& e : s.second) text += Utf8(s.first) + "\t" + Utf8(e.first) + "\t" + std::to_string(e.second) + "\n";
-    std::wstring path = SpPath(), tmp = path + L".tmp";
-    if (g_sp.empty()) { DeleteFileW(path.c_str()); return; }
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w = 0;
-    bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &w, nullptr) && w == text.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileW(tmp.c_str());
+    if (g_sp.empty()) { DeleteFileW(SpPath().c_str()); return; }
+    files::Write(SpPath(), text);
 }
 
 static void SpLoad() {
@@ -4945,21 +4909,14 @@ static std::string SessionText() {
     return o;
 }
 
-// Writes session.txt now (a new file, then swapped in, so a crash cannot leave half a file).
+// Writes session.txt now.
 static void SaveSession() {
     g.sessionPending = false;
     if (g.hwnd) KillTimer(g.hwnd, TIMER_SESSION);
     if (g.incognito || g.tabs.empty()) return;
     std::string s = SessionText();
     if (s == g.lastSession) return;
-    std::wstring path = SessionPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD w = 0;
-    bool ok = WriteFile(h, s.data(), (DWORD)s.size(), &w, nullptr) && w == s.size();
-    CloseHandle(h);
-    if (ok && MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) g.lastSession = s;
-    else DeleteFileW(tmp.c_str());
+    if (files::Write(SessionPath(), s)) g.lastSession = s;
 }
 
 static std::vector<SavedTab> LoadSession() {

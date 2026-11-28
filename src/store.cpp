@@ -5,6 +5,7 @@
 
 #include "store.h"
 #include "downloads.h"
+#include "files.h"
 
 #include <windows.h>
 #include <cmath>
@@ -347,15 +348,7 @@ template <class C> bool WriteFile(const std::wstring& path, const C& items) {
         if (!e.parent.empty()) data += '\t' + Esc(e.parent);
         data += '\n';
     }
-    std::wstring tmp = path + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    DWORD wr = 0;
-    bool ok = ::WriteFile(f, data.data(), (DWORD)data.size(), &wr, nullptr) && wr == data.size();
-    CloseHandle(f);
-    if (ok) ok = MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-    if (!ok) DeleteFileW(tmp.c_str());
-    return ok;
+    return files::Write(path, data);
 }
 
 bool SafeUrl(const std::wstring& url) {
@@ -434,15 +427,7 @@ bool WriteDownloads(const std::wstring& path, const std::vector<Download>& items
         data += std::to_string(d.time) + '\t' + Esc(d.url) + '\t' + Esc(d.name) + '\t' + Esc(d.path) + '\t' +
                 std::to_string(d.total) + '\t' + std::to_string(d.state) + '\t' +
                 std::to_string(std::max(1, d.connections)) + '\t' + Esc(d.category) + '\n';
-    std::wstring tmp = path + L".tmp";
-    HANDLE f = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    DWORD wr = 0;
-    bool ok = ::WriteFile(f, data.data(), (DWORD)data.size(), &wr, nullptr) && wr == data.size();
-    CloseHandle(f);
-    if (ok) ok = MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-    if (!ok) DeleteFileW(tmp.c_str());
-    return ok;
+    return files::Write(path, data);
 }
 
 std::wstring FileName(const std::wstring& path) {
