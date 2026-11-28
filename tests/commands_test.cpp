@@ -14,7 +14,9 @@ namespace {
 struct Saved : commands::Storage {
     std::string data;
     int writes = 0;
+    int unrecognised = 0;
     bool Read(std::string& out) override { out = data; return !data.empty(); }
+    void Unrecognised() override { unrecognised++; }
     void Write(const std::string& in) override { data = in; writes++; }
 };
 
@@ -196,13 +198,16 @@ void Saving() {
     again.data = store.data;
     commands::Load(again, false);
     CHECK(commands::Shortcut(Id::NewTab) == L"Ctrl+Alt+N" && commands::Shortcut(Id::CloseTab).empty() && commands::Shortcut(Id::Find) == L"Ctrl+F");
+    CHECK(again.unrecognised == 0);
     // lines that cannot be read keep their default
     again.data = "NEONNET-KEYS 1\r\nnewtab\tCtrl+M\n";
     commands::Load(again, false);
     CHECK(commands::Shortcut(Id::NewTab) == L"Ctrl+T");   // another header
+    CHECK(again.unrecognised == 1);
     again.data = "NEONNET-KEYS 1\nnewtab\tnonsense\ngone\tCtrl+M\nno tab here\nfind\tctrl+m\r\nprint\tCtrl+Alt+P";
     commands::Load(again, false);
     CHECK(commands::Shortcut(Id::NewTab) == L"Ctrl+T" && commands::Shortcut(Id::Find) == L"Ctrl+M" && commands::Shortcut(Id::Print) == L"Ctrl+Alt+P");
+    CHECK(again.unrecognised == 4);   // and one for each of the three lines it cannot read
     // an incognito window changes its shortcuts without saving them
     Fresh(true);
     CHECK(Rebind("newtab", L"Ctrl+Alt+N") && commands::Shortcut(Id::NewTab) == L"Ctrl+Alt+N" && store.writes == 0);

@@ -915,6 +915,8 @@ static std::wstring WorkspacesPath() {
     return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\workspaces.txt";
 }
 
+static files::Saved& WorkspacesFile() { static files::Saved file(WorkspacesPath(), 256 * 1024); return file; }
+
 static std::wstring SanitizeWsField(std::wstring s, size_t maxLen) {
     for (auto& c : s) if (c < 0x20 || c == L'\t') c = L' ';
     while (!s.empty() && s.front() == L' ') s.erase(s.begin());
@@ -931,61 +933,57 @@ static void SaveWorkspaces() {
         out += std::to_string(w.id) + "\t" + Utf8(w.icon) + "\t" + Utf8(w.color) + "\t" + Utf8(w.name) + "\n";
     }
     if (out == g.lastWorkspaces) return;
-    if (files::Write(WorkspacesPath(), out)) g.lastWorkspaces = out;
+    if (WorkspacesFile().Save(out)) g.lastWorkspaces = out;
 }
 
 static void LoadWorkspaces() {
     g.workspaces.clear();
     g.activeWs = 1;
     g.nextWsId = 2;
-    if (!g.incognito) {
-        HANDLE h = CreateFileW(WorkspacesPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (h != INVALID_HANDLE_VALUE) {
-            DWORD size = GetFileSize(h, nullptr), got = 0;
-            std::string data;
-            if (size > 0 && size < 256 * 1024) {
-                data.resize(size);
-                if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-            }
-            CloseHandle(h);
-            size_t pos = data.find('\n');
-            if (pos != std::string::npos && data.compare(0, pos, "NEONNET-WORKSPACES 1") == 0) {
-                g.lastWorkspaces = data;
-                size_t nl2 = data.find('\n', ++pos);
-                if (nl2 != std::string::npos) {
-                    std::string hdr = data.substr(pos, nl2 - pos);
-                    size_t tb = hdr.find('\t');
-                    if (tb != std::string::npos) {
-                        int aw = atoi(hdr.substr(0, tb).c_str());
-                        int nw = atoi(hdr.substr(tb + 1).c_str());
-                        if (aw > 0) g.activeWs = aw;
-                        if (nw > 1) g.nextWsId = nw;
-                    }
-                    pos = nl2 + 1;
+    std::string data;
+    if (!g.incognito && WorkspacesFile().Load(data) == files::Saved::State::Read) {
+        bool understood = false;
+        size_t pos = data.find('\n');
+        if (pos != std::string::npos && data.compare(0, pos, "NEONNET-WORKSPACES 1") == 0) {
+            g.lastWorkspaces = data;
+            size_t nl2 = data.find('\n', ++pos);
+            if (nl2 != std::string::npos) {
+                std::string hdr = data.substr(pos, nl2 - pos);
+                size_t tb = hdr.find('\t');
+                if (tb != std::string::npos) {
+                    int aw = atoi(hdr.substr(0, tb).c_str());
+                    int nw = atoi(hdr.substr(tb + 1).c_str());
+                    if (aw > 0) g.activeWs = aw;
+                    if (nw > 1) g.nextWsId = nw;
+                    understood = true;
                 }
-                for (; pos < data.size() && g.workspaces.size() < 12;) {
-                    size_t e = data.find('\n', pos);
-                    if (e == std::string::npos) e = data.size();
-                    std::string line = data.substr(pos, e - pos);
-                    pos = e + 1;
-                    while (!line.empty() && line.back() == '\r') line.pop_back();
-                    size_t t1 = line.find('\t');
-                    size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-                    size_t t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
-                    if (t3 == std::string::npos) continue;
-                    Workspace w;
-                    w.id = atoi(line.substr(0, t1).c_str());
-                    w.icon = SanitizeWsField(Wide(line.substr(t1 + 1, t2 - t1 - 1)), 4);
-                    w.color = SanitizeWsField(Wide(line.substr(t2 + 1, t3 - t2 - 1)), 16);
-                    w.name = SanitizeWsField(Wide(line.substr(t3 + 1)), 24);
-                    if (w.id <= 0 || w.name.empty()) continue;
-                    if (w.icon.empty()) w.icon = L"\u25C6";
-                    if (w.color.empty() || w.color[0] != L'#') w.color = L"#00e5ff";
-                    if (w.id >= g.nextWsId) g.nextWsId = w.id + 1;
-                    if (!FindWs(w.id)) g.workspaces.push_back(std::move(w));
-                }
+                pos = nl2 + 1;
             }
+            for (; pos < data.size() && g.workspaces.size() < 12;) {
+                size_t e = data.find('\n', pos);
+                if (e == std::string::npos) e = data.size();
+                std::string line = data.substr(pos, e - pos);
+                pos = e + 1;
+                while (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                size_t t1 = line.find('\t');
+                size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
+                size_t t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
+                if (t3 == std::string::npos) { understood = false; continue; }
+                Workspace w;
+                w.id = atoi(line.substr(0, t1).c_str());
+                w.icon = SanitizeWsField(Wide(line.substr(t1 + 1, t2 - t1 - 1)), 4);
+                w.color = SanitizeWsField(Wide(line.substr(t2 + 1, t3 - t2 - 1)), 16);
+                w.name = SanitizeWsField(Wide(line.substr(t3 + 1)), 24);
+                if (w.id <= 0 || w.name.empty() || FindWs(w.id)) { understood = false; continue; }
+                if (w.icon.empty()) w.icon = L"\u25C6";
+                if (w.color.empty() || w.color[0] != L'#') w.color = L"#00e5ff";
+                if (w.id >= g.nextWsId) g.nextWsId = w.id + 1;
+                g.workspaces.push_back(std::move(w));
+            }
+            if (pos < data.size()) understood = false;   // more than there is room for
         }
+        if (!understood) WorkspacesFile().Unrecognised();
     }
     EnsureDefaultWorkspaces();
 }
@@ -1305,6 +1303,8 @@ static int g_pwNextId = 1;
 
 static std::wstring PwPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\passwords.dat"; }
 
+static files::Saved& PwFile() { static files::Saved file(PwPath(), 16 * 1024 * 1024); return file; }
+
 static void PwSaveLocked() {
     if (g.incognito) return;   // it never loads the file: saving would replace it with what this window has
     std::string text = "NEONNET-PASSWORDS 1\n";
@@ -1316,28 +1316,22 @@ static void PwSaveLocked() {
         std::string b;
         if (DpProtect(Utf8(o), b)) text += "N\t" + B64(b) + "\n";
     }
-    files::Write(PwPath(), text);
+    PwFile().Save(text);
 }
 
 static void PwLoad() {
     std::lock_guard<std::mutex> lk(g_pwMu);
     g_pw.clear(); g_pwNever.clear();
-    HANDLE h = CreateFileW(PwPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD size = GetFileSize(h, nullptr), got = 0;
     std::string data;
-    if (size > 0 && size < 16 * 1024 * 1024) {
-        data.resize(size);
-        if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-    }
-    CloseHandle(h);
+    if (PwFile().Load(data) != files::Saved::State::Read) return;
     size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-PASSWORDS 1") != 0) return;
+    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-PASSWORDS 1") != 0) { PwFile().Unrecognised(); return; }
     for (++pos; pos < data.size();) {
         size_t e = data.find('\n', pos);
         if (e == std::string::npos) e = data.size();
         std::string line = data.substr(pos, e - pos);
         pos = e + 1;
+        if (line.empty()) continue;
         std::vector<std::string> f;
         for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
         std::string hdr, plain;
@@ -1348,10 +1342,11 @@ static void PwLoad() {
             en.origin = Wide(plain.substr(0, sep));
             en.user = sep == std::string::npos ? L"" : Wide(plain.substr(sep + 1));
             if (UnB64(f[2], en.passBlob) && !en.origin.empty()) g_pw.push_back(std::move(en));
+            else PwFile().Unrecognised();
         } else if (f.size() == 2 && f[0] == "N" && UnB64(f[1], hdr) && DpUnprotect(hdr, plain)) {
             g_pwNever.insert(Wide(plain));
-        }
-        if (g_pw.size() > 5000) break;
+        } else PwFile().Unrecognised();
+        if (g_pw.size() > 5000) { PwFile().Unrecognised(); break; }
     }
 }
 
@@ -1450,6 +1445,8 @@ static bool ValidProxyHost(const std::wstring& h) {
     return true;
 }
 
+static files::Saved& ProxyFile() { static files::Saved file(ProxyPath(), 4 * 1024 * 1024); return file; }
+
 static void ProxySaveLocked() {
     if (g.incognito) return;
     std::string text = "NEONNET-PROXIES 1\n";
@@ -1459,7 +1456,7 @@ static void ProxySaveLocked() {
                            std::to_string(p.port) + "\x1f" + Utf8(p.user) + "\x1f" + Utf8(p.bypass);
         if (DpProtect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + B64(hdr) + "\t" + B64(p.passBlob) + "\n";
     }
-    files::Write(ProxyPath(), text);
+    ProxyFile().Save(text);
 }
 
 static void ProxySeedDefaultsLocked() {
@@ -1475,19 +1472,12 @@ static void ProxyLoad() {
     g_proxyActiveId = (int)RegGetDword(L"ProxyActiveId", 1);
     g_proxyNoWebRtcLeak = RegGetDword(L"ProxyNoWebRtcLeak", 1) != 0;
 
-    HANDLE h = CreateFileW(ProxyPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
+    std::string data;
+    if (ProxyFile().Load(data) == files::Saved::State::Missing) {
         ProxySeedDefaultsLocked();
         ProxySaveLocked();
         return;
     }
-    DWORD size = GetFileSize(h, nullptr), got = 0;
-    std::string data;
-    if (size > 0 && size < 4 * 1024 * 1024) {
-        data.resize(size);
-        if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-    }
-    CloseHandle(h);
     size_t pos = data.find('\n');
     if (pos != std::string::npos && data.compare(0, pos, "NEONNET-PROXIES 1") == 0) {
         for (++pos; pos < data.size();) {
@@ -1495,6 +1485,8 @@ static void ProxyLoad() {
             if (e == std::string::npos) e = data.size();
             std::string line = data.substr(pos, e - pos);
             pos = e + 1;
+            if (line.empty()) continue;
+            const size_t before = g_proxyList.size();
             std::vector<std::string> f;
             for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
             std::string hdr, meta;
@@ -1514,9 +1506,10 @@ static void ProxyLoad() {
                     }
                 }
             }
-            if (g_proxyList.size() >= 64) break;
+            if (g_proxyList.size() == before) ProxyFile().Unrecognised();
+            if (g_proxyList.size() >= 64) { if (pos < data.size()) ProxyFile().Unrecognised(); break; }
         }
-    }
+    } else ProxyFile().Unrecognised();
     if (g_proxyList.empty()) {
         g_proxyEnabled = false;
     } else {
@@ -1940,6 +1933,8 @@ static bool ValidDialUrl(const std::wstring& u) {
     return low.rfind(L"https://", 0) == 0 || low.rfind(L"http://", 0) == 0 || low.rfind(L"file:///", 0) == 0;
 }
 
+static files::Saved& NewTabFile() { static files::Saved file(NewTabPath(), 512 * 1024); return file; }
+
 static void NewTabSaveLocked() {
     if (g.incognito) return;
     std::string out = "{\"note\":" + JsonUtf8(g_ntNote) + ",\"dials\":[";
@@ -1948,45 +1943,42 @@ static void NewTabSaveLocked() {
         out += "{\"title\":" + JsonUtf8(g_ntDials[i].title) + ",\"url\":" + JsonUtf8(g_ntDials[i].url) + "}";
     }
     out += "]}\n";
-    files::Write(NewTabPath(), out);
+    NewTabFile().Save(out);
 }
 
 static void NewTabLoad() {
     std::lock_guard<std::mutex> lk(g_ntMu);
     g_ntNote.clear();
     NewTabSeedDialsLocked();
-    HANDLE h = CreateFileW(NewTabPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD size = GetFileSize(h, nullptr), got = 0;
     std::string data;
-    if (size > 0 && size < 512 * 1024) {
-        data.resize(size);
-        if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-    }
-    CloseHandle(h);
-    if (data.empty()) return;
+    if (NewTabFile().Load(data) != files::Saved::State::Read) return;
     CefRefPtr<CefValue> v = CefParseJSON(data, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) return;
+    if (!v || v->GetType() != VTYPE_DICTIONARY) { NewTabFile().Unrecognised(); return; }
     CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
+    bool understood = d->GetSize() == (size_t)d->HasKey("note") + (size_t)d->HasKey("dials");
     if (d->HasKey("note")) {
+        if (d->GetType("note") != VTYPE_STRING) understood = false;
         g_ntNote = d->GetString("note").ToWString();
-        if (g_ntNote.size() > 65536) g_ntNote.resize(65536);
+        if (g_ntNote.size() > 65536) { g_ntNote.resize(65536); understood = false; }
     }
     if (d->HasKey("dials") && d->GetType("dials") == VTYPE_LIST) {
         CefRefPtr<CefListValue> arr = d->GetList("dials");
         std::vector<DialItem> loaded;
-        for (size_t i = 0; i < arr->GetSize() && loaded.size() < 18; i++) {
-            if (arr->GetType(i) != VTYPE_DICTIONARY) continue;
+        size_t i = 0;
+        for (; i < arr->GetSize() && loaded.size() < 18; i++) {
+            if (arr->GetType(i) != VTYPE_DICTIONARY) { understood = false; continue; }
             CefRefPtr<CefDictionaryValue> it = arr->GetDictionary(i);
             std::wstring title = it->GetString("title").ToWString();
             std::wstring url = it->GetString("url").ToWString();
-            if (!ValidDialUrl(url)) continue;
+            if (!ValidDialUrl(url)) { understood = false; continue; }
             if (title.empty()) title = url;
-            if (title.size() > 60) title.resize(60);
+            if (title.size() > 60) { title.resize(60); understood = false; }
             loaded.push_back({ title, url });
         }
+        if (i < arr->GetSize()) understood = false;
         g_ntDials = std::move(loaded);
-    }
+    } else if (d->HasKey("dials")) understood = false;
+    if (!understood) NewTabFile().Unrecognised();
 }
 
 static std::string NewTabJson() {
@@ -2071,13 +2063,15 @@ static bool ValidEngineName(const std::wstring& s) {
     return true;
 }
 
+static files::Saved& EnginesFile() { static files::Saved file(EnginesPath(), 256 * 1024); return file; }
+
 static void EnginesSaveLocked() {
     if (g.incognito) return;
     std::string out = "NEONNET-ENGINES 1\n";
     for (const auto& e : g_customEngines) {
         out += Utf8(e.id) + "\t" + Utf8(e.name) + "\t" + Utf8(e.url) + "\n";
     }
-    files::Write(EnginesPath(), out);
+    EnginesFile().Save(out);
 }
 
 static bool EngineExistsLocked(const std::wstring& id) {
@@ -2090,15 +2084,8 @@ static void EnginesLoad() {
     std::lock_guard<std::mutex> lk(g_engMu);
     g_customEngines.clear();
     g_customEngNext = 1;
-    HANDLE h = CreateFileW(EnginesPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h != INVALID_HANDLE_VALUE) {
-        DWORD size = GetFileSize(h, nullptr), got = 0;
-        std::string data;
-        if (size > 0 && size < 256 * 1024) {
-            data.resize(size);
-            if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-        }
-        CloseHandle(h);
+    std::string data;
+    if (EnginesFile().Load(data) == files::Saved::State::Read) {
         size_t pos = data.find('\n');
         if (pos != std::string::npos && data.compare(0, pos, "NEONNET-ENGINES 1") == 0) {
             for (++pos; pos < data.size();) {
@@ -2106,17 +2093,21 @@ static void EnginesLoad() {
                 if (e == std::string::npos) e = data.size();
                 std::string line = data.substr(pos, e - pos);
                 pos = e + 1;
+                if (line.empty()) continue;
+                const size_t before = g_customEngines.size();
                 size_t t1 = line.find('\t'), t2 = (t1 == std::string::npos) ? std::string::npos : line.find('\t', t1 + 1);
-                if (t1 == std::string::npos || t2 == std::string::npos) continue;
-                CustomEngine ce{ Wide(line.substr(0, t1)), Wide(line.substr(t1 + 1, t2 - t1 - 1)), Wide(line.substr(t2 + 1)) };
-                if (ce.id.rfind(L"c", 0) == 0 && ValidEngineName(ce.name) && ValidSearchUrl(ce.url)) {
-                    int n = _wtoi(ce.id.c_str() + 1);
-                    if (n >= g_customEngNext) g_customEngNext = n + 1;
-                    g_customEngines.push_back(std::move(ce));
+                if (t2 != std::string::npos) {
+                    CustomEngine ce{ Wide(line.substr(0, t1)), Wide(line.substr(t1 + 1, t2 - t1 - 1)), Wide(line.substr(t2 + 1)) };
+                    if (ce.id.rfind(L"c", 0) == 0 && ValidEngineName(ce.name) && ValidSearchUrl(ce.url)) {
+                        int n = _wtoi(ce.id.c_str() + 1);
+                        if (n >= g_customEngNext) g_customEngNext = n + 1;
+                        g_customEngines.push_back(std::move(ce));
+                    }
                 }
-                if (g_customEngines.size() >= 32) break;
+                if (g_customEngines.size() == before) EnginesFile().Unrecognised();
+                if (g_customEngines.size() >= 32) { if (pos < data.size()) EnginesFile().Unrecognised(); break; }
             }
-        }
+        } else EnginesFile().Unrecognised();
     }
     std::wstring eid = RegGetString(L"SearchEngine");
     g_activeEngineId = EngineExistsLocked(eid) ? eid : L"google";
@@ -2300,41 +2291,42 @@ static bool SpOriginValid(const std::wstring& o) {
     return OriginOf(o) == o;
 }
 
+static files::Saved& SpFile() { static files::Saved file(SpPath(), 4 * 1024 * 1024); return file; }
+
 static void SpSaveLocked() {
     if (g.incognito) return;
     std::string text = "NEONNET-SITEPERMS 1\n";
-    for (const auto& s : g_sp) for (const auto& e : s.second) text += Utf8(s.first) + "\t" + Utf8(e.first) + "\t" + std::to_string(e.second) + "\n";
-    if (g_sp.empty()) { DeleteFileW(SpPath().c_str()); return; }
-    files::Write(SpPath(), text);
+    for (const auto& s : g_sp) {
+        if (!SpOriginValid(s.first)) continue;   // SpLoad() would not take it back (a file:// page, say)
+        for (const auto& e : s.second) text += Utf8(s.first) + "\t" + Utf8(e.first) + "\t" + std::to_string(e.second) + "\n";
+    }
+    if (g_sp.empty()) { SpFile().Remove(); return; }
+    SpFile().Save(text);
 }
 
 static void SpLoad() {
     std::lock_guard<std::mutex> lk(g_spMu);
     g_sp.clear();
     if (g.incognito) return;
-    HANDLE h = CreateFileW(SpPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return;
-    DWORD size = GetFileSize(h, nullptr), got = 0;
     std::string data;
-    if (size > 0 && size < 4 * 1024 * 1024) {
-        data.resize(size);
-        if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-    }
-    CloseHandle(h);
+    if (SpFile().Load(data) != files::Saved::State::Read) return;
     size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SITEPERMS 1") != 0) return;
+    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SITEPERMS 1") != 0) { SpFile().Unrecognised(); return; }
     size_t count = 0;
     for (++pos; pos < data.size() && count < 20000;) {
         size_t e = data.find('\n', pos);
         if (e == std::string::npos) e = data.size();
         std::string line = data.substr(pos, e - pos);
         pos = e + 1;
+        if (line.empty()) continue;
         size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) continue;
+        if (t2 == std::string::npos) { SpFile().Unrecognised(); continue; }
         std::wstring origin = Wide(line.substr(0, t1)), key = Wide(line.substr(t1 + 1, t2 - t1 - 1));
         int v = atoi(line.c_str() + t2 + 1);
         if ((v == 1 || v == 2) && SpOriginValid(origin) && PermKeyValid(key)) { g_sp[origin][key] = v; count++; }
+        else SpFile().Unrecognised();
     }
+    if (pos < data.size()) SpFile().Unrecognised();
 }
 
 static int SpGet(const std::wstring& origin, const std::wstring& key) {
@@ -4889,6 +4881,8 @@ static bool SessionUrlOk(const std::wstring& u) {
 
 static std::wstring SessionPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\session.txt"; }
 
+static files::Saved& SessionFile() { static files::Saved file(SessionPath(), 4 * 1024 * 1024); return file; }
+
 static std::string SessionText() {
     std::string o = "NEONNET-SESSION 1\n";
     int n = 0;
@@ -4916,31 +4910,25 @@ static void SaveSession() {
     if (g.incognito || g.tabs.empty()) return;
     std::string s = SessionText();
     if (s == g.lastSession) return;
-    if (files::Write(SessionPath(), s)) g.lastSession = s;
+    if (SessionFile().Save(s)) g.lastSession = s;
 }
 
 static std::vector<SavedTab> LoadSession() {
     std::vector<SavedTab> v;
-    HANDLE h = CreateFileW(SessionPath().c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return v;
-    DWORD size = GetFileSize(h, nullptr), got = 0;
     std::string data;
-    if (size > 0 && size < 4 * 1024 * 1024) {
-        data.resize(size);
-        if (!ReadFile(h, &data[0], size, &got, nullptr) || got != size) data.clear();
-    }
-    CloseHandle(h);
+    if (SessionFile().Load(data) != files::Saved::State::Read) return v;
     size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SESSION 1") != 0) return v;
+    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SESSION 1") != 0) { SessionFile().Unrecognised(); return v; }
     g.lastSession = data;
     for (++pos; pos < data.size() && v.size() < 200;) {
         size_t e = data.find('\n', pos);
         if (e == std::string::npos) e = data.size();
         std::string line = data.substr(pos, e - pos);
         pos = e + 1;
+        if (line.empty()) continue;
         size_t t1 = line.find('\t');
         size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) continue;
+        if (t2 == std::string::npos) { SessionFile().Unrecognised(); continue; }
         SavedTab s;
         std::string fl = line.substr(0, t1);
         s.pinned = fl.find('P') != std::string::npos;
@@ -4953,7 +4941,9 @@ static std::vector<SavedTab> LoadSession() {
         s.title = Wide(line.substr(t1 + 1, t2 - t1 - 1));
         s.url = Wide(line.substr(t2 + 1));
         if (SessionUrlOk(s.url)) v.push_back(std::move(s));
+        else SessionFile().Unrecognised();
     }
+    if (pos < data.size()) SessionFile().Unrecognised();
     return v;
 }
 
@@ -5098,6 +5088,16 @@ static void StartUpdateCheck(bool manual) {
 }
 
 static std::wstring Upper(std::wstring s) { for (auto& c : s) c = towupper(c); return s; }
+
+// A saved file that cannot be read is left as it is (files.h). The user is told, because what they
+// change in that list now is gone after a restart.
+static void WarnAboutUnreadableFiles() {
+    const std::vector<std::wstring> names = files::Unreadable();
+    if (names.empty()) return;
+    std::wstring what = Upper(names.front());
+    if (names.size() > 1) what += L" AND " + std::to_wstring(names.size() - 1) + L" MORE";
+    ShowAlert(L"CANNOT READ " + what + L" - CHANGES THERE ARE NOT SAVED UNTIL RESTART");
+}
 
 static void OnUpdateMsg(const UpdateMsg& m) {
     switch (m.state) {
@@ -7659,6 +7659,7 @@ public:
         OpenStartTabs();
         Layout();
         if (g.hwnd) InvalidateRect(g.hwnd, nullptr, FALSE);
+        if (!g.incognito) WarnAboutUnreadableFiles();   // everything has been read by now
         {
             bool enabledAtBoot = false;
             { std::lock_guard<std::mutex> lk(g_proxyMu); enabledAtBoot = g_proxyEnabled && !g_proxyList.empty(); }

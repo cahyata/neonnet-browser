@@ -1,5 +1,4 @@
 #include "commands.h"
-#include "files.h"
 #include "json.h"
 #include <cwchar>
 #include <cwctype>
@@ -260,20 +259,11 @@ Action Run(Id id) { return { Action::Run, id, 0 }; }
 
 }  // namespace
 
-bool FileStorage::Read(std::string& data) {
-    HANDLE h = CreateFileW(path_.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD size = GetFileSize(h, nullptr), got = 0;
-    bool ok = size > 0 && size < 256 * 1024;
-    if (ok) {
-        data.resize(size);
-        ok = ReadFile(h, data.data(), size, &got, nullptr) && got == size;
-    }
-    CloseHandle(h);
-    return ok;
-}
+bool FileStorage::Read(std::string& data) { return file_.Load(data) == files::Saved::State::Read; }
 
-void FileStorage::Write(const std::string& data) { files::Write(path_, data); }
+void FileStorage::Write(const std::string& data) { file_.Save(data); }
+
+void FileStorage::Unrecognised() { file_.Unrecognised(); }
 
 void Load(Storage& storage, bool incognito) {
     std::lock_guard<std::mutex> lock(g_mu);
@@ -284,18 +274,18 @@ void Load(Storage& storage, bool incognito) {
     if (!storage.Read(data)) return;
     // a header line, then "name<tab>keys" lines; what cannot be read keeps its default
     size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, kHeader) != 0) return;
+    if (pos == std::string::npos || data.compare(0, pos, kHeader) != 0) { storage.Unrecognised(); return; }
     for (++pos; pos < data.size();) {
         size_t end = data.find('\n', pos);
         if (end == std::string::npos) end = data.size();
         const std::string line = data.substr(pos, end - pos);
         pos = end + 1;
+        if (line.empty()) continue;
         const size_t tab = line.find('\t');
-        if (tab == std::string::npos) continue;
-        const int row = Row(std::string_view(line).substr(0, tab));
-        if (row < 0) continue;
-        Keys keys = Parse(Wide(std::string_view(line).substr(tab + 1)));
+        const int row = tab == std::string::npos ? -1 : Row(std::string_view(line).substr(0, tab));
+        Keys keys = row < 0 ? Keys{} : Parse(Wide(std::string_view(line).substr(tab + 1)));
         if (keys.valid) g_keys[row] = std::move(keys);
+        else storage.Unrecognised();
     }
 }
 

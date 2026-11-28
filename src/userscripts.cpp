@@ -17,6 +17,8 @@ std::wstring g_dir;
 bool g_readOnly = false;
 long long g_nextId = 1;
 std::vector<Script> g_scripts;
+files::Saved g_index;   // index.txt; blocked when it, or a script it names, cannot be read
+const size_t MAX_FILE = 4 * 1024 * 1024 + 1;
 
 std::wstring Utf8ToWide(const std::string& s) {
     if (s.empty()) return {};
@@ -75,28 +77,6 @@ std::string JsonStrUtf8(const std::string& s) {
 
 std::string JsonStrW(const std::wstring& w) { return JsonStrUtf8(WideToUtf8(w)); }
 
-bool ReadFileBytes(const std::wstring& path, std::string& out) {
-    out.clear();
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER sz{};
-    if (!GetFileSizeEx(f, &sz) || sz.QuadPart < 0 || sz.QuadPart > 4LL * 1024 * 1024) {
-        CloseHandle(f);
-        return false;
-    }
-    out.resize((size_t)sz.QuadPart);
-    DWORD rd = 0, total = 0;
-    while (total < (DWORD)out.size()) {
-        if (!ReadFile(f, &out[total], (DWORD)out.size() - total, &rd, nullptr) || rd == 0) {
-            CloseHandle(f);
-            return false;
-        }
-        total += rd;
-    }
-    CloseHandle(f);
-    return true;
-}
-
 std::wstring ScriptFilePath(long long id) {
     return g_dir + L"\\" + std::to_wstring(id) + L".user.js";
 }
@@ -108,7 +88,7 @@ bool SaveIndexLocked() {
     for (const auto& s : g_scripts) {
         out += std::to_string(s.id) + "\t" + (s.enabled ? "1" : "0") + "\n";
     }
-    return files::Write(g_dir + L"\\index.txt", out);
+    return g_index.Save(out);
 }
 
 bool LoadEmbeddedScript(int resId, std::string& out) {
@@ -131,17 +111,16 @@ void LoadLocked(const std::wstring& dataDir, bool readOnly) {
     g_nextId = 1;
     g_readOnly = readOnly;
     g_dir = dataDir.empty() ? L"" : (dataDir + L"\\userscripts");
+    g_index = files::Saved();
     if (g_dir.empty()) return;
 
     std::string idx;
-    if (!ReadFileBytes(g_dir + L"\\index.txt", idx)) {
-        return;
-    }
+    g_index = files::Saved(g_dir + L"\\index.txt", MAX_FILE);
+    if (g_index.Load(idx) != files::Saved::State::Read) return;
     size_t pos = 0, nl = idx.find('\n');
-    if (nl == std::string::npos) return;
-    std::string hdr = idx.substr(0, nl);
+    std::string hdr = nl == std::string::npos ? std::string() : idx.substr(0, nl);
     while (!hdr.empty() && hdr.back() == '\r') hdr.pop_back();
-    if (hdr != "NEONNET-USERSCRIPTS 1") return;
+    if (hdr != "NEONNET-USERSCRIPTS 1") { g_index.Unrecognised(); return; }
     pos = nl + 1;
 
     nl = idx.find('\n', pos);
@@ -159,12 +138,17 @@ void LoadLocked(const std::wstring& dataDir, bool readOnly) {
         while (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
         size_t tab = line.find('\t');
-        if (tab == std::string::npos) continue;
-        long long id = _atoi64(line.substr(0, tab).c_str());
+        long long id = tab == std::string::npos ? 0 : _atoi64(line.substr(0, tab).c_str());
+        if (id <= 0) { g_index.Unrecognised(); continue; }
         bool en = line.substr(tab + 1) == "1";
-        if (id <= 0) continue;
         std::string code;
-        if (!ReadFileBytes(ScriptFilePath(id), code)) continue;
+        const files::Saved::State state = files::Saved(ScriptFilePath(id), MAX_FILE).Load(code);
+        if (state != files::Saved::State::Read) {
+            // saving the index now would drop the script from it
+            if (state == files::Saved::State::Unreadable) g_index.Refuse();
+            else g_index.Unrecognised();
+            continue;
+        }
         Script s = ParseMeta(code);
         s.id = id;
         s.enabled = en;
@@ -625,6 +609,7 @@ std::string ListJson() {
 long long SaveFromJson(const std::string& bodyUtf8, std::string& errOut) {
     std::lock_guard<std::mutex> lk(g_mu);
     if (g_readOnly) { errOut = "userscripts cannot be changed in incognito mode"; return 0; }
+    if (g_index.Blocked()) { errOut = "userscripts cannot be changed: one of their files could not be read. Restart NeonNet."; return 0; }
     long long reqId = 0;
     bool hasEn = false, en = true, hasCode = false;
     std::string code;
@@ -663,6 +648,8 @@ long long SaveFromJson(const std::string& bodyUtf8, std::string& errOut) {
         return 0;
     }
 
+    // a script file the index does not name (the index was damaged) is not written over
+    while (GetFileAttributesW(ScriptFilePath(g_nextId).c_str()) != INVALID_FILE_ATTRIBUTES) g_nextId++;
     parsed.id = g_nextId++;
     parsed.enabled = hasEn ? en : true;
     if (!files::Write(ScriptFilePath(parsed.id), parsed.code)) {
@@ -682,7 +669,7 @@ long long SaveFromJson(const std::string& bodyUtf8, std::string& errOut) {
 
 bool SetEnabled(long long id, bool enabled) {
     std::lock_guard<std::mutex> lk(g_mu);
-    if (g_readOnly || id <= 0) return false;
+    if (g_readOnly || g_index.Blocked() || id <= 0) return false;
     for (auto& s : g_scripts) {
         if (s.id == id) {
             if (s.enabled == enabled) return true;
@@ -695,7 +682,7 @@ bool SetEnabled(long long id, bool enabled) {
 
 bool Delete(long long id) {
     std::lock_guard<std::mutex> lk(g_mu);
-    if (g_readOnly || id <= 0) return false;
+    if (g_readOnly || g_index.Blocked() || id <= 0) return false;
     for (size_t i = 0; i < g_scripts.size(); i++) {
         if (g_scripts[i].id == id) {
             g_scripts.erase(g_scripts.begin() + i);

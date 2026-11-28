@@ -3,6 +3,7 @@
 //
 // Everything is safe on any thread, except Load(), which comes before anything else.
 #pragma once
+#include "files.h"
 #include <string>
 #include <string_view>
 
@@ -27,15 +28,17 @@ struct Storage {
     virtual ~Storage() = default;
     virtual bool Read(std::string& data) = 0;   // false when nothing is saved
     virtual void Write(const std::string& data) = 0;
+    virtual void Unrecognised() {}              // part of what Read() gave cannot be understood
 };
 
 class FileStorage : public Storage {
 public:
-    explicit FileStorage(std::wstring path) : path_(std::move(path)) {}
+    explicit FileStorage(std::wstring path) : file_(std::move(path), 256 * 1024) {}
     bool Read(std::string& data) override;
-    void Write(const std::string& data) override;   // all or nothing (files::Write)
+    void Write(const std::string& data) override;
+    void Unrecognised() override;
 private:
-    std::wstring path_;
+    files::Saved file_;
 };
 
 // The defaults, then what `storage` holds. `storage` must live as long as shortcuts change. An

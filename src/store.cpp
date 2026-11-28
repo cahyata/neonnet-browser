@@ -37,6 +37,8 @@ long long nextId = 1;
 bool histDirty = false, bmDirty = false, dlDirty = false;
 bool incognito = false;        // nothing is recorded or saved (see LoadBookmarksReadOnly)
 std::wstring histFile, bmFile, dlFile;
+files::Saved histSaved, bmSaved, dlSaved;   // the same three, as they are read and written
+const size_t MAX_LIST_FILE = 256 * 1024 * 1024, MAX_DOWNLOADS_FILE = 64 * 1024 * 1024;
 
 struct Download {
     long long id = 0, time = 0, total = 0, received = 0, speed = 0;
@@ -304,26 +306,18 @@ std::wstring StripTags(const std::wstring& html) {
     return TrimW(HtmlUnesc(out));
 }
 
-template <class C> void ReadFile(const std::wstring& path, C& out, bool isBookmarks = false) {
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
-    LARGE_INTEGER size{};
+template <class C> void ReadFile(files::Saved& file, C& out, bool isBookmarks = false) {
     std::string data;
-    if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 256LL * 1024 * 1024) {
-        data.resize((size_t)size.QuadPart);
-        DWORD rd = 0;
-        if (!::ReadFile(f, data.data(), (DWORD)data.size(), &rd, nullptr)) rd = 0;
-        data.resize(rd);
-    }
-    CloseHandle(f);
+    if (file.Load(data) != files::Saved::State::Read) return;
     size_t pos = 0;
     while (pos < data.size()) {
         size_t nl = data.find('\n', pos);
         if (nl == std::string::npos) nl = data.size();
         std::string line = data.substr(pos, nl - pos);
         pos = nl + 1;
+        if (line.empty()) continue;
         size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) continue;
+        if (t2 == std::string::npos) { file.Unrecognised(); continue; }
         size_t t3 = isBookmarks ? line.find('\t', t2 + 1) : std::string::npos;
         Entry e;
         e.time = _atoi64(line.substr(0, t1).c_str());
@@ -334,21 +328,21 @@ template <class C> void ReadFile(const std::wstring& path, C& out, bool isBookma
             e.folder = true;
             e.url.clear();
             e.title = CleanFolderName(e.title);
-            if (e.title.empty() || e.time <= 0) continue;
-        } else if (e.url.empty() || e.time <= 0) continue;
+            if (e.title.empty() || e.time <= 0) { file.Unrecognised(); continue; }
+        } else if (e.url.empty() || e.time <= 0) { file.Unrecognised(); continue; }
         e.id = nextId++;
         out.push_back(std::move(e));
     }
 }
 
-template <class C> bool WriteFile(const std::wstring& path, const C& items) {
+template <class C> bool WriteFile(files::Saved& file, const C& items) {
     std::string data;
     for (const Entry& e : items) {
         data += std::to_string(e.time) + '\t' + (e.folder ? "folder://" : Esc(e.url)) + '\t' + Esc(e.title);
         if (!e.parent.empty()) data += '\t' + Esc(e.parent);
         data += '\n';
     }
-    return files::Write(path, data);
+    return file.Save(data);
 }
 
 bool SafeUrl(const std::wstring& url) {
@@ -379,24 +373,16 @@ std::wstring Bare(const std::wstring& url) {
 }
 
 // downloads.txt: time TAB url TAB name TAB path TAB total TAB state
-void ReadDownloads(const std::wstring& path) {
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
-    LARGE_INTEGER size{};
+void ReadDownloads(files::Saved& file) {
     std::string data;
-    if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart < 64LL * 1024 * 1024) {
-        data.resize((size_t)size.QuadPart);
-        DWORD rd = 0;
-        if (!::ReadFile(f, data.data(), (DWORD)data.size(), &rd, nullptr)) rd = 0;
-        data.resize(rd);
-    }
-    CloseHandle(f);
+    if (file.Load(data) != files::Saved::State::Read) return;
     size_t pos = 0;
     while (pos < data.size()) {
         size_t nl = data.find('\n', pos);
         if (nl == std::string::npos) nl = data.size();
         std::string line = data.substr(pos, nl - pos);
         pos = nl + 1;
+        if (line.empty()) continue;
         std::vector<std::string> p;
         for (size_t s = 0;;) {
             size_t t = line.find('\t', s);
@@ -404,7 +390,7 @@ void ReadDownloads(const std::wstring& path) {
             if (t == std::string::npos) break;
             s = t + 1;
         }
-        if (p.size() < 6) continue;
+        if (p.size() < 6) { file.Unrecognised(); continue; }
         Download d;
         d.time = _atoi64(p[0].c_str());
         d.url = Unesc(p[1]); d.name = Unesc(p[2]); d.path = Unesc(p[3]);
@@ -414,20 +400,20 @@ void ReadDownloads(const std::wstring& path) {
         if (p.size() >= 8) d.category = Unesc(p[7]);
         if (d.category.empty()) d.category = ::downloads::Category(d.name);
         if (d.state == DL_ACTIVE) d.state = DL_INTERRUPTED;
-        if (d.state < DL_ACTIVE || d.state > DL_INTERRUPTED || d.time <= 0 || d.name.empty()) continue;
+        if (d.state < DL_ACTIVE || d.state > DL_INTERRUPTED || d.time <= 0 || d.name.empty()) { file.Unrecognised(); continue; }
         d.received = d.state == DL_COMPLETE ? d.total : 0;
         d.id = nextId++;
         downloads.push_back(std::move(d));
     }
 }
 
-bool WriteDownloads(const std::wstring& path, const std::vector<Download>& items) {
+bool WriteDownloads(files::Saved& file, const std::vector<Download>& items) {
     std::string data;
     for (const Download& d : items)
         data += std::to_string(d.time) + '\t' + Esc(d.url) + '\t' + Esc(d.name) + '\t' + Esc(d.path) + '\t' +
                 std::to_string(d.total) + '\t' + std::to_string(d.state) + '\t' +
                 std::to_string(std::max(1, d.connections)) + '\t' + Esc(d.category) + '\n';
-    return files::Write(path, data);
+    return file.Save(data);
 }
 
 std::wstring FileName(const std::wstring& path) {
@@ -451,10 +437,13 @@ void Load(const std::wstring& dir) {
     bmFile = dir + L"\\bookmarks.txt";
     dlFile = dir + L"\\downloads.txt";
     history.clear(); bookmarks.clear(); downloads.clear();
-    ReadFile(histFile, history);
-    ReadFile(bmFile, bookmarks, true);
+    histSaved = files::Saved(histFile, MAX_LIST_FILE);
+    bmSaved = files::Saved(bmFile, MAX_LIST_FILE);
+    dlSaved = files::Saved(dlFile, MAX_DOWNLOADS_FILE);
+    ReadFile(histSaved, history);
+    ReadFile(bmSaved, bookmarks, true);
     EnsureAllFoldersLocked();
-    ReadDownloads(dlFile);
+    ReadDownloads(dlSaved);
     long long cutoff = UnixMs() - HISTORY_DAYS * 24 * 60 * 60 * 1000;
     size_t before = history.size();
     while (!history.empty() && (history.front().time < cutoff || history.size() > MAX_HISTORY)) history.pop_front();
@@ -468,7 +457,8 @@ void LoadBookmarksReadOnly(const std::wstring& dir) {
     incognito = true;
     histFile.clear(); bmFile.clear(); dlFile.clear();   // SaveIfDirty() writes nothing without a file name
     history.clear(); bookmarks.clear(); downloads.clear();
-    ReadFile(dir + L"\\bookmarks.txt", bookmarks, true);
+    files::Saved onlyRead(dir + L"\\bookmarks.txt", MAX_LIST_FILE);
+    ReadFile(onlyRead, bookmarks, true);
     EnsureAllFoldersLocked();
 }
 
@@ -486,15 +476,15 @@ bool SaveIfDirty() {
     bool ok = true;
     if (wantD && !dlFile.empty()) {
         CreateDirectoryW(dlFile.substr(0, dlFile.find_last_of(L'\\')).c_str(), nullptr);
-        if (!WriteDownloads(dlFile, dl)) { ok = false; Excl x; dlDirty = true; }
+        if (!WriteDownloads(dlSaved, dl)) { ok = false; Excl x; dlDirty = true; }
     }
     if (wantH && !histFile.empty()) {
         CreateDirectoryW(histFile.substr(0, histFile.find_last_of(L'\\')).c_str(), nullptr);
-        if (!WriteFile(histFile, h)) { ok = false; Excl x; histDirty = true; }
+        if (!WriteFile(histSaved, h)) { ok = false; Excl x; histDirty = true; }
     }
     if (wantB && !bmFile.empty()) {
         CreateDirectoryW(bmFile.substr(0, bmFile.find_last_of(L'\\')).c_str(), nullptr);
-        if (!WriteFile(bmFile, b)) { ok = false; Excl x; bmDirty = true; }
+        if (!WriteFile(bmSaved, b)) { ok = false; Excl x; bmDirty = true; }
     }
     return ok;
 }
