@@ -9197,26 +9197,7 @@ static void DoDownloadAction(int act, long long id) {
         size_t dot = path.rfind(L'.');
         bool isPdf = dot != std::wstring::npos && _wcsicmp(path.c_str() + dot, L".pdf") == 0;
         if (isPdf) CreateTab(NormalizeArgUrl(path), true, -1);
-        else if (store::DownloadOpenable(path)) {
-            auto isHighRisk = [](const std::wstring& p) {
-                size_t d = p.rfind(L'.');
-                if (d == std::wstring::npos) return false;
-                static const wchar_t* const exts[] = { L".exe", L".msi", L".bat", L".ps1", L".vbs", L".scr", L".cmd", L".com" };
-                for (auto* e : exts) if (_wcsicmp(p.c_str() + d, e) == 0) return true;
-                return false;
-            };
-            if (isHighRisk(path)) {
-                size_t sl = path.find_last_of(L"\\/");
-                std::wstring name = sl == std::wstring::npos ? path : path.substr(sl + 1);
-                DlgState st;
-                st.title = L"HIGH-RISK FILE WARNING";
-                st.message = L"\"" + name + L"\" is an executable or script file.\nOnly open files from sources you trust.\n\nOpen this file anyway?";
-                st.buttons = { { L"OPEN ANYWAY", 1 }, { L"CANCEL", 0 } };
-                st.defId = 0; st.cancelId = 0;
-                if (RunDialog(st) != 1) return;
-            }
-            ShellExecuteW(g.hwnd, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-        }
+        else if (store::DownloadOpenable(path)) ShellExecuteW(g.hwnd, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     } else if (act == DLA_SHOW) {
         std::wstring args = L"/select,\"" + path + L"\"";
         ShellExecuteW(g.hwnd, L"open", L"explorer.exe", args.c_str(), nullptr, SW_SHOWNORMAL);

@@ -1048,12 +1048,23 @@ bool DownloadPathActive(const std::wstring& path) {
 // still show them in the folder and decide there.
 bool DownloadOpenable(const std::wstring& path) {
     std::wstring name = Lower(FileName(path));
+    // Windows ignores dots and spaces at the end of a name: "setup.exe." opens setup.exe
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
+    if (name.empty() || name.find(L':') != std::wstring::npos) return false;   // ':' names a stream inside a file
     size_t dot = name.find_last_of(L'.');
     if (dot == std::wstring::npos) return true;
     static const wchar_t* bad[] = {
-        L".exe", L".msi", L".msp", L".com", L".scr", L".bat", L".cmd", L".ps1", L".psm1", L".vbs", L".vbe", L".js", L".jse",
-        L".wsf", L".wsh", L".hta", L".reg", L".lnk", L".url", L".dll", L".jar", L".cpl", L".msc", L".appx", L".msix",
-        L".appinstaller", L".application", L".gadget", L".inf", L".pif", L".sys", L".scf", L".ps1xml", L".psc1", L".chm" };
+        // programs, libraries, installers and packages
+        L".exe", L".com", L".scr", L".pif", L".cpl", L".dll", L".sys", L".drv", L".ocx", L".jar", L".jnlp", L".xll", L".vsix",
+        L".msi", L".msp", L".mst", L".msix", L".msixbundle", L".appx", L".appxbundle", L".appinstaller", L".application",
+        L".appref-ms", L".xbap", L".gadget", L".diagcab",
+        // scripts, also of interpreters that may be installed
+        L".bat", L".cmd", L".ps1", L".psm1", L".psd1", L".ps1xml", L".psc1", L".vb", L".vbs", L".vbe", L".js", L".jse",
+        L".ws", L".wsf", L".wsh", L".wsc", L".sct", L".hta", L".msh", L".msh1", L".msh2", L".mshxml",
+        L".py", L".pyw", L".pyz", L".pyzw", L".rb", L".pl", L".ahk",
+        // shortcuts and files that change Windows or run something when opened
+        L".lnk", L".url", L".website", L".scf", L".shb", L".shs", L".reg", L".inf", L".msc", L".chm", L".rdp",
+        L".theme", L".themepack", L".settingcontent-ms", L".search-ms", L".library-ms" };
     std::wstring ext = name.substr(dot);
     for (const wchar_t* b : bad) if (ext == b) return false;
     return true;

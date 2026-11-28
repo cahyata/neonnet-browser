@@ -28,7 +28,7 @@ if ($Test) {
     New-Item -ItemType Directory -Force build\test | Out-Null
     Run cl @('/nologo','/EHsc','/utf-8','/W3','/wd4244','/wd4996','/std:c++20','/MT','/DUNICODE','/D_UNICODE','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN',
              '/Isrc','/Fobuild\test\','/Febuild\test\tests.exe','tests\settings_test.cpp','tests\sites_test.cpp','tests\commands_test.cpp',
-             'tests\requests_test.cpp','src\settings.cpp','src\sites.cpp','src\commands.cpp','src\requests.cpp',
+             'tests\requests_test.cpp','tests\downloads_test.cpp','src\store.cpp','src\settings.cpp','src\sites.cpp','src\commands.cpp','src\requests.cpp',
              '/link','advapi32.lib')
     Run build\test\tests.exe @()
     return
