@@ -69,6 +69,13 @@ std::wstring Trimmed(const std::wstring& s) {
     return s.substr(a, s.find_last_not_of(L" \t\r\n") - a + 1);
 }
 
+// A host as it can be compared: lower case, an IPv6 address without its brackets.
+std::wstring BareHost(std::wstring h) {
+    if (h.size() > 2 && h.front() == L'[' && h.back() == L']') h = h.substr(1, h.size() - 2);
+    for (auto& c : h) c = (wchar_t)towlower(c);
+    return h;
+}
+
 Entry* EntryLocked(int id) {
     for (auto& e : g_entries) if (e.profile.id == id) return &e;
     return nullptr;
@@ -163,6 +170,10 @@ bool Find(int id, Profile& profile) {
     const Entry* e = EntryLocked(id);
     if (e) profile = e->profile;
     return e != nullptr;
+}
+
+bool IsServer(const Profile& profile, const std::wstring& host, int port) {
+    return BareHost(host) == BareHost(profile.host) && (port <= 0 || port == profile.port);
 }
 
 bool Password(int id, std::wstring& password) {

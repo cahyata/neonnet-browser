@@ -1485,12 +1485,10 @@ static bool ProxyAuthLookup(const std::wstring& host, int port, std::wstring& us
     if (!g_proxyEnabled) return false;
     proxies::Profile act;
     if (!proxies::Find(g_proxyActiveId, act) || (act.user.empty() && !act.hasPassword)) return false;
-    std::wstring lowReq = host, lowCfg = act.host;
-    for (auto& c : lowReq) c = (wchar_t)towlower(c);
-    for (auto& c : lowCfg) c = (wchar_t)towlower(c);
-    if (lowReq != lowCfg || (port > 0 && port != act.port)) return false;
+    if (!proxies::IsServer(act, host, port)) return false;
 
-    std::wstring key = lowReq + L":" + std::to_wstring(port);
+    // a server that turns the login down asks again at once: give up after two tries
+    const std::wstring key = std::to_wstring(act.id) + L":" + std::to_wstring(port);
     ULONGLONG now = GetTickCount64();
     if (key == g_proxyAuthKey && now - g_proxyAuthLastTick < 3000) {
         if (++g_proxyAuthBurst > 2) return false;

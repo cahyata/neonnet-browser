@@ -34,6 +34,21 @@ std::wstring Password(int id) {
     return proxies::Password(id, password) ? password : L"(none)";
 }
 
+void WhoIsAsking() {
+    Profile p = Wanted();   // 127.0.0.1:9050
+    CHECK(proxies::IsServer(p, L"127.0.0.1", 9050) && proxies::IsServer(p, L"127.0.0.1", 0));
+    CHECK(!proxies::IsServer(p, L"127.0.0.1", 9051) && !proxies::IsServer(p, L"127.0.0.2", 9050) && !proxies::IsServer(p, L"", 9050));
+    p.host = L"Proxy.Example";
+    CHECK(proxies::IsServer(p, L"proxy.example", 9050) && !proxies::IsServer(p, L"proxy.example.org", 9050) && !proxies::IsServer(p, L"example", 9050));
+    // the engine names an IPv6 server with brackets, the user may type it without
+    p.host = L"::1";
+    CHECK(proxies::IsServer(p, L"[::1]", 9050) && proxies::IsServer(p, L"::1", 9050) && !proxies::IsServer(p, L"[::2]", 9050));
+    p.host = L"[FE80::1]";
+    CHECK(proxies::IsServer(p, L"[fe80::1]", 9050) && proxies::IsServer(p, L"fe80::1", 9050));
+    p.host = L"[]";
+    CHECK(!proxies::IsServer(p, L"", 9050));
+}
+
 void ANewProfile() {
     Folder folder;
     CHECK(!proxies::Load(folder.path, false));
@@ -164,6 +179,7 @@ void AFileThatCannotBeRead() {
 }  // namespace
 
 void ProxiesTests() {
+    WhoIsAsking();
     ANewProfile();
     SavingAndReading();
     WhatCannotBeSaved();

@@ -23,6 +23,9 @@ bool Load(const std::wstring& folder, bool incognito);
 std::vector<Profile> List();   // in the order they were added
 bool Empty();
 bool Find(int id, Profile& profile);
+// Whether a login asked for by the server `host`:`port` is for this profile's server. A port of 0
+// means that none was named.
+bool IsServer(const Profile& profile, const std::wstring& host, int port);
 // False when the profile has no password or it cannot be decrypted. The caller wipes it.
 bool Password(int id, std::wstring& password);
 
