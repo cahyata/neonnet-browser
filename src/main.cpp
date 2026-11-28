@@ -6907,6 +6907,9 @@ public:
         cl->AppendSwitch("disable-component-update");
         cl->AppendSwitch("disable-domain-reliability");
         cl->AppendSwitch("disable-sync");
+        // CEF asks GetAuthCredentials() for a login only with this; otherwise Chromium's own prompt,
+        // which NeonNet's browsers do not have, cancels the request.
+        cl->AppendSwitch("disable-chrome-login-prompt");
     }
 
     void OnContextInitialized() override {
