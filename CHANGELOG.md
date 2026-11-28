@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Under the hood
 - Who may send NeonNet a message, and on which thread it is answered, is decided in one module (`src/requests.cpp`), tested like the others. Everything a NeonNet page changes now happens on the window thread.
+- The download rules and the fast download live in one module (`src/downloads.cpp`), tested against a stand-in server.
 
 ## [1.11.1] - 2026-11-28
 

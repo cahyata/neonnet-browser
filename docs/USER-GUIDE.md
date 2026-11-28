@@ -337,7 +337,9 @@ Click the `⬇` button on the toolbar for a quick **Recent Downloads** popover w
 
 **CLEAR LIST** (click twice) removes every finished row; running downloads stay. If a file was moved or deleted, its row says FILE MISSING.
 
-For safety, **OPEN** is not offered for programs and scripts (`.exe`, `.msi`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.lnk`, `.dll` and similar). Use FOLDER and check the file first. A download that was still running when NeonNet closed is listed as INTERRUPTED the next time.
+For safety, **OPEN** is not offered for programs, scripts, add-ins and app packages (`.exe`, `.msi`, `.bat`, `.cmd`, `.ps1`, `.vbs`, `.js`, `.py`, `.lnk`, `.dll` and similar). Use FOLDER and check the file first. Downloaded files are marked as coming from the internet, so Windows may ask before it runs one.
+
+Closing NeonNet stops the downloads that are still running (**RETRY** starts one again). A file that had already arrived completely is saved first.
 
 ## Updates
 
