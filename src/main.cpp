@@ -54,6 +54,7 @@
 #include "files.h"
 #include "engines.h"
 #include "newtab.h"
+#include "permissions.h"
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
@@ -1969,117 +1970,61 @@ static bool EngineSaveFromJson(const std::string& body, std::string& errOut, std
 }
 
 // ---------------------------------------------------------------------------
-// Site permissions
-// What a site may do (camera, location, ...) is remembered per origin in sitepermissions.txt and can be
-// changed from the lock icon in the address bar or from neonnet://permissions. 1 = allow, 2 = block,
-// no entry = ask. An incognito window keeps its answers in memory only.
+// Site permissions (permissions.h keeps them): what CEF asks in its own words, and what Chromium
+// has to be told
 
-struct PermDef {
-    const wchar_t* key; const wchar_t* label; const wchar_t* ask;
-    uint32_t bit;     // CEF_PERMISSION_TYPE_* flags that mean this permission (permission prompt)
-    uint32_t media;   // CEF_MEDIA_PERMISSION_* flags that mean it (camera and microphone requests)
-    bool common;      // always listed in the site panel, even when nothing is stored
+// Which of CEF's flags mean which permission, in the order of permissions::Kind. `bit`:
+// CEF_PERMISSION_TYPE_* (permission prompt). `media`: CEF_MEDIA_PERMISSION_* (camera and
+// microphone requests).
+struct PermFlags { uint32_t bit, media; };
+static const PermFlags PERM_FLAGS[] = {
+    { CEF_PERMISSION_TYPE_GEOLOCATION, 0 },                                                       // Location
+    { CEF_PERMISSION_TYPE_CAMERA_STREAM, CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE },             // Camera
+    { CEF_PERMISSION_TYPE_MIC_STREAM, CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE },                // Microphone
+    { CEF_PERMISSION_TYPE_NOTIFICATIONS, 0 },                                                     // Notifications
+    { CEF_PERMISSION_TYPE_CLIPBOARD, 0 },                                                         // Clipboard
+    { 0, 0 },                                                                                     // Popups
+    { 0, 0 },                                                                                     // Javascript
+    { CEF_PERMISSION_TYPE_SENSORS, 0 },                                                           // Sensors
+    { 0, CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE | CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE },   // Screen
+    { CEF_PERMISSION_TYPE_CAMERA_PAN_TILT_ZOOM, 0 },                                              // CameraControl
+    { CEF_PERMISSION_TYPE_MIDI_SYSEX, 0 },                                                        // Midi
+    { CEF_PERMISSION_TYPE_KEYBOARD_LOCK, 0 },                                                     // KeyboardLock
+    { CEF_PERMISSION_TYPE_POINTER_LOCK, 0 },                                                      // PointerLock
+    { CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS, 0 },                                                // MultipleDownloads
+    { CEF_PERMISSION_TYPE_LOCAL_FONTS, 0 },                                                       // LocalFonts
+    { CEF_PERMISSION_TYPE_IDLE_DETECTION, 0 },                                                    // IdleDetection
+    { CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT, 0 },                                                 // WindowManagement
+    { CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS, 0 },                                                // FileSystem
+    { CEF_PERMISSION_TYPE_STORAGE_ACCESS | CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS, 0 },     // EmbeddedStorage
+    { CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER, 0 },                                        // ProtectedMedia
+    { CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER, 0 },                                         // ProtocolHandler
+    { CEF_PERMISSION_TYPE_LOCAL_NETWORK | CEF_PERMISSION_TYPE_LOOPBACK_NETWORK, 0 },              // LocalNetwork
+    { 0, 0 },                                                                                     // Other
 };
-static const PermDef PERM_DEFS[] = {
-    { L"location", L"Location", L"know your location", CEF_PERMISSION_TYPE_GEOLOCATION, 0, true },
-    { L"camera", L"Camera", L"use your camera", CEF_PERMISSION_TYPE_CAMERA_STREAM, CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE, true },
-    { L"microphone", L"Microphone", L"use your microphone", CEF_PERMISSION_TYPE_MIC_STREAM, CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE, true },
-    { L"notifications", L"Notifications", L"show notifications", CEF_PERMISSION_TYPE_NOTIFICATIONS, 0, true },
-    { L"clipboard", L"Clipboard", L"see what you copy to the clipboard", CEF_PERMISSION_TYPE_CLIPBOARD, 0, true },
-    { L"popups", L"Pop-ups & redirects", L"open pop-up windows or redirect tabs", 0, 0, true },
-    { L"javascript", L"JavaScript", L"run JavaScript on this site", 0, 0, true },
-    { L"sensors", L"Motion sensors", L"use your motion sensors", CEF_PERMISSION_TYPE_SENSORS, 0, true },
-    { L"screen", L"Screen sharing", L"see and record your screen", 0, CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE | CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE, false },
-    { L"camera-control", L"Camera movement and zoom", L"move and zoom your camera", CEF_PERMISSION_TYPE_CAMERA_PAN_TILT_ZOOM, 0, false },
-    { L"midi", L"MIDI devices", L"use your MIDI devices", CEF_PERMISSION_TYPE_MIDI_SYSEX, 0, false },
-    { L"keyboard-lock", L"Keyboard lock", L"take over your keyboard", CEF_PERMISSION_TYPE_KEYBOARD_LOCK, 0, false },
-    { L"pointer-lock", L"Mouse pointer lock", L"hide and capture your mouse pointer", CEF_PERMISSION_TYPE_POINTER_LOCK, 0, false },
-    { L"multiple-downloads", L"Several downloads", L"download several files", CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS, 0, false },
-    { L"local-fonts", L"Installed fonts", L"see the fonts installed on this computer", CEF_PERMISSION_TYPE_LOCAL_FONTS, 0, false },
-    { L"idle-detection", L"Idle detection", L"know when you are idle", CEF_PERMISSION_TYPE_IDLE_DETECTION, 0, false },
-    { L"window-management", L"Window management", L"manage windows on all your screens", CEF_PERMISSION_TYPE_WINDOW_MANAGEMENT, 0, false },
-    { L"file-system", L"File editing", L"edit files on this computer", CEF_PERMISSION_TYPE_FILE_SYSTEM_ACCESS, 0, false },
-    { L"embedded-storage", L"Cookies when embedded", L"use its cookies and site data while embedded in another site", CEF_PERMISSION_TYPE_STORAGE_ACCESS | CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS, 0, false },
-    { L"protected-media", L"Protected content", L"identify this device for protected content", CEF_PERMISSION_TYPE_PROTECTED_MEDIA_IDENTIFIER, 0, false },
-    { L"protocol-handler", L"Link handling", L"open links of its own kind", CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER, 0, false },
-    { L"local-network", L"Local network", L"reach devices on your network", CEF_PERMISSION_TYPE_LOCAL_NETWORK | CEF_PERMISSION_TYPE_LOOPBACK_NETWORK, 0, false },
-    { L"other", L"Other device features", L"use another feature of this device", 0, 0, false },
-};
+static_assert(sizeof(PERM_FLAGS) / sizeof(PERM_FLAGS[0]) == (size_t)permissions::Kind::Count, "one row per permission");
 
 // The permissions a request is for, by key (a request can ask for several at once).
 static std::vector<std::wstring> PermKeys(bool media, uint32_t p) {
     std::vector<std::wstring> v;
     uint32_t known = 0;
-    for (const auto& d : PERM_DEFS) { uint32_t m = media ? d.media : d.bit; known |= m; if (m && (p & m)) v.push_back(d.key); }
-    if ((p & ~known) || v.empty()) v.push_back(L"other");
+    for (int i = 0; i < (int)permissions::Kind::Count; i++) {
+        const uint32_t flags = media ? PERM_FLAGS[i].media : PERM_FLAGS[i].bit;
+        known |= flags;
+        if (p & flags) v.push_back(permissions::About((permissions::Kind)i).key);
+    }
+    if ((p & ~known) || v.empty()) v.push_back(permissions::About(permissions::Kind::Other).key);
     return v;
 }
-static bool PermKeyValid(const std::wstring& k) { for (const auto& d : PERM_DEFS) if (k == d.key) return true; return false; }
 
-static std::mutex g_spMu;                                            // the IO thread lists them for neonnet://permissions
-static std::map<std::wstring, std::map<std::wstring, int>> g_sp;     // origin -> key -> 1 allow, 2 block
-
-static std::wstring SpPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\sitepermissions.txt"; }
-static bool SpOriginValid(const std::wstring& o) {
-    if (o.size() < 9 || o.size() > 300) return false;
-    if (o.rfind(L"https://", 0) != 0 && o.rfind(L"http://", 0) != 0) return false;
-    for (wchar_t c : o) if (c < 0x21) return false;
-    return OriginOf(o) == o;
-}
-
-static files::Saved& SpFile() { static files::Saved file(SpPath(), 4 * 1024 * 1024); return file; }
-
-static void SpSaveLocked() {
-    if (g.incognito) return;
-    std::string text = "NEONNET-SITEPERMS 1\n";
-    for (const auto& s : g_sp) {
-        if (!SpOriginValid(s.first)) continue;   // SpLoad() would not take it back (a file:// page, say)
-        for (const auto& e : s.second) text += Utf8(s.first) + "\t" + Utf8(e.first) + "\t" + std::to_string(e.second) + "\n";
-    }
-    if (g_sp.empty()) { SpFile().Remove(); return; }
-    SpFile().Save(text);
-}
-
-static void SpLoad() {
-    std::lock_guard<std::mutex> lk(g_spMu);
-    g_sp.clear();
-    if (g.incognito) return;
-    std::string data;
-    if (SpFile().Load(data) != files::Saved::State::Read) return;
-    size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SITEPERMS 1") != 0) { SpFile().Unrecognised(); return; }
-    size_t count = 0;
-    for (++pos; pos < data.size() && count < 20000;) {
-        size_t e = data.find('\n', pos);
-        if (e == std::string::npos) e = data.size();
-        std::string line = data.substr(pos, e - pos);
-        pos = e + 1;
-        if (line.empty()) continue;
-        size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) { SpFile().Unrecognised(); continue; }
-        std::wstring origin = Wide(line.substr(0, t1)), key = Wide(line.substr(t1 + 1, t2 - t1 - 1));
-        int v = atoi(line.c_str() + t2 + 1);
-        if ((v == 1 || v == 2) && SpOriginValid(origin) && PermKeyValid(key)) { g_sp[origin][key] = v; count++; }
-        else SpFile().Unrecognised();
-    }
-    if (pos < data.size()) SpFile().Unrecognised();
-}
-
-static int SpGet(const std::wstring& origin, const std::wstring& key) {
-    std::lock_guard<std::mutex> lk(g_spMu);
-    auto s = g_sp.find(origin);
-    if (s == g_sp.end()) return 0;
-    auto e = s->second.find(key);
-    return e == s->second.end() ? 0 : e->second;
-}
 static void ApplySiteContentSetting(const std::wstring& origin, const std::wstring& key, int v) {
     cef_content_setting_types_t ctype;
     if (key == L"javascript") ctype = CEF_CONTENT_SETTING_TYPE_JAVASCRIPT;
     else if (key == L"popups") ctype = CEF_CONTENT_SETTING_TYPE_POPUPS;
     else return;
-    cef_content_setting_values_t val = (v == 1) ? CEF_CONTENT_SETTING_VALUE_ALLOW :
-                                       (v == 2) ? CEF_CONTENT_SETTING_VALUE_BLOCK :
-                                                  CEF_CONTENT_SETTING_VALUE_DEFAULT;
+    cef_content_setting_values_t val = (v == permissions::ALLOW) ? CEF_CONTENT_SETTING_VALUE_ALLOW :
+                                       (v == permissions::BLOCK) ? CEF_CONTENT_SETTING_VALUE_BLOCK :
+                                                                   CEF_CONTENT_SETTING_VALUE_DEFAULT;
     std::string pat = Utf8(origin) + "/";
     auto apply = [&](CefRefPtr<CefRequestContext> ctx) {
         if (ctx) ctx->SetContentSetting(pat, pat, ctype, val);
@@ -2088,54 +2033,11 @@ static void ApplySiteContentSetting(const std::wstring& origin, const std::wstri
     if (g.reqCtx) apply(g.reqCtx);
 }
 
-// v: 1 allow, 2 block, 0 ask again (the entry is removed)
-static void SpSet(const std::wstring& origin, const std::wstring& key, int v) {
-    {
-        std::lock_guard<std::mutex> lk(g_spMu);
-        if (v == 0) {
-            auto s = g_sp.find(origin);
-            if (s != g_sp.end()) { s->second.erase(key); if (s->second.empty()) g_sp.erase(s); }
-        } else if (g_sp.size() < 5000 || g_sp.count(origin)) g_sp[origin][key] = v;
-        SpSaveLocked();
-    }
-    ApplySiteContentSetting(origin, key, v);
-}
-static void SpReset(const std::wstring& origin) {
-    { std::lock_guard<std::mutex> lk(g_spMu); g_sp.erase(origin); SpSaveLocked(); }
-    ApplySiteContentSetting(origin, L"javascript", 0);
-    ApplySiteContentSetting(origin, L"popups", 0);
-}
-static void SpClear() {
-    std::vector<std::wstring> origins;
-    {
-        std::lock_guard<std::mutex> lk(g_spMu);
-        for (const auto& kv : g_sp) origins.push_back(kv.first);
-        g_sp.clear();
-        SpSaveLocked();
-    }
-    for (const auto& o : origins) {
-        ApplySiteContentSetting(o, L"javascript", 0);
-        ApplySiteContentSetting(o, L"popups", 0);
-    }
-}
-
-// [{"k":"camera","l":"Camera","v":1},...] for one origin: the common permissions, then any other one that is set
-static std::wstring SpPermsJson(const std::wstring& origin) {
-    std::lock_guard<std::mutex> lk(g_spMu);
-    const std::map<std::wstring, int>* m = nullptr;
-    auto s = g_sp.find(origin);
-    if (s != g_sp.end()) m = &s->second;
-    std::wstring j = L"[";
-    bool first = true;
-    for (const auto& d : PERM_DEFS) {
-        int v = 0;
-        if (m) { auto e = m->find(d.key); if (e != m->end()) v = e->second; }
-        if (!d.common && !v) continue;
-        if (!first) j += L",";
-        first = false;
-        j += L"{\"k\":" + JsonStr(d.key) + L",\"l\":" + JsonStr(d.label) + L",\"v\":" + std::to_wstring(v) + L"}";
-    }
-    return j + L"]";
+// An answer was given or taken back (an empty key: every answer of the site).
+static void OnSiteAnswer(const std::wstring& origin, const std::wstring& key, int v) {
+    if (!key.empty()) { ApplySiteContentSetting(origin, key, v); return; }
+    ApplySiteContentSetting(origin, L"javascript", permissions::ASK);
+    ApplySiteContentSetting(origin, L"popups", permissions::ASK);
 }
 
 // What the lock icon panel shows for the page at this address (null: no panel for it)
@@ -2149,7 +2051,7 @@ static std::wstring SiteJson(const std::wstring& url) {
                      JsonStr(internal ? L"internal" : sc == L"https" ? L"secure" : L"insecure") +
                      L",\"warn\":" + (!internal && sc == L"https" && g.certAllow.count(HostPortKey(url)) ? L"true" : L"false");
     if (!internal) {
-        j += L",\"perms\":" + SpPermsJson(origin);
+        j += L",\"perms\":" + Wide(permissions::SiteJson(origin));
         j += L",\"darkHost\":" + JsonStr(Wide(sites::EntryFor(sites::List::ForceDark, WebHost(url))));
         j += L",\"darkExempt\":" + std::wstring(sites::Excepted(sites::List::ForceDark, WebHost(url)) ? L"true" : L"false");
     }
@@ -3192,7 +3094,7 @@ public:
         }
         if (browser && browser->GetMainFrame()) {
             std::wstring openerOrigin = OriginOf(browser->GetMainFrame()->GetURL().ToWString());
-            if (!openerOrigin.empty() && SpGet(openerOrigin, L"popups") == 2) {
+            if (!openerOrigin.empty() && permissions::Get(openerOrigin, L"popups") == permissions::BLOCK) {
                 std::wstring h = sites::HostOf(openerOrigin);
                 for (auto& c : h) c = (wchar_t)towupper(c);
                 ShowNotice(L"POP-UP BLOCKED: " + h);
@@ -3989,28 +3891,6 @@ static std::wstring RegGetString(const wchar_t* name);
 static bool AutoUpdateEnabled();
 static bool IsInstalledCopy();
 
-// {"sites":[{"origin":"https://x.com","perms":[{"k":"camera","l":"Camera","v":1}]}]} for neonnet://permissions
-static std::string SpJsonList() {
-    std::lock_guard<std::mutex> lk(g_spMu);
-    std::string o = "{\"sites\":[";
-    bool firstSite = true;
-    for (const auto& s : g_sp) {
-        if (!firstSite) o += ",";
-        firstSite = false;
-        o += "{\"origin\":" + JsonUtf8(s.first) + ",\"perms\":[";
-        bool first = true;
-        for (const auto& d : PERM_DEFS) {
-            auto e = s.second.find(d.key);
-            if (e == s.second.end()) continue;
-            if (!first) o += ",";
-            first = false;
-            o += "{\"k\":" + JsonUtf8(d.key) + ",\"l\":" + JsonUtf8(d.label) + ",\"v\":" + std::to_string(e->second) + "}";
-        }
-        o += "]}";
-    }
-    return o + "]}";
-}
-
 static std::string PwJsonList() {
     std::lock_guard<std::mutex> lk(g_pwMu);
     std::string o = "{\"saved\":[";
@@ -4277,18 +4157,18 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
     case Api::PasswordNeverRemove: PwNeverRemove(QueryParam(query, L"origin")); break;
     case Api::PasswordClear: PwClear(); break;
 
-    case Api::SitePerms: a.body = SpJsonList(); break;
+    case Api::SitePerms: a.body = permissions::ListJson(); break;
     case Api::SitePermSet:
     case Api::SitePermReset: {
         std::wstring origin = QueryParam(query, L"origin"), key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        if (!SpOriginValid(origin)) return fail("invalid site");
-        if (api == Api::SitePermReset) SpReset(origin);
-        else if (PermKeyValid(key) && (val == L"0" || val == L"1" || val == L"2")) SpSet(origin, key, _wtoi(val.c_str()));
+        if (!permissions::ValidOrigin(origin)) return fail("invalid site");
+        if (api == Api::SitePermReset) permissions::Reset(origin);
+        else if (permissions::Find(key) && (val == L"0" || val == L"1" || val == L"2")) permissions::Set(origin, key, _wtoi(val.c_str()));
         else return fail("invalid value");
         SendState();   // the lock icon panel shows the new values
         break;
     }
-    case Api::SitePermClear: SpClear(); SendState(); break;
+    case Api::SitePermClear: permissions::Clear(); SendState(); break;
 
     case Api::Userscripts: a.body = userscripts::ListJson(); break;
     case Api::UserscriptSave: {
@@ -6463,8 +6343,7 @@ static std::wstring OriginHost(const std::wstring& o) {
 static std::wstring PermissionLines(bool media, uint32_t p) {
     std::wstring o;
     for (const auto& k : PermKeys(media, p))
-        for (const auto& d : PERM_DEFS)
-            if (k == d.key) { o += L"  - "; o += d.ask; o += L"\n"; }
+        if (const permissions::Info* info = permissions::Find(k)) { o += L"  - "; o += info->ask; o += L"\n"; }
     if (!o.empty()) o.pop_back();
     return o;
 }
@@ -6485,7 +6364,11 @@ static void ShowDlgReq(DlgReq& r) {
         if (!origin.empty()) {
             // a choice made for this site before (in the site panel or by an earlier answer): no second question
             bool anyBlock = false, allAllow = true;
-            for (const auto& k : keys) { int v = SpGet(origin, k); if (v == 2) anyBlock = true; if (v != 1) allAllow = false; }
+            for (const auto& k : keys) {
+                const int v = permissions::Get(origin, k);
+                if (v == permissions::BLOCK) anyBlock = true;
+                if (v != permissions::ALLOW) allAllow = false;
+            }
             if (anyBlock || allAllow) {
                 bool allow = !anyBlock;
                 if (r.perm) r.perm->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
@@ -6545,12 +6428,12 @@ static void ShowDlgReq(DlgReq& r) {
         if (!r.secret.empty()) SecureZeroMemory(&r.secret[0], r.secret.size() * sizeof(wchar_t));
         break;
     case DlgReq::PERM:
-        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) SpSet(origin, k, res);
+        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) permissions::Set(origin, k, res);
         r.perm->Continue(res == 1 ? CEF_PERMISSION_RESULT_ACCEPT : res == 2 ? CEF_PERMISSION_RESULT_DENY : CEF_PERMISSION_RESULT_DISMISS);
         SendState();
         break;
     case DlgReq::MEDIA:
-        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) SpSet(origin, k, res);
+        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) permissions::Set(origin, k, res);
         if (res == 1) r.media->Continue(r.perms); else r.media->Cancel();
         SendState();
         break;
@@ -6954,9 +6837,9 @@ static void OnChromeCommand(const std::wstring& msg) {
         size_t b = arg.find(L'\n');
         std::wstring key = arg.substr(0, b), val = b == std::wstring::npos ? L"" : arg.substr(b + 1);
         std::wstring origin = a ? OriginOf(DisplayUrl(a)) : L"";
-        if (SpOriginValid(origin) && origin != L"https://neonnet.ui") {
-            if (key == L"*") SpReset(origin);
-            else if (PermKeyValid(key) && (val == L"0" || val == L"1" || val == L"2")) SpSet(origin, key, _wtoi(val.c_str()));
+        if (permissions::ValidOrigin(origin) && origin != L"https://neonnet.ui") {
+            if (key == L"*") permissions::Reset(origin);
+            else if (permissions::Find(key) && (val == L"0" || val == L"1" || val == L"2")) permissions::Set(origin, key, _wtoi(val.c_str()));
             SendState();
         }
     }
@@ -7362,14 +7245,7 @@ public:
         ApplyProxyPrefs();
         ApplyCookiePrefs();
         for (const auto& h : sites::Entries(sites::List::ThirdPartyCookies)) ApplyCookie3pException(Utf8(h), true);
-        {
-            std::lock_guard<std::mutex> lk(g_spMu);
-            for (const auto& s : g_sp) {
-                for (const auto& kv : s.second) {
-                    if (kv.first == L"javascript" || kv.first == L"popups") ApplySiteContentSetting(s.first, kv.first, kv.second);
-                }
-            }
-        }
+        for (const auto& a : permissions::All()) ApplySiteContentSetting(a.origin, a.key, a.value);
 
         CefRegisterSchemeHandlerFactory("https", "neonnet.ui", new UiSchemeFactory());
         CefRegisterSchemeHandlerFactory("https", "chrome.neonnet.ui", new UiSchemeFactory());
@@ -8956,7 +8832,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     newtab::Load(DataFolder(), DecodeNewTab, g.incognito);
     engines::Load(DataFolder(), Registry(), g.incognito);
     ProxyLoad();
-    SpLoad();
+    permissions::Load(DataFolder(), g.incognito, OnSiteAnswer);
     if (On(Setting::BlockAds) || On(Setting::BlockTrackers)) LoadBlocklistAsync();
 
     WNDCLASSEXW wc{ sizeof(wc) };
