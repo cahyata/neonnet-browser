@@ -3890,10 +3890,16 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
                           CefRefPtr<CefBeforeDownloadCallback> callback) override {
         std::wstring url = item->GetURL().ToWString();
         std::wstring mime = item->GetMimeType().ToWString();
-        bool forPlayer = !g.pendingPlayerUrl.empty() && url == g.pendingPlayerUrl;   // asked for in the context menu
-        if (forPlayer) g.pendingPlayerUrl.clear();
-        bool forSave = !g.pendingSaveUrl.empty() && url == g.pendingSaveUrl;   // already asked
-        if (forSave) g.pendingSaveUrl.clear();
+        // Whether NeonNet started this download itself: the address it asked for is the first one, which
+        // a server may forward to another.
+        const std::wstring asked = item->GetOriginalUrl().ToWString();
+        auto isPending = [&](std::wstring& pending) {
+            if (pending.empty() || (pending != url && pending != asked)) return false;
+            pending.clear();
+            return true;
+        };
+        const bool forPlayer = isPending(g.pendingPlayerUrl);   // asked for in the context menu, or a click on a video
+        const bool forSave = isPending(g.pendingSaveUrl);       // already asked
         if (!forPlayer && !forSave && !g.closing && IsUnplayableMime(mime) && !IsAttachment(item->GetContentDisposition().ToWString())) {
             // A video NeonNet cannot play: ask what to do (from the main window loop, not from this callback).
             auto* ask = new MediaAsk{ callback, item->GetId(), url, suggested_name.ToWString(), mime };
