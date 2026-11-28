@@ -1299,6 +1299,7 @@ struct PwEntry { int id = 0; std::wstring origin, user; std::string passBlob; };
 static std::mutex g_pwMu;                 // the settings page reads the list on the IO thread
 static std::vector<PwEntry> g_pw;
 static std::set<std::wstring> g_pwNever;
+static std::vector<std::string> g_pwKept;   // lines of the file that cannot be decrypted: written back as they are
 static int g_pwNextId = 1;
 
 static std::wstring PwPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\passwords.dat"; }
@@ -1316,12 +1317,13 @@ static void PwSaveLocked() {
         std::string b;
         if (DpProtect(Utf8(o), b)) text += "N\t" + B64(b) + "\n";
     }
+    for (const auto& line : g_pwKept) text += line + "\n";
     PwFile().Save(text);
 }
 
 static void PwLoad() {
     std::lock_guard<std::mutex> lk(g_pwMu);
-    g_pw.clear(); g_pwNever.clear();
+    g_pw.clear(); g_pwNever.clear(); g_pwKept.clear();
     std::string data;
     if (PwFile().Load(data) != files::Saved::State::Read) return;
     size_t pos = data.find('\n');
@@ -1335,7 +1337,13 @@ static void PwLoad() {
         std::vector<std::string> f;
         for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
         std::string hdr, plain;
-        if (f.size() == 3 && f[0] == "E" && UnB64(f[1], hdr) && DpUnprotect(hdr, plain)) {
+        const bool entry = f.size() == 3 && f[0] == "E", never = f.size() == 2 && f[0] == "N";
+        if (!entry && !never) {
+            PwFile().Unrecognised();
+        } else if (!UnB64(f[1], hdr) || !DpUnprotect(hdr, plain)) {
+            // another Windows account's, or Windows cannot get at the key now: not ours to throw away
+            g_pwKept.push_back(line);
+        } else if (entry) {
             size_t sep = plain.find('\x1f');
             PwEntry en;
             en.id = g_pwNextId++;
@@ -1343,9 +1351,7 @@ static void PwLoad() {
             en.user = sep == std::string::npos ? L"" : Wide(plain.substr(sep + 1));
             if (UnB64(f[2], en.passBlob) && !en.origin.empty()) g_pw.push_back(std::move(en));
             else PwFile().Unrecognised();
-        } else if (f.size() == 2 && f[0] == "N" && UnB64(f[1], hdr) && DpUnprotect(hdr, plain)) {
-            g_pwNever.insert(Wide(plain));
-        } else PwFile().Unrecognised();
+        } else g_pwNever.insert(Wide(plain));
         if (g_pw.size() > 5000) { PwFile().Unrecognised(); break; }
     }
 }
@@ -1398,7 +1404,12 @@ static void PwDelete(int id) {
 }
 static void PwNeverAdd(const std::wstring& origin) { std::lock_guard<std::mutex> lk(g_pwMu); g_pwNever.insert(origin); PwSaveLocked(); }
 static void PwNeverRemove(const std::wstring& origin) { std::lock_guard<std::mutex> lk(g_pwMu); g_pwNever.erase(origin); PwSaveLocked(); }
-static void PwClear() { std::lock_guard<std::mutex> lk(g_pwMu); g_pw.clear(); PwSaveLocked(); }
+static void PwClear() {   // every saved password, also those that cannot be decrypted
+    std::lock_guard<std::mutex> lk(g_pwMu);
+    g_pw.clear();
+    g_pwKept.erase(std::remove_if(g_pwKept.begin(), g_pwKept.end(), [](const std::string& line) { return line[0] == 'E'; }), g_pwKept.end());
+    PwSaveLocked();
+}
 static size_t PwCount() { std::lock_guard<std::mutex> lk(g_pwMu); return g_pw.size(); }
 static std::string PwJsonList();   // below, next to JsonUtf8
 
@@ -1418,6 +1429,7 @@ struct ProxyProfile {
 };
 static std::mutex g_proxyMu;
 static std::vector<ProxyProfile> g_proxyList;
+static std::vector<std::string> g_proxyKept;   // lines of the file that cannot be decrypted: written back as they are
 static int g_proxyNextId = 1;
 static bool g_proxyEnabled = false;
 static int g_proxyActiveId = 1;
@@ -1456,6 +1468,7 @@ static void ProxySaveLocked() {
                            std::to_string(p.port) + "\x1f" + Utf8(p.user) + "\x1f" + Utf8(p.bypass);
         if (DpProtect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + B64(hdr) + "\t" + B64(p.passBlob) + "\n";
     }
+    for (const auto& line : g_proxyKept) text += line + "\n";
     ProxyFile().Save(text);
 }
 
@@ -1467,6 +1480,7 @@ static void ProxySeedDefaultsLocked() {
 static void ProxyLoad() {
     std::lock_guard<std::mutex> lk(g_proxyMu);
     g_proxyList.clear();
+    g_proxyKept.clear();
     g_proxyNextId = 1;
     g_proxyEnabled = RegGetDword(L"ProxyEnabled", 0) != 0;
     g_proxyActiveId = (int)RegGetDword(L"ProxyActiveId", 1);
@@ -1490,7 +1504,13 @@ static void ProxyLoad() {
             std::vector<std::string> f;
             for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
             std::string hdr, meta;
-            if (f.size() == 4 && f[0] == "P" && UnB64(f[2], hdr) && DpUnprotect(hdr, meta)) {
+            const bool entry = f.size() == 4 && f[0] == "P";
+            if (entry && (!UnB64(f[2], hdr) || !DpUnprotect(hdr, meta))) {
+                g_proxyKept.push_back(line);
+                g_proxyNextId = std::max(g_proxyNextId, atoi(f[1].c_str()) + 1);   // its number stays taken
+                continue;
+            }
+            if (entry) {
                 std::vector<std::string> m;
                 for (size_t s = 0;;) { size_t t = meta.find('\x1f', s); m.push_back(meta.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
                 if (m.size() == 6) {
