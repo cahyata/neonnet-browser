@@ -56,6 +56,7 @@
 #include "newtab.h"
 #include "permissions.h"
 #include "passwords.h"
+#include "proxies.h"
 #include "secrets.h"
 #include "presets.h"
 #include "settings.h"
@@ -1265,20 +1266,11 @@ static bool IsCertError(int code) { return code <= -200 && code >= -219; }
 
 // ---------------------------------------------------------------------------
 // Built-in Proxy / Tunnel switcher (Opera GX-style per-browser routing)
-// Profiles live in %LOCALAPPDATA%\NeonNet\proxies.dat with DPAPI-encrypted
-// passwords (Windows user-scoped). Applies only inside NeonNet via CEF's
-// "proxy" and "webrtc.ip_handling_policy" preferences.
+// The saved servers are in proxies.h. Here: which one is used, whether the tunnel is on, and the
+// connection. Applies only inside NeonNet via CEF's "proxy" and "webrtc.ip_handling_policy"
+// preferences.
 
-struct ProxyProfile {
-    int id = 0;
-    std::wstring name, scheme, host, user, bypass;
-    int port = 1080;
-    std::string passBlob;
-};
-static std::mutex g_proxyMu;
-static std::vector<ProxyProfile> g_proxyList;
-static std::vector<std::string> g_proxyKept;   // lines of the file that cannot be decrypted: written back as they are
-static int g_proxyNextId = 1;
+static std::mutex g_proxyMu;   // the state below; taken before proxies.h's own lock, never after
 static bool g_proxyEnabled = false;
 static int g_proxyActiveId = 1;
 static bool g_proxyNoWebRtcLeak = true;
@@ -1289,120 +1281,36 @@ static ULONGLONG g_proxyAuthLastTick = 0;
 static int g_proxyAuthBurst = 0;
 static std::wstring g_proxyAuthKey;
 
-static std::wstring ProxyPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\proxies.dat"; }
-
-static bool ValidProxyField(const std::wstring& s, size_t maxLen) {
-    if (s.size() > maxLen) return false;
-    for (wchar_t c : s) if (c < 0x20 || c == 0x7f || c == L'\t' || c == L'\r' || c == L'\n') return false;
+// The profile with this number, else the first one. False: there are none.
+static bool ProxyProfileOr(int id, proxies::Profile& out) {
+    if (proxies::Find(id, out)) return true;
+    const std::vector<proxies::Profile> all = proxies::List();
+    if (all.empty()) return false;
+    out = all.front();
     return true;
-}
-
-static bool ValidProxyHost(const std::wstring& h) {
-    if (h.empty() || h.size() > 253) return false;
-    for (wchar_t c : h) {
-        if (c <= 0x20 || c == 0x7f || c == L'/' || c == L'\\' || c == L'@' || c == L'?' || c == L'#') return false;
-    }
-    return true;
-}
-
-static files::Saved& ProxyFile() { static files::Saved file(ProxyPath(), 4 * 1024 * 1024); return file; }
-
-static void ProxySaveLocked() {
-    if (g.incognito) return;
-    std::string text = "NEONNET-PROXIES 1\n";
-    for (const auto& p : g_proxyList) {
-        std::string hdr;
-        std::string meta = Utf8(p.name) + "\x1f" + Utf8(p.scheme) + "\x1f" + Utf8(p.host) + "\x1f" +
-                           std::to_string(p.port) + "\x1f" + Utf8(p.user) + "\x1f" + Utf8(p.bypass);
-        if (secrets::Protect(meta, hdr)) text += "P\t" + std::to_string(p.id) + "\t" + secrets::Encode(hdr) + "\t" + secrets::Encode(p.passBlob) + "\n";
-    }
-    for (const auto& line : g_proxyKept) text += line + "\n";
-    ProxyFile().Save(text);
-}
-
-static void ProxySeedDefaultsLocked() {
-    g_proxyList.clear();
-    g_proxyNextId = 1;
 }
 
 static void ProxyLoad() {
     std::lock_guard<std::mutex> lk(g_proxyMu);
-    g_proxyList.clear();
-    g_proxyKept.clear();
-    g_proxyNextId = 1;
     g_proxyEnabled = RegGetDword(L"ProxyEnabled", 0) != 0;
     g_proxyActiveId = (int)RegGetDword(L"ProxyActiveId", 1);
     g_proxyNoWebRtcLeak = RegGetDword(L"ProxyNoWebRtcLeak", 1) != 0;
-
-    std::string data;
-    if (ProxyFile().Load(data) == files::Saved::State::Missing) {
-        ProxySeedDefaultsLocked();
-        ProxySaveLocked();
-        return;
-    }
-    size_t pos = data.find('\n');
-    if (pos != std::string::npos && data.compare(0, pos, "NEONNET-PROXIES 1") == 0) {
-        for (++pos; pos < data.size();) {
-            size_t e = data.find('\n', pos);
-            if (e == std::string::npos) e = data.size();
-            std::string line = data.substr(pos, e - pos);
-            pos = e + 1;
-            if (line.empty()) continue;
-            const size_t before = g_proxyList.size();
-            std::vector<std::string> f;
-            for (size_t s = 0;;) { size_t t = line.find('\t', s); f.push_back(line.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
-            std::string hdr, meta;
-            const bool entry = f.size() == 4 && f[0] == "P";
-            if (entry && (!secrets::Decode(f[2], hdr) || !secrets::Unprotect(hdr, meta))) {
-                g_proxyKept.push_back(line);
-                g_proxyNextId = std::max(g_proxyNextId, atoi(f[1].c_str()) + 1);   // its number stays taken
-                continue;
-            }
-            if (entry) {
-                std::vector<std::string> m;
-                for (size_t s = 0;;) { size_t t = meta.find('\x1f', s); m.push_back(meta.substr(s, t == std::string::npos ? std::string::npos : t - s)); if (t == std::string::npos) break; s = t + 1; }
-                if (m.size() == 6) {
-                    ProxyProfile p;
-                    p.id = std::max(1, atoi(f[1].c_str()));
-                    p.name = Wide(m[0]); p.scheme = Wide(m[1]); p.host = Wide(m[2]);
-                    p.port = atoi(m[3].c_str()); p.user = Wide(m[4]); p.bypass = Wide(m[5]);
-                    secrets::Decode(f[3], p.passBlob);
-                    if ((p.scheme == L"socks5" || p.scheme == L"https" || p.scheme == L"http") &&
-                        ValidProxyHost(p.host) && p.port >= 1 && p.port <= 65535 && !p.name.empty()) {
-                        g_proxyNextId = std::max(g_proxyNextId, p.id + 1);
-                        g_proxyList.push_back(std::move(p));
-                    }
-                }
-            }
-            if (g_proxyList.size() == before) ProxyFile().Unrecognised();
-            if (g_proxyList.size() >= 64) { if (pos < data.size()) ProxyFile().Unrecognised(); break; }
-        }
-    } else ProxyFile().Unrecognised();
-    if (g_proxyList.empty()) {
-        g_proxyEnabled = false;
-    } else {
-        bool found = false;
-        for (const auto& p : g_proxyList) if (p.id == g_proxyActiveId) found = true;
-        if (!found) g_proxyActiveId = g_proxyList.front().id;
-    }
+    if (!proxies::Load(DataFolder(), g.incognito)) return;   // a new profile: nothing to check
+    proxies::Profile used;
+    if (!ProxyProfileOr(g_proxyActiveId, used)) g_proxyEnabled = false;
+    else g_proxyActiveId = used.id;
 }
 
 static void ApplyProxyPrefs() {
     bool enabled = false, noLeak = true, haveProf = false;
-    ProxyProfile active;
+    proxies::Profile active;
     {
         std::lock_guard<std::mutex> lk(g_proxyMu);
         enabled = g_proxyEnabled;
         noLeak = g_proxyNoWebRtcLeak;
-        for (const auto& p : g_proxyList) {
-            if (p.id == g_proxyActiveId) { active = p; haveProf = true; break; }
-        }
-        if (!haveProf && !g_proxyList.empty()) {
-            active = g_proxyList.front();
-            g_proxyActiveId = active.id;
-            haveProf = true;
-        }
-        if (!haveProf) enabled = false;
+        haveProf = ProxyProfileOr(g_proxyActiveId, active);
+        if (haveProf) g_proxyActiveId = active.id;
+        else enabled = false;
     }
     CefRefPtr<CefDictionaryValue> pd = CefDictionaryValue::Create();
     if (enabled && haveProf) {
@@ -1472,19 +1380,17 @@ static void ProxyBeginEnableAsync(int targetId) {
     uint64_t gen = 0;
     {
         std::lock_guard<std::mutex> lk(g_proxyMu);
-        if (g_proxyList.empty()) {
+        proxies::Profile used;
+        if (!ProxyProfileOr(targetId > 0 ? targetId : g_proxyActiveId, used)) {
             g_proxyEnabled = false;
             g_proxyChecking = false;
             g_proxyError = L"No proxy server configured. Add a profile in Settings.";
             if (g.hwnd) PostMessageW(g.hwnd, WM_APP_PROXY, 2, 0);
             return;
         }
-        int id = targetId > 0 ? targetId : g_proxyActiveId;
-        const ProxyProfile* act = &g_proxyList.front();
-        for (const auto& p : g_proxyList) if (p.id == id) { act = &p; break; }
-        g_proxyActiveId = act->id;
-        host = act->host;
-        port = act->port;
+        g_proxyActiveId = used.id;
+        host = used.host;
+        port = used.port;
         g_proxyChecking = true;
         g_proxyError.clear();
         gen = ++g_proxyCheckGen;
@@ -1516,27 +1422,20 @@ static void ProxyBeginEnableAsync(int targetId) {
 
 static std::wstring ProxyStateJson() {
     std::lock_guard<std::mutex> lk(g_proxyMu);
-    std::wstring o = std::wstring(L"{\"enabled\":") + (g_proxyEnabled && !g_proxyList.empty() ? L"true" : L"false") +
+    std::wstring o = std::wstring(L"{\"enabled\":") + (g_proxyEnabled && !proxies::Empty() ? L"true" : L"false") +
                      L",\"checking\":" + (g_proxyChecking ? L"true" : L"false") +
                      L",\"error\":" + JsonStr(g_proxyError) +
                      L",\"activeId\":" + std::to_wstring(g_proxyActiveId) +
-                     L",\"noWebRtcLeak\":" + (g_proxyNoWebRtcLeak ? L"true" : L"false") + L",\"profiles\":[";
-    for (size_t i = 0; i < g_proxyList.size(); i++) {
-        const auto& p = g_proxyList[i];
-        if (i) o += L",";
-        o += L"{\"id\":" + std::to_wstring(p.id) + L",\"name\":" + JsonStr(p.name) +
-             L",\"scheme\":" + JsonStr(p.scheme) + L",\"host\":" + JsonStr(p.host) +
-             L",\"port\":" + std::to_wstring(p.port) +
-             L",\"hasAuth\":" + (!p.user.empty() || !p.passBlob.empty() ? L"true" : L"false") + L"}";
-    }
-    return o + L"]}";
+                     L",\"noWebRtcLeak\":" + (g_proxyNoWebRtcLeak ? L"true" : L"false") +
+                     L",\"profiles\":" + Wide(proxies::ToolbarJson());
+    return o + L"}";
 }
 
 static bool ProxySetEnabled(int mode) {
     bool wantOn = false;
     {
         std::lock_guard<std::mutex> lk(g_proxyMu);
-        if (g_proxyList.empty()) wantOn = false;
+        if (proxies::Empty()) wantOn = false;
         else wantOn = (mode < 0) ? !(g_proxyEnabled || g_proxyChecking) : (mode != 0);
         if (!wantOn) {
             ++g_proxyCheckGen;
@@ -1559,10 +1458,9 @@ static bool ProxySelect(int id) {
     bool recheck = false;
     {
         std::lock_guard<std::mutex> lk(g_proxyMu);
-        for (const auto& p : g_proxyList) {
-            if (p.id == id) { g_proxyActiveId = id; g_proxyAuthBurst = 0; g_proxyError.clear(); break; }
-        }
-        recheck = (g_proxyEnabled || g_proxyChecking) && !g_proxyList.empty();
+        proxies::Profile wanted;
+        if (proxies::Find(id, wanted)) { g_proxyActiveId = id; g_proxyAuthBurst = 0; g_proxyError.clear(); }
+        recheck = (g_proxyEnabled || g_proxyChecking) && !proxies::Empty();
     }
     DWORD v = (DWORD)g_proxyActiveId;
     if (!g.incognito) RegSetBin(L"ProxyActiveId", REG_DWORD, &v, sizeof(v));
@@ -1585,13 +1483,12 @@ static void ProxySetWebRtc(bool on) {
 static bool ProxyAuthLookup(const std::wstring& host, int port, std::wstring& userOut, std::wstring& passOut) {
     std::lock_guard<std::mutex> lk(g_proxyMu);
     if (!g_proxyEnabled) return false;
-    ProxyProfile* act = nullptr;
-    for (auto& p : g_proxyList) if (p.id == g_proxyActiveId) { act = &p; break; }
-    if (!act || (act->user.empty() && act->passBlob.empty())) return false;
-    std::wstring lowReq = host, lowCfg = act->host;
+    proxies::Profile act;
+    if (!proxies::Find(g_proxyActiveId, act) || (act.user.empty() && !act.hasPassword)) return false;
+    std::wstring lowReq = host, lowCfg = act.host;
     for (auto& c : lowReq) c = (wchar_t)towlower(c);
     for (auto& c : lowCfg) c = (wchar_t)towlower(c);
-    if (lowReq != lowCfg || (port > 0 && port != act->port)) return false;
+    if (lowReq != lowCfg || (port > 0 && port != act.port)) return false;
 
     std::wstring key = lowReq + L":" + std::to_wstring(port);
     ULONGLONG now = GetTickCount64();
@@ -1602,11 +1499,11 @@ static bool ProxyAuthLookup(const std::wstring& host, int port, std::wstring& us
         g_proxyAuthLastTick = now;
         g_proxyAuthBurst = 1;
     }
-    std::string plain;
-    if (!act->passBlob.empty() && !secrets::Unprotect(act->passBlob, plain)) return false;
-    userOut = act->user;
-    passOut = Wide(plain);
-    if (!plain.empty()) SecureZeroMemory(&plain[0], plain.size());
+    std::wstring password;
+    if (act.hasPassword && !proxies::Password(act.id, password)) return false;
+    userOut = act.user;
+    passOut = password;
+    if (!password.empty()) SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
     return true;
 }
 
@@ -3750,93 +3647,50 @@ static bool IsInstalledCopy();
 static std::string ProxyJsonList() {
     std::lock_guard<std::mutex> lk(g_proxyMu);
     auto b = [](bool v) { return v ? "true" : "false"; };
-    std::string o = std::string("{\"enabled\":") + b(g_proxyEnabled && !g_proxyList.empty()) +
-                    ",\"checking\":" + b(g_proxyChecking) +
-                    ",\"error\":" + JsonUtf8(g_proxyError) +
-                    ",\"activeId\":" + std::to_string(g_proxyActiveId) +
-                    ",\"noWebRtcLeak\":" + b(g_proxyNoWebRtcLeak) +
-                    ",\"incognito\":" + b(g.incognito) + ",\"profiles\":[";
-    for (size_t i = 0; i < g_proxyList.size(); i++) {
-        const auto& p = g_proxyList[i];
-        if (i) o += ",";
-        o += "{\"id\":" + std::to_string(p.id) + ",\"name\":" + JsonUtf8(p.name) +
-             ",\"scheme\":" + JsonUtf8(p.scheme) + ",\"host\":" + JsonUtf8(p.host) +
-             ",\"port\":" + std::to_string(p.port) + ",\"user\":" + JsonUtf8(p.user) +
-             ",\"hasPass\":" + b(!p.passBlob.empty()) + ",\"bypass\":" + JsonUtf8(p.bypass) + "}";
-    }
-    return o + "]}";
+    return std::string("{\"enabled\":") + b(g_proxyEnabled && !proxies::Empty()) +
+           ",\"checking\":" + b(g_proxyChecking) +
+           ",\"error\":" + JsonUtf8(g_proxyError) +
+           ",\"activeId\":" + std::to_string(g_proxyActiveId) +
+           ",\"noWebRtcLeak\":" + b(g_proxyNoWebRtcLeak) +
+           ",\"incognito\":" + b(g.incognito) + ",\"profiles\":" + proxies::SettingsJson() + "}";
 }
 
+// The settings page's profile: one to change (by its "id") or to add.
 static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int& savedIdOut) {
     CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
     if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
     CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    int id = d->HasKey("id") ? d->GetInt("id") : 0;
-    std::wstring name = d->GetString("name").ToWString();
-    std::wstring scheme = d->GetString("scheme").ToWString();
-    std::wstring host = d->GetString("host").ToWString();
-    int port = d->GetInt("port");
-    std::wstring user = d->GetString("user").ToWString();
-    std::wstring pass = d->GetString("pass").ToWString();
-    std::wstring bypass = d->GetString("bypass").ToWString();
-    bool keepPass = d->HasKey("keepPass") && d->GetBool("keepPass");
-
-    auto trim = [](std::wstring s) {
-        size_t a = s.find_first_not_of(L" \t\r\n"); if (a == std::wstring::npos) return std::wstring();
-        size_t b = s.find_last_not_of(L" \t\r\n"); return s.substr(a, b - a + 1);
-    };
-    name = trim(name); host = trim(host); user = trim(user); bypass = trim(bypass);
-    for (auto& c : scheme) c = (wchar_t)towlower(c);
-    if (name.empty() || !ValidProxyField(name, 40)) { errOut = "Profile name must be 1-40 characters."; return false; }
-    if (scheme != L"socks5" && scheme != L"https" && scheme != L"http") { errOut = "Protocol must be SOCKS5, HTTPS, or HTTP."; return false; }
-    if (!ValidProxyHost(host)) { errOut = "Enter a valid proxy hostname or IP address."; return false; }
-    if (port < 1 || port > 65535) { errOut = "Port must be between 1 and 65535."; return false; }
-    if (!ValidProxyField(user, 128) || !ValidProxyField(bypass, 500)) { errOut = "Invalid username or bypass list."; return false; }
-    for (wchar_t c : bypass) if (c == L'"' || c == L'\'') { errOut = "Quotes are not allowed in bypass list."; return false; }
+    proxies::Profile wanted;
+    wanted.id = d->HasKey("id") ? d->GetInt("id") : 0;
+    wanted.name = d->GetString("name").ToWString();
+    wanted.scheme = d->GetString("scheme").ToWString();
+    wanted.host = d->GetString("host").ToWString();
+    wanted.port = d->GetInt("port");
+    wanted.user = d->GetString("user").ToWString();
+    wanted.bypass = d->GetString("bypass").ToWString();
+    const std::wstring pass = d->GetString("pass").ToWString();
+    const bool keepPass = d->HasKey("keepPass") && d->GetBool("keepPass");
 
     std::lock_guard<std::mutex> lk(g_proxyMu);
-    if (id > 0) {
-        for (auto& p : g_proxyList) {
-            if (p.id != id) continue;
-            std::string nextBlob;
-            if (!pass.empty()) {
-                if (!secrets::Protect(Utf8(pass), nextBlob)) { errOut = "Failed to encrypt password."; return false; }
-            } else if (keepPass) {
-                nextBlob = p.passBlob;
-            }
-            p.name = name; p.scheme = scheme; p.host = host; p.port = port; p.user = user; p.bypass = bypass;
-            p.passBlob = std::move(nextBlob);
-            g_proxyAuthBurst = 0;
-            ProxySaveLocked();
-            savedIdOut = p.id;
-            return true;
-        }
-    }
-    if (g_proxyList.size() >= 64) { errOut = "Maximum 64 proxy profiles reached."; return false; }
-    ProxyProfile np;
-    np.id = g_proxyNextId++;
-    np.name = name; np.scheme = scheme; np.host = host; np.port = port; np.user = user; np.bypass = bypass;
-    if (!pass.empty() && !secrets::Protect(Utf8(pass), np.passBlob)) { errOut = "Failed to encrypt password."; return false; }
-    g_proxyList.push_back(std::move(np));
-    if (g_proxyList.size() == 1) g_proxyActiveId = g_proxyList.front().id;
-    ProxySaveLocked();
-    savedIdOut = g_proxyList.back().id;
+    proxies::Profile before;
+    const bool existed = proxies::Find(wanted.id, before);
+    if (!proxies::Save(wanted, pass, keepPass, errOut, savedIdOut)) return false;
+    if (existed) g_proxyAuthBurst = 0;
+    else if (proxies::List().size() == 1) g_proxyActiveId = savedIdOut;
     return true;
 }
 
 static bool ProxyDelete(int id) {
     std::lock_guard<std::mutex> lk(g_proxyMu);
-    size_t before = g_proxyList.size();
-    g_proxyList.erase(std::remove_if(g_proxyList.begin(), g_proxyList.end(), [&](const ProxyProfile& p) { return p.id == id; }), g_proxyList.end());
-    if (g_proxyList.size() == before) return false;
-    if (g_proxyList.empty()) {
+    if (!proxies::Remove(id)) return false;
+    const std::vector<proxies::Profile> left = proxies::List();
+    if (left.empty()) {
         g_proxyEnabled = false;
         g_proxyActiveId = 0;
     } else if (g_proxyActiveId == id) {
-        g_proxyActiveId = g_proxyList.front().id;
+        g_proxyActiveId = left.front().id;
     }
     g_proxyAuthBurst = 0;
-    ProxySaveLocked();
     if (!g.incognito) {
         DWORD en = g_proxyEnabled ? 1 : 0, aid = (DWORD)g_proxyActiveId;
         RegSetBin(L"ProxyEnabled", REG_DWORD, &en, sizeof(en));
@@ -4113,13 +3967,9 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
 
 // Whether the proxy server of a saved profile can be reached: it changes nothing, but waits for the network.
 static CefRefPtr<CefResourceHandler> ProxyTestResource(int id) {
-    std::wstring host; int port = 0; bool found = false;
-    {
-        std::lock_guard<std::mutex> lk(g_proxyMu);
-        for (const auto& p : g_proxyList) if (p.id == id) { host = p.host; port = p.port; found = true; break; }
-    }
-    if (!found) return new StringResource("{\"ok\":false,\"error\":\"Profile not found\"}", "application/json", 404);
-    return new SlowJsonResource([host, port]() -> std::string {
+    proxies::Profile profile;
+    if (!proxies::Find(id, profile)) return new StringResource("{\"ok\":false,\"error\":\"Profile not found\"}", "application/json", 404);
+    return new SlowJsonResource([host = profile.host, port = profile.port]() -> std::string {
         ULONGLONG t0 = GetTickCount64();
         bool ok = ProxyTcpReachable(host, port, 1200);
         ULONGLONG dt = GetTickCount64() - t0;
@@ -5326,8 +5176,9 @@ static void OpenPalette() {
     bool proxyOn = false; std::wstring proxyName;
     {
         std::lock_guard<std::mutex> lk(g_proxyMu);
-        proxyOn = g_proxyEnabled && !g_proxyList.empty();
-        for (const auto& p : g_proxyList) if (p.id == g_proxyActiveId) { proxyName = p.name; break; }
+        proxyOn = g_proxyEnabled && !proxies::Empty();
+        proxies::Profile used;
+        if (proxies::Find(g_proxyActiveId, used)) proxyName = used.name;
     }
     j += L"],\"activePinned\":" + std::wstring(a && a->pinned ? L"true" : L"false") +
          L",\"activeMuted\":" + std::wstring(a && a->muted ? L"true" : L"false") +
@@ -7116,7 +6967,7 @@ public:
         if (!g.incognito) WarnAboutUnreadableFiles();   // everything has been read by now
         {
             bool enabledAtBoot = false;
-            { std::lock_guard<std::mutex> lk(g_proxyMu); enabledAtBoot = g_proxyEnabled && !g_proxyList.empty(); }
+            { std::lock_guard<std::mutex> lk(g_proxyMu); enabledAtBoot = g_proxyEnabled && !proxies::Empty(); }
             if (enabledAtBoot) ProxyBeginEnableAsync(0);
         }
     }
