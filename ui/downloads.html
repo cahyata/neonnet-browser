@@ -273,14 +273,15 @@ setInterval(() => { if(document.visibilityState === 'visible') poll(); }, 1000);
 
 // Two clicks to clear: the first one arms the button for three seconds. Running downloads stay.
 let armed = 0;
+const clearLabel = () => window.__nnLang === 'id' ? 'BERSIHKAN DAFTAR' : 'CLEAR LIST';
 $('#clear').onclick = async () => {
   const b = $('#clear');
   if(!armed){
-    b.classList.add('arm'); b.textContent = 'CONFIRM?';
-    armed = setTimeout(() => { armed = 0; b.classList.remove('arm'); b.textContent = 'CLEAR LIST'; }, 3000);
+    b.classList.add('arm'); b.textContent = window.__nnLang === 'id' ? 'YAKIN?' : 'CONFIRM?';
+    armed = setTimeout(() => { armed = 0; b.classList.remove('arm'); b.textContent = clearLabel(); }, 3000);
     return;
   }
-  clearTimeout(armed); armed = 0; b.classList.remove('arm'); b.textContent = 'CLEAR LIST';
+  clearTimeout(armed); armed = 0; b.classList.remove('arm'); b.textContent = clearLabel();
   await act('clear', 0); sig = ''; poll();
 };
 function applyDlLang(l){
@@ -291,7 +292,7 @@ function applyDlLang(l){
   $('#q').placeholder = isId ? 'cari unduhan (Ctrl+K)' : 'search downloads (Ctrl+K)';
   const sub = $('.sub'); if(sub) sub.textContent = isId ? '> PENGELOLA UNDUHAN TURBO MULTI-KONEKSI // FOLDER OTOMATIS' : '> TURBO MULTI-CONNECTION DOWNLOAD MANAGER // AUTO-CATEGORIZED FOLDERS';
   if($('#openRoot')) $('#openRoot').textContent = isId ? 'BUKA FOLDER UNDUHAN' : 'OPEN DOWNLOAD FOLDER';
-  if($('#clear') && !$('#clear').classList.contains('arm')) $('#clear').textContent = isId ? 'BERSIHKAN DAFTAR' : 'CLEAR LIST';
+  if($('#clear') && !$('#clear').classList.contains('arm')) $('#clear').textContent = clearLabel();
 }
 window.__nnSetLang = applyDlLang;
 if(window.__nnLang === 'id') applyDlLang('id');
