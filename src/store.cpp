@@ -4,6 +4,7 @@
 // Tabs, newlines and backslashes inside a field are escaped as \t, \n, \r and \\.
 
 #include "store.h"
+#include "downloads.h"
 
 #include <windows.h>
 #include <cmath>
@@ -418,7 +419,7 @@ void ReadDownloads(const std::wstring& path) {
         d.state = atoi(p[5].c_str());
         if (p.size() >= 7) d.connections = std::max(1, atoi(p[6].c_str()));
         if (p.size() >= 8) d.category = Unesc(p[7]);
-        if (d.category.empty()) d.category = ClassifyCategory(d.name);
+        if (d.category.empty()) d.category = ::downloads::Category(d.name);
         if (d.state == DL_ACTIVE) d.state = DL_INTERRUPTED;
         if (d.state < DL_ACTIVE || d.state > DL_INTERRUPTED || d.time <= 0 || d.name.empty()) continue;
         d.received = d.state == DL_COMPLETE ? d.total : 0;
@@ -959,39 +960,6 @@ std::string SuggestJson(const std::wstring& query, size_t limit) {
     return o + "]";
 }
 
-std::wstring ClassifyCategory(const std::wstring& name, const std::wstring& mime) {
-    std::wstring low = Lower(FileName(name));
-    size_t dot = low.find_last_of(L'.');
-    std::wstring ext = dot != std::wstring::npos ? low.substr(dot) : L"";
-    static const wchar_t* comp[] = { L".zip", L".rar", L".7z", L".tar", L".gz", L".tgz", L".bz2", L".xz", L".iso", L".img", L".cab", L".lzma", L".zst" };
-    static const wchar_t* prog[] = { L".exe", L".msi", L".msix", L".appx", L".bat", L".cmd", L".ps1", L".sh", L".jar", L".apk", L".dmg", L".deb", L".rpm", L".bin", L".vbs", L".scr", L".com" };
-    static const wchar_t* vid[]  = { L".mp4", L".mkv", L".avi", L".mov", L".wmv", L".flv", L".webm", L".m4v", L".mpg", L".mpeg", L".ts", L".3gp", L".3g2", L".ogv" };
-    static const wchar_t* mus[]  = { L".mp3", L".wav", L".flac", L".aac", L".ogg", L".opus", L".m4a", L".wma", L".alac", L".aiff", L".mid", L".midi" };
-    static const wchar_t* doc[]  = { L".pdf", L".doc", L".docx", L".xls", L".xlsx", L".ppt", L".pptx", L".txt", L".rtf", L".csv", L".odt", L".ods", L".odp", L".epub", L".mobi", L".md", L".json", L".xml", L".sql", L".chm" };
-    static const wchar_t* img[]  = { L".jpg", L".jpeg", L".png", L".gif", L".webp", L".svg", L".bmp", L".ico", L".tiff", L".tif", L".psd", L".ai", L".heic", L".avif" };
-    if (!ext.empty()) {
-        for (auto* e : comp) if (ext == e) return L"Compressed";
-        for (auto* e : prog) if (ext == e) return L"Programs";
-        for (auto* e : vid)  if (ext == e) return L"Video";
-        for (auto* e : mus)  if (ext == e) return L"Music";
-        for (auto* e : doc)  if (ext == e) return L"Documents";
-        for (auto* e : img)  if (ext == e) return L"Images";
-    }
-    std::wstring m = Lower(mime);
-    if (m.rfind(L"video/", 0) == 0) return L"Video";
-    if (m.rfind(L"audio/", 0) == 0) return L"Music";
-    if (m.rfind(L"image/", 0) == 0) return L"Images";
-    if (m.find(L"pdf") != std::wstring::npos || m.find(L"word") != std::wstring::npos ||
-        m.find(L"excel") != std::wstring::npos || m.find(L"spreadsheet") != std::wstring::npos ||
-        m.find(L"presentation") != std::wstring::npos || m.rfind(L"text/", 0) == 0) return L"Documents";
-    if (m.find(L"zip") != std::wstring::npos || m.find(L"rar") != std::wstring::npos ||
-        m.find(L"7z") != std::wstring::npos || m.find(L"compressed") != std::wstring::npos ||
-        m.find(L"tar") != std::wstring::npos || m.find(L"gzip") != std::wstring::npos) return L"Compressed";
-    if (m.find(L"msdownload") != std::wstring::npos || m.find(L"x-executable") != std::wstring::npos ||
-        m.find(L"x-msi") != std::wstring::npos) return L"Programs";
-    return L"General";
-}
-
 bool DownloadUpdate(unsigned cefId, const std::wstring& url, const std::wstring& path, const std::wstring& name,
                     long long total, long long received, long long speed, int state,
                     int connections, const std::wstring& category,
@@ -1016,7 +984,7 @@ bool DownloadUpdate(unsigned cefId, const std::wstring& url, const std::wstring&
     if (d->name.empty()) d->name = L"download";
     if (connections > 0) d->connections = connections;
     if (!category.empty()) d->category = category;
-    if (d->category.empty()) d->category = ClassifyCategory(d->name);
+    if (d->category.empty()) d->category = ::downloads::Category(d->name);
     if (segs) d->segs = *segs;
     if (total > 0) d->total = total;
     d->received = received;
@@ -1044,32 +1012,6 @@ bool DownloadPathActive(const std::wstring& path) {
     return false;
 }
 
-// Programs, scripts and shortcuts are never opened from the downloads page; the user can
-// still show them in the folder and decide there.
-bool DownloadOpenable(const std::wstring& path) {
-    std::wstring name = Lower(FileName(path));
-    // Windows ignores dots and spaces at the end of a name: "setup.exe." opens setup.exe
-    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
-    if (name.empty() || name.find(L':') != std::wstring::npos) return false;   // ':' names a stream inside a file
-    size_t dot = name.find_last_of(L'.');
-    if (dot == std::wstring::npos) return true;
-    static const wchar_t* bad[] = {
-        // programs, libraries, installers and packages
-        L".exe", L".com", L".scr", L".pif", L".cpl", L".dll", L".sys", L".drv", L".ocx", L".jar", L".jnlp", L".xll", L".vsix",
-        L".msi", L".msp", L".mst", L".msix", L".msixbundle", L".appx", L".appxbundle", L".appinstaller", L".application",
-        L".appref-ms", L".xbap", L".gadget", L".diagcab",
-        // scripts, also of interpreters that may be installed
-        L".bat", L".cmd", L".ps1", L".psm1", L".psd1", L".ps1xml", L".psc1", L".vb", L".vbs", L".vbe", L".js", L".jse",
-        L".ws", L".wsf", L".wsh", L".wsc", L".sct", L".hta", L".msh", L".msh1", L".msh2", L".mshxml",
-        L".py", L".pyw", L".pyz", L".pyzw", L".rb", L".pl", L".ahk",
-        // shortcuts and files that change Windows or run something when opened
-        L".lnk", L".url", L".website", L".scf", L".shb", L".shs", L".reg", L".inf", L".msc", L".chm", L".rdp",
-        L".theme", L".themepack", L".settingcontent-ms", L".search-ms", L".library-ms" };
-    std::wstring ext = name.substr(dot);
-    for (const wchar_t* b : bad) if (ext == b) return false;
-    return true;
-}
-
 std::string DownloadsJson() {
     std::string o = "[";
     Shared s;
@@ -1082,7 +1024,7 @@ std::string DownloadsJson() {
              ",\"total\":" + std::to_string(d.total) + ",\"received\":" + std::to_string(d.received) +
              ",\"speed\":" + std::to_string(d.speed) + ",\"connections\":" + std::to_string(std::max(1, d.connections)) +
              ",\"exists\":" + (exists ? "true" : "false") +
-             ",\"openable\":" + (exists && DownloadOpenable(d.path) ? "true" : "false") + ",\"category\":";
+             ",\"openable\":" + (exists && ::downloads::Openable(d.path) ? "true" : "false") + ",\"category\":";
         Json(o, d.category.empty() ? L"General" : d.category);
         o += ",\"segs\":[";
         for (size_t si = 0; si < d.segs.size(); si++) {
