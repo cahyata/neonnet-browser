@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+### Security
+- A web page could read the password saved for its own site without anyone clicking anything, so any script running on that site could take it. A page can no longer reach the list of saved passwords or click it itself.
+- A web page could make NeonNet download a video or audio file and open it in your media player on its own. That now needs a real click on the page.
+
 ## [1.11.1] - 2026-11-28
 
 ### Security

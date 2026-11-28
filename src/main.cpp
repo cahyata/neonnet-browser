@@ -7305,6 +7305,11 @@ static std::wstring NormalizeArgUrl(std::wstring u) {
     return L"https://" + u;
 }
 
+// The renderer scripts below run in the page's own JavaScript world, where the page can replace any built-in
+// and call anything it can reach. MEDIA_HOOK_JS and PW_HOOK_JS make the browser process do things, so they
+// are strict (the page cannot reach their functions through .caller or a stack trace), take the built-ins that
+// matter before the page's scripts run, and open a player or fill a password only after a trusted event.
+
 // Renderer side: tells the browser process when a page asks for DRM (the key system is missing from
 // this build) or a video element fails with "format not supported". The page cannot call the
 // reporter: it is removed from the global object by the same script that picks it up.
@@ -7324,8 +7329,11 @@ public:
 };
 
 static const char* MEDIA_HOOK_JS =
-    "(function(){var r=window.__nn;try{delete window.__nn;}catch(e){}"
+    "(function(){'use strict';var r=window.__nn;try{delete window.__nn;}catch(e){}"
     "if(typeof r!=='function')return;var sent={};"
+    // the time, and whether the user has just done something
+    "var apply=Reflect.apply,now=Date.now,ua=navigator.userActivation,"
+    "act=ua&&Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ua),'isActive').get;"
     "function tell(k,x){if(sent[k])return;sent[k]=1;try{if(x)r(k,x);else r(k);}catch(e){}}"
     // ck: when the user last clicked a media element. A video with preload=none only fails after it is played.
     "var ck=0;function openv(v){var s=v.querySelector('source'),u=v.currentSrc||v.src||(s&&s.src)||'';"
@@ -7333,11 +7341,11 @@ static const char* MEDIA_HOOK_JS =
     "try{var P=Navigator.prototype,o=P.requestMediaKeySystemAccess;"
     "if(typeof o==='function'){P.requestMediaKeySystemAccess=function(ks){var p=o.apply(this,arguments);"
     "try{if(/widevine|playready|fairplay/i.test(String(ks)))p.then(null,function(){tell('drm');});}catch(e){}return p;};}}catch(e){}"
-    "try{document.addEventListener('error',function(e){var t=e.target;if(!t)return;var v=null;"
+    "try{document.addEventListener('error',function(e){var t=e.target;if(!e.isTrusted||!t)return;var v=null;"
     // a media element failed itself, or its last <source> failed (then the element has no error object, only networkState 3)
     "if((t.tagName==='VIDEO'||t.tagName==='AUDIO')&&t.error&&t.error.code===4)v=t;"
     "else if(t.tagName==='SOURCE'&&!t.nextElementSibling&&t.parentNode&&t.parentNode.networkState===3)v=t.parentNode;"
-    "if(!v)return;if(ck&&Date.now()-ck<8000){ck=0;openv(v);return;}var ct=String(document.contentType||'');"
+    "if(!v)return;if(ck&&now()-ck<8000){ck=0;openv(v);return;}var ct=String(document.contentType||'');"
     // a page that is nothing but the video (a direct link to a file)
     "if(window===window.top&&/^(video|audio)\\//i.test(ct)&&v.parentNode===document.body&&document.body.childElementCount===1)tell('mediadoc',ct);"
     "else tell('media');},true);}catch(e){}"
@@ -7345,11 +7353,11 @@ static const char* MEDIA_HOOK_JS =
     // The browser process checks the address again and ignores a second click while a copy is being made.
     // The built-in play button sends no click event to the page, only 'play'. Count it when the user just interacted.
     "try{document.addEventListener('play',function(e){var t=e.target;"
-    "if(t&&(t.tagName==='VIDEO'||t.tagName==='AUDIO')&&(!navigator.userActivation||navigator.userActivation.isActive))ck=Date.now();},true);}catch(e){}"
+    "if(e.isTrusted&&t&&(t.tagName==='VIDEO'||t.tagName==='AUDIO')&&(!act||apply(act,ua,[])))ck=now();},true);}catch(e){}"
     "try{document.addEventListener('click',function(e){var t=e.target;"
-    "if(!t||(t.tagName!=='VIDEO'&&t.tagName!=='AUDIO'))return;"
+    "if(!e.isTrusted||!t||(t.tagName!=='VIDEO'&&t.tagName!=='AUDIO'))return;"
     "var failed=(t.error&&t.error.code===4)||(t.networkState===3&&t.readyState===0);"
-    "if(failed)openv(t);else ck=Date.now();},true);}catch(e){}"
+    "if(failed)openv(t);else ck=now();},true);}catch(e){}"
     // Sound: once a media element has played, check each second whether one really makes sound (playing, not
     // muted, volume above zero, and the decoder is still producing audio: webkitAudioDecodedByteCount grows)
     // and say so every second while it does. Sound made through the Web Audio API alone is not detected.
@@ -7372,10 +7380,19 @@ static const char* MEDIA_HOOK_JS =
 
 static const char* PW_HOOK_JS = R"NNJS(
 (function(){
+'use strict';
 var send=window.__nnp,reg=window.__nnpr;
 try{delete window.__nnp;delete window.__nnpr;}catch(e){}
 if(typeof send!=='function'||typeof reg!=='function'||window!==window.top)return;
 var users=null,asked=false,focusEl=null,host=null,lastSub=0;
+// what builds the list and listens for the click on it, so the page gets neither the list nor the click handler
+var apply=Reflect.apply,parse=JSON.parse,
+create=Document.prototype.createElement,append=Node.prototype.appendChild,listen=EventTarget.prototype.addEventListener,
+shadow=Element.prototype.attachShadow,setText=Object.getOwnPropertyDescriptor(Node.prototype,'textContent').set;
+function make(tag){return apply(create,document,[tag]);}
+function put(parent,child){apply(append,parent,[child]);}
+function say(el,text){apply(setText,el,[text]);}
+function on(el,type,fn){apply(listen,el,[type,fn]);}
 function vis(e){var s=e.getBoundingClientRect();return s.width>0&&s.height>0;}
 function isPw(e){return !!e&&e.tagName==='INPUT'&&String(e.type).toLowerCase()==='password';}
 function pwIn(scope){var q=scope.querySelectorAll('input[type=password]');for(var i=0;i<q.length;i++)if(vis(q[i]))return q[i];return null;}
@@ -7387,21 +7404,23 @@ e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('ch
 function hide(){if(host){host.remove();host=null;}}
 // the list of saved user names, shown under the field the user clicked into (closed shadow DOM: the page cannot read it)
 function show(list,el){hide();if(!list.length||document.activeElement!==el)return;
-host=document.createElement('div');var sh=host.attachShadow({mode:'closed'});
-var st=document.createElement('style');
-st.textContent='div{font:13px Consolas,monospace;background:#0a0420;border:1px solid #00e5ff;color:#e8d8ff;box-shadow:0 4px 18px #000a}'
+// no prototype: a getter the page puts on Object.prototype could otherwise turn "closed" into "open"
+host=make('div');var sh=apply(shadow,host,[{__proto__:null,mode:'closed'}]);
+var st=make('style');
+say(st,'div{font:13px Consolas,monospace;background:#0a0420;border:1px solid #00e5ff;color:#e8d8ff;box-shadow:0 4px 18px #000a}'
 +'b{display:block;padding:3px 10px;color:#ffd600;font-weight:normal;font-size:11px;letter-spacing:1px}'
-+'a{display:block;padding:7px 10px;cursor:pointer}a:hover{background:#00e5ff;color:#12062c}';
-var box=document.createElement('div');var h=document.createElement('b');h.textContent='> SAVED PASSWORDS';box.appendChild(h);
-list.forEach(function(u){var a=document.createElement('a');a.textContent=u||'(no user name)';
-a.addEventListener('mousedown',function(e){e.preventDefault();});
-a.addEventListener('click',function(e){if(!e.isTrusted)return;hide();try{send('get',u);}catch(x){}});box.appendChild(a);});
-sh.appendChild(st);sh.appendChild(box);
++'a{display:block;padding:7px 10px;cursor:pointer}a:hover{background:#00e5ff;color:#12062c}');
+var box=make('div'),h=make('b');say(h,'> SAVED PASSWORDS');put(box,h);
+for(var i=0;i<list.length;i++)offer(box,list[i]);
+put(sh,st);put(sh,box);
 var r=el.getBoundingClientRect();
 host.style.cssText='all:initial;position:fixed;z-index:2147483647;left:'+Math.max(0,r.left)+'px;top:'+(r.bottom+2)+'px;min-width:'+Math.max(180,r.width)+'px';
-(document.body||document.documentElement).appendChild(host);}
+put(document.body||document.documentElement,host);}
+function offer(box,u){var a=make('a');say(a,u||'(no user name)');
+on(a,'mousedown',function(e){e.preventDefault();});
+on(a,'click',function(e){if(!e.isTrusted)return;hide();try{send('get',u);}catch(x){}});put(box,a);}
 reg(function(kind,a,b){
-if(kind==='list'){try{users=JSON.parse(a);}catch(x){users=[];}show(users,focusEl);}
+if(kind==='list'){try{users=parse(a);}catch(x){users=[];}show(users,focusEl);}
 else if(kind==='fill'){var pw=pwIn(document);if(!pw)return;var u=userOf(pw);if(u&&a)setv(u,a);setv(pw,b);}
 });
 document.addEventListener('focusin',function(e){var el=e.target;if(!el||el.tagName!=='INPUT')return;
