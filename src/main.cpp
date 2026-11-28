@@ -55,6 +55,7 @@
 #include "settings.h"
 #include "sites.h"
 #include "commands.h"
+#include "requests.h"
 #include "updater.h"
 #include "store.h"
 #include "perf.h"
@@ -81,11 +82,11 @@ static const COLORREF C_MUTED = RGB(0x8a, 0x6f, 0xc0);
 static const COLORREF C_GREEN = RGB(0x35, 0xff, 0xa0);   // accent of an incognito window
 static const cef_color_t CEF_BG = 0xFF12062C;
 
-static const wchar_t* UI_HOST = L"https://neonnet.ui/";
+static const wchar_t* UI_HOST = requests::PAGES_ADDRESS;
 static const wchar_t* NEWTAB = L"https://neonnet.ui/newtab.html";
 // The toolbar lives on its own host: Chromium keeps zoom per host, so on neonnet.ui it would
 // shrink or grow whenever the user zooms the new tab, history or downloads page.
-static const wchar_t* CHROME_UI_HOST = L"https://chrome.neonnet.ui/";
+static const wchar_t* CHROME_UI_HOST = requests::TOOLBAR_ADDRESS;
 static const wchar_t* CHROME_UI = L"https://chrome.neonnet.ui/chrome.html";
 // The performance panel: a second UI browser docked to the right of the page. Like the toolbar it
 // lives on the chrome.neonnet.ui host (own zoom, and allowed to send commands).
@@ -583,6 +584,22 @@ static Tab* TabOf(CefRefPtr<CefBrowser> b) {
 }
 static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && b->GetIdentifier() == g.chromeId.load(); }
 static bool IsPanel(CefRefPtr<CefBrowser> b) { return b && g.panelId.load() && b->GetIdentifier() == g.panelId.load(); }
+// The sender of a message as the browser process knows it (see requests.h). Safe on any thread. A tab is
+// reported as Other, because only the window thread knows the tabs: see PageSender().
+static requests::Sender SenderOf(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) {
+    requests::Sender from;
+    if (!browser) return from;
+    if (IsChrome(browser)) from.browser = requests::Browser::Toolbar;
+    else if (IsPanel(browser)) from.browser = requests::Browser::Panel;
+    if (frame) { from.mainFrame = frame->IsMain(); from.url = frame->GetURL().ToWString(); }
+    return from;
+}
+// The same for a message from a page, on the window thread.
+static requests::Sender PageSender(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) {
+    requests::Sender from = SenderOf(browser, frame);
+    if (TabOf(browser)) from.browser = requests::Browser::Tab;
+    return from;
+}
 static int DockIndexOf(CefRefPtr<CefBrowser> b) {
     if (!b) return -1;
     int id = b->GetIdentifier();
@@ -4017,11 +4034,11 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     // Password manager messages from a page (see PW_HOOK_JS). The browser process decides everything from
     // what it knows itself: the address of the frame, never what the page says its address is.
     void OnPw(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> a) {
-        if (g.incognito || !frame || !frame->IsMain()) return;
-        Tab* t = TabOf(browser);
-        if (!t) return;
-        std::wstring origin = OriginOf(frame->GetURL().ToWString());
-        if (origin.rfind(L"http://", 0) != 0 && origin.rfind(L"https://", 0) != 0) return;
+        const requests::Sender from = PageSender(browser, frame);
+        if (!frame || !requests::MayUsePasswords(from, g.incognito)) return;
+        Tab* t = TabOf(browser);   // there is one: only a tab may use passwords
+        const std::wstring origin = OriginOf(from.url);
+        if (origin.empty()) return;
         std::string kind = a->GetString(0);
         auto reply = [&](const char* k, const std::wstring& x) {
             CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("nn.pw");
@@ -4080,18 +4097,19 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     }
         if (message->GetName() == "nn.pw") { OnPw(browser, frame, message->GetArgumentList()); return true; }
         if (message->GetName() != "nn.media") return false;
-        std::string kind = message->GetArgumentList()->GetString(0);
-        if (kind == "audio") {   // a media element in the page is playing sound; repeated every second while it does
-            if (Tab* at = TabOf(browser)) at->audioUntil = GetTickCount64() + 3500;
-            return true;
-        }
-        if (kind == "dirty") {   // a text field holds typed text (or no longer does): see MEDIA_HOOK_JS
-            if (Tab* dt = TabOf(browser)) dt->dirty = message->GetArgumentList()->GetString(1) == "1";
-            return true;
-        }
+        const std::wstring kind = message->GetArgumentList()->GetString(0);
         Tab* t = TabOf(browser);
-        if (!t || t->id != g.active || g.closing) return true;
-        if (kind == "openplayer") {
+        if (!requests::MayReportMedia(PageSender(browser, frame), kind, t && t->id == g.active)) return true;
+        if (kind == L"audio") {   // a media element in the page is playing sound; repeated every second while it does
+            t->audioUntil = GetTickCount64() + 3500;
+            return true;
+        }
+        if (kind == L"dirty") {   // a text field holds typed text (or no longer does): see MEDIA_HOOK_JS
+            t->dirty = message->GetArgumentList()->GetString(1) == "1";
+            return true;
+        }
+        if (g.closing) return true;
+        if (kind == L"openplayer") {
             // the user clicked play on a video that failed: make a temporary copy for the system player
             std::wstring url = message->GetArgumentList()->GetString(1).ToWString();
             static ULONGLONG lastOpen = 0;   // a double click must not start two downloads
@@ -4103,7 +4121,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             browser->GetHost()->StartDownload(url);
             return true;
         }
-        if (kind == "mediadoc") {
+        if (kind == L"mediadoc") {
             // the whole page is a video that failed to play: offer the system player right away
             std::wstring url = frame->GetURL().ToWString();
             std::wstring name = url.substr(0, url.find_first_of(L"?#"));
@@ -4112,9 +4130,9 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             if (!PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) delete ask;
             return true;
         }
-        if (kind == "drm")
+        if (kind == L"drm")
             ShowAlert(L"THIS SITE NEEDS DRM (WIDEVINE) - NEONNET CANNOT PLAY PROTECTED VIDEO");
-        else if (kind == "media" && g.alert.find(L"DRM") == std::wstring::npos)   // the DRM message already explains it
+        else if (kind == L"media" && g.alert.find(L"DRM") == std::wstring::npos)   // the DRM message already explains it
             ShowAlert(L"VIDEO FORMAT NOT SUPPORTED - CLICK PLAY TO OPEN IT IN YOUR MEDIA PLAYER");
         return true;
     }
@@ -4443,8 +4461,8 @@ static std::string SettingsJson() {
 }
 
 // https://neonnet.ui/api/* : history, bookmarks, downloads and settings for NeonNet's own
-// pages. A request must carry ApiKey() and come from a main frame that shows a neonnet.ui page,
-// so websites can neither read nor change anything.
+// pages. Only requests that requests::Check() accepted get here: with ApiKey(), from a main frame
+// that shows a NeonNet page, so websites can neither read nor change anything.
 static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const std::wstring& query, const std::string& body) {
     std::string out = "{}";
     bool changed = false;
@@ -4453,14 +4471,12 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
     else if (path == L"api/history/delete") changed = store::DeleteHistory(id);
     else if (path == L"api/bookmarks") out = store::BookmarksJson();
     else if (path == L"api/bookmarks/add") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito\"}", "application/json", 403);
         long long nid = store::AddBookmark(QueryParam(query, L"url"), QueryParam(query, L"title"), QueryParam(query, L"parent"));
         if (!nid) return new StringResource("{\"error\":\"invalid address\"}", "application/json", 400);
         changed = true;
         out = "{\"id\":" + std::to_string(nid) + "}";
     }
     else if (path == L"api/bookmarks/folder") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito\"}", "application/json", 403);
         long long nid = store::AddFolder(QueryParam(query, L"title"), QueryParam(query, L"parent"));
         if (!nid) return new StringResource("{\"error\":\"invalid or duplicate folder\"}", "application/json", 400);
         changed = true;
@@ -4477,7 +4493,6 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
         return new StringResource(store::ExportBookmarksHtml(), "text/html; charset=utf-8", 200);
     }
     else if (path == L"api/bookmarks/import") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito\"}", "application/json", 403);
         int added = 0, folders = 0;
         if (!store::ImportBookmarksHtml(body, added, folders))
             return new StringResource("{\"error\":\"could not import\"}", "application/json", 400);
@@ -4586,7 +4601,6 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
         PostMessageW(g.hwnd, WM_APP_PROXY, 0, 0);
     }
     else if (path == L"api/proxy/save") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito cannot modify saved profiles\"}", "application/json", 403);
         std::string err; int savedId = 0;
         if (!ProxySaveFromJson(body, err, savedId)) {
             std::wstring werr(err.begin(), err.end());
@@ -4596,7 +4610,6 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
         out = "{\"ok\":true,\"id\":" + std::to_string(savedId) + "}";
     }
     else if (path == L"api/proxy/delete") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito cannot modify saved profiles\"}", "application/json", 403);
         if (!ProxyDelete((int)id)) return new StringResource("{\"error\":\"not found\"}", "application/json", 404);
         PostMessageW(g.hwnd, WM_APP_PROXY, 0, 0);
     }
@@ -4626,7 +4639,6 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
         g_kbCapturing = (QueryParam(query, L"on") == L"1");
     }
     else if (path == L"api/keybindings/set") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito cannot modify keybindings\"}", "application/json", 403);
         std::string err;
         if (!KeybindSetFromJson(body, err)) {
             return new StringResource("{\"error\":" + JsonUtf8(Wide(err)) + "}", "application/json", 400);
@@ -4635,7 +4647,6 @@ static CefRefPtr<CefResourceHandler> ServeApi(const std::wstring& path, const st
         out = commands::SettingsJson();
     }
     else if (path == L"api/keybindings/reset") {
-        if (g.incognito) return new StringResource("{\"error\":\"incognito cannot modify keybindings\"}", "application/json", 403);
         std::string kid = Utf8(QueryParam(query, L"id")), err;
         if (!commands::Reset(kid, err)) {
             return new StringResource("{\"error\":" + JsonUtf8(Wide(err)) + "}", "application/json", 400);
@@ -4714,31 +4725,26 @@ public:
         if (hash != std::wstring::npos) path.resize(hash);
 
         if (path == L"cmd") {
-            // Only the chrome UI browser may send commands.
-            if (browser && (browser->GetIdentifier() == g.chromeId.load() ||
-                            (g.panelId.load() && browser->GetIdentifier() == g.panelId.load())) && query.rfind(L"m=", 0) == 0) {
-                auto* msg = new std::wstring(PercentDecode(query.substr(2)));
-                if (!PostMessageW(g.hwnd, WM_APP_CMD, 0, (LPARAM)msg)) delete msg;
+            if (query.rfind(L"m=", 0) == 0) {
+                const std::wstring message = PercentDecode(query.substr(2));   // the command's name, then its arguments on lines of their own
+                if (requests::MayCommand(SenderOf(browser, frame), std::wstring_view(message).substr(0, message.find(L'\n')))) {
+                    auto* msg = new std::wstring(message);
+                    if (!PostMessageW(g.hwnd, WM_APP_CMD, 0, (LPARAM)msg)) delete msg;
+                }
             }
             return new StringResource("", "text/plain", 204);
         }
-        if (path == L"suggest") {
-            // Address bar suggestions: only for the toolbar.
-            if (!(browser && browser->GetIdentifier() == g.chromeId.load())) return new StringResource("", "text/plain", 403);
-            return new StringResource(store::SuggestJson(QueryParam(query, L"q"), 8), "application/json", 200);
-        }
-        if (path == L"bookmarks") {
-            // Bookmarks bar folder contents: only for the toolbar.
-            if (!(browser && browser->GetIdentifier() == g.chromeId.load())) return new StringResource("", "text/plain", 403);
-            return new StringResource(store::BookmarksBarJson(QueryParam(query, L"parent")), "application/json", 200);
+        if (path == L"suggest" || path == L"bookmarks") {
+            // address bar suggestions, and the contents of a bookmarks bar folder
+            if (!requests::MayReadToolbarData(SenderOf(browser, frame))) return new StringResource("", "text/plain", 403);
+            return new StringResource(path == L"suggest" ? store::SuggestJson(QueryParam(query, L"q"), 8)
+                                                         : store::BookmarksBarJson(QueryParam(query, L"parent")), "application/json", 200);
         }
         if (path.rfind(L"api/", 0) == 0) {
-            std::wstring furl = frame ? frame->GetURL().ToWString() : std::wstring();
-            bool trusted = browser && frame && frame->IsMain() &&
-                           (furl.rfind(UI_HOST, 0) == 0 ||
-                            (browser->GetIdentifier() == g.chromeId.load() && furl.rfind(CHROME_UI_HOST, 0) == 0));
-            if (!trusted || ApiKey().empty() || request->GetHeaderByName("X-NeonNet-Key").ToString() != ApiKey())
-                return new StringResource("", "text/plain", 403);
+            const bool keyMatches = !ApiKey().empty() && request->GetHeaderByName("X-NeonNet-Key").ToString() == ApiKey();
+            const requests::Decision decision = requests::Check(path, SenderOf(browser, frame), keyMatches, g.incognito);
+            if (decision.status != 200)
+                return new StringResource(decision.error, decision.error[0] == '{' ? "application/json" : "text/plain", decision.status);
             std::string body;
             if (CefRefPtr<CefPostData> pd = request->GetPostData()) {
                 CefPostData::ElementVector els;
