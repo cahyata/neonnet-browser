@@ -1633,7 +1633,7 @@ $('#clrGo').onclick = async () => {
   } catch(e) {
     msg.style.color = ''; msg.textContent = 'Could not clear the data.';
   }
-  clearing = false; $('#clrGo').disabled = false; $('#clrGo').textContent = 'CLEAR';
+  clearing = false; $('#clrGo').disabled = false; $('#clrGo').textContent = window.__nnLang === 'id' ? SET_STATIC_ID['CLEAR'] : 'CLEAR';
 };
 $('#homeSave').onclick = saveHome;
 $('#home').addEventListener('keydown', e => { if(e.key === 'Enter') saveHome(); });
