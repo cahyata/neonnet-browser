@@ -3,60 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>EXTENSIONS</title>
+<!--nn:common-->
 <style>
-*{box-sizing:border-box}
-:is(button,input,select,a,[tabindex]):focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px;box-shadow:0 0 0 2px var(--surface-inset),0 0 8px var(--accent-secondary)}
-/* A clip-path also clips outlines and outer shadows, so on the cut-corner shapes the focus ring is drawn inside them */
-.addr:focus-within{box-shadow:inset 0 0 0 2px var(--accent-secondary),inset 0 0 12px rgba(var(--accent-secondary-rgb,0,229,255),.3)}
-.addr input:focus-visible{outline:none;box-shadow:none}
-.addr button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
-html,body{
-  margin:0;
-  min-height:100%;
-  background:var(--surface);
-  color:var(--text);
-  font:13px/1.6 "Cascadia Mono","Consolas","Courier New",monospace;
-}
-body::after{
-  content:"";
-  position:fixed;
-  inset:0;
-  pointer-events:none;
-  z-index:80;
-  background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px);
-}
-html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px);}
+html,body{line-height:1.6}
+body::after{z-index:80}
 a{color:var(--accent-secondary);text-decoration:none}
 a:hover{color:var(--highlight);text-decoration:underline}
 
 /* Sticky top bar (matches Settings HUD) */
-.topbar{
-  position:sticky;
-  top:0;
-  z-index:30;
-  background:var(--surface);
-  border-bottom:1px solid var(--accent-secondary);
-  box-shadow:0 4px 24px var(--shadow,rgba(10,4,32,.85));
-}
-.top-row{
-  max-width:1100px;
-  margin:0 auto;
-  padding:10px 18px;
-  display:flex;
-  align-items:center;
-  gap:12px;
-  flex-wrap:wrap;
-}
-.brand{
-  color:var(--highlight);
-  font-weight:bold;
-  letter-spacing:1.5px;
-  white-space:nowrap;
-  display:flex;
-  align-items:center;
-  gap:8px;
-}
-.brand b{color:var(--accent-primary)}
 .badge{
   padding:1px 6px;
   border:1px solid var(--success);
@@ -64,54 +18,6 @@ a:hover{color:var(--highlight);text-decoration:underline}
   font-size:11px;
   letter-spacing:1px;
 }
-.addr{
-  flex:1;
-  min-width:220px;
-  height:32px;
-  display:flex;
-  align-items:center;
-  border:1px solid var(--accent-secondary);
-  background:var(--surface-inset);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
-}
-.addr span{color:var(--accent-primary);padding:0 6px 0 10px;user-select:none}
-.addr input{
-  flex:1;
-  min-width:0;
-  height:100%;
-  background:none;
-  border:0;
-  outline:0;
-  color:var(--accent-secondary);
-  font:12px "Cascadia Mono","Consolas",monospace;
-}
-.addr input::placeholder{color:var(--text-muted)}
-.addr button{
-  height:100%;
-  border:0;
-  background:none;
-  color:var(--text-muted);
-  padding:0 10px;
-  cursor:pointer;
-  font:inherit;
-  display:none;
-}
-.addr button.show{display:block}
-.addr button:hover{color:var(--accent-primary)}
-.hud-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.hud-link{
-  height:30px;
-  padding:0 10px;
-  border:1px solid var(--text-muted);
-  color:var(--text-muted);
-  font:bold 11px "Cascadia Mono","Consolas",monospace;
-  letter-spacing:1px;
-  display:inline-flex;
-  align-items:center;
-  text-decoration:none;
-}
-.hud-link:hover{border-color:var(--accent-secondary);color:var(--surface);background:var(--accent-secondary);text-decoration:none}
-.hud-link.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:rgba(0,229,255,.1)}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 button,.btn{
@@ -381,9 +287,6 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
   pointer-events:none;
 }
 #toast.show{opacity:1}
-.skip{position:absolute;left:12px;top:-60px;z-index:100;padding:8px 14px;background:var(--accent-secondary);color:var(--surface);font-weight:bold;text-decoration:none}
-.skip:focus{top:8px}
-.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 </style>
 </head>
 <body>
@@ -465,7 +368,6 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 <div id="toast">SAVED</div>
 
 <script>
-const $ = s => document.querySelector(s);
 const TEMPLATE = `// ==UserScript==
 // @name         My Custom Script
 // @namespace    neonnet
@@ -773,16 +675,11 @@ async function doSave(){
 $('#saveBtn').onclick = doSave;
 
 document.addEventListener('keydown', e => {
-  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+  if(!$('#editor').classList.contains('open')) return;
+  if(e.key === 'Escape') closeEditor();
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){
     e.preventDefault();
-    $('#q').focus();
-    $('#q').select();
-  } else if($('#editor').classList.contains('open')){
-    if(e.key === 'Escape') closeEditor();
-    else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's'){
-      e.preventDefault();
-      doSave();
-    }
+    doSave();
   }
 });
 
@@ -813,20 +710,13 @@ document.addEventListener('drop', async e => {
   openEditor(0, code, 'IMPORT: ' + f.name);
 });
 
-$('#qClear').onclick = () => { $('#q').value = ''; render(); $('#q').focus(); };
-$('#q').addEventListener('input', render);
+searchBox(render);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') load(); });
-function applyExtLang(l){
-  const isId = (l === 'id');
-  document.documentElement.lang = isId ? 'id' : 'en';
-  const hudEn = ['SETTINGS','EXTENSIONS','BOOKMARKS','HISTORY','DOWNLOADS'], hudId = ['PENGATURAN','EKSTENSI','MARKAH','RIWAYAT','UNDUHAN'];
-  document.querySelectorAll('.hud-link').forEach((a,i) => { if(hudEn[i]) a.textContent = isId ? hudId[i] : hudEn[i]; });
+pageLanguage(isId => {
   $('#q').placeholder = isId ? 'cari skrip atau situs (Ctrl+K)' : 'filter userscripts or sites (Ctrl+K)';
   if($('#newBtn')) $('#newBtn').textContent = isId ? '+ SKRIP BARU' : '+ NEW SCRIPT';
   if($('#importBtn')) $('#importBtn').textContent = isId ? 'IMPOR .USER.JS' : 'IMPORT .USER.JS';
-}
-window.__nnSetLang = applyExtLang;
-if(window.__nnLang === 'id') applyExtLang('id');
+});
 load();
 </script>
 </body>

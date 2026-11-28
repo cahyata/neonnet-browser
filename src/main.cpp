@@ -1624,6 +1624,21 @@ static std::string TokensStyleTag() {
     return tag;
 }
 
+// What NeonNet's list pages share (ui/common.css and ui/common.js) goes where a page asks for it:
+// <!--nn:common--> in its head, before the page's own style and script.
+static void InsertCommonTags(std::string& page) {
+    static const char MARK[] = "<!--nn:common-->";
+    const size_t at = page.find(MARK);
+    if (at == std::string::npos) return;
+    static const std::string tags = [] {
+        std::string css, js;
+        if (!LoadUi(IDR_COMMON_CSS, css)) css.clear();
+        if (!LoadUi(IDR_COMMON_JS, js)) js.clear();
+        return "<style id=\"nn-common\">" + css + "</style><script>" + js + "</script>";
+    }();
+    page.replace(at, sizeof(MARK) - 1, tags);
+}
+
 static std::string ThemeStyleTag() {
     return "<style id=\"nn-accent\">" + ThemeRuleCss() + "</style><script>" + std::string(NN_A11Y_JS) + "</script>" +
            (On(Setting::LightMode) ? "<script>document.documentElement.classList.add('light');</script>" : "") +
@@ -4063,6 +4078,7 @@ public:
         else if (path == L"extensions.html" || path == L"userscripts.html") id = IDR_EXTENSIONS;
         std::string body;
         if (id && LoadUi(id, body)) {
+            InsertCommonTags(body);
             std::string cssTag = ThemeStyleTag();
             size_t hpos = body.find("</head>");
             if (hpos != std::string::npos) body.insert(hpos, cssTag);

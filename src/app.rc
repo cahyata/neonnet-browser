@@ -16,6 +16,8 @@ IDR_PERMISSIONS RCDATA "..\\ui\\permissions.html"
 IDR_EXTENSIONS RCDATA "..\\ui\\extensions.html"
 IDR_YT_ADSKIP RCDATA "..\\ui\\yt-adskip.user.js"
 IDR_TOKENS RCDATA "..\\ui\\tokens.css"
+IDR_COMMON_CSS RCDATA "..\\ui\\common.css"
+IDR_COMMON_JS RCDATA "..\\ui\\common.js"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,11,1,0

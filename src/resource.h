@@ -15,6 +15,8 @@
 #define IDR_EXTENSIONS 212
 #define IDR_YT_ADSKIP  213
 #define IDR_TOKENS     214
+#define IDR_COMMON_CSS 215
+#define IDR_COMMON_JS  216
 
 #define APP_VERSION    L"1.11.1"
 #define APP_PUBLISHER  L"NeonNet"

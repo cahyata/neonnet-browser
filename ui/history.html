@@ -3,33 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>HISTORY</title>
+<!--nn:common-->
 <style>
-*{box-sizing:border-box}
-:is(button,input,select,a,[tabindex]):focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px;box-shadow:0 0 0 2px var(--surface-inset),0 0 8px var(--accent-secondary)}
-/* A clip-path also clips outlines and outer shadows, so on the cut-corner shapes the focus ring is drawn inside them */
-.addr:focus-within,.search:focus-within{box-shadow:inset 0 0 0 2px var(--accent-secondary),inset 0 0 12px rgba(var(--accent-secondary-rgb,0,229,255),.3)}
-.addr input:focus-visible,.search input:focus-visible{outline:none;box-shadow:none}
-.addr button:focus-visible,.search button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
-html,body{margin:0;min-height:100%;background:var(--surface);color:var(--text);font:13px "Cascadia Mono","Consolas","Courier New",monospace}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}
-html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)}
-.topbar{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--accent-secondary);box-shadow:0 4px 24px var(--shadow)}
-.top-row{max-width:1100px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.brand{color:var(--highlight);font-weight:bold;letter-spacing:1.5px;white-space:nowrap;display:flex;align-items:center;gap:8px}
-.brand b{color:var(--accent-primary)}
-.tbadge{padding:1px 6px;border:1px solid var(--success);color:var(--success);font-size:11px;letter-spacing:1px}
-.addr{flex:1;min-width:220px;height:32px;display:flex;align-items:center;border:1px solid var(--accent-secondary);background:var(--surface-inset);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px))}
-.addr span{color:var(--accent-primary);padding:0 6px 0 10px;user-select:none}
-.addr input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:12px "Cascadia Mono","Consolas",monospace}
-.addr input::placeholder{color:var(--text-muted)}
-.addr button{height:100%;border:0;background:none;color:var(--text-muted);padding:0 10px;cursor:pointer;font:inherit;display:none}
-.addr button.show{display:block}
-.addr button:hover{color:var(--accent-primary)}
-.hud-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.hud-link{height:30px;padding:0 10px;border:1px solid var(--text-muted);color:var(--text-muted);font:bold 11px "Cascadia Mono","Consolas",monospace;letter-spacing:1px;display:inline-flex;align-items:center;text-decoration:none}
-.hud-link:hover{border-color:var(--accent-secondary);color:var(--surface);background:var(--accent-secondary);text-decoration:none}
-.hud-link.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:rgba(0,229,255,.1)}
 main{max-width:1100px;margin:0 auto;padding:22px 18px 60px}
 .tools{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap}
 .sub{color:var(--highlight);letter-spacing:1.5px;font-size:12px}
@@ -55,9 +30,6 @@ h2{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);le
 .row:hover .x,.row:focus-within .x{opacity:1}
 .x:hover{background:var(--danger);color:var(--surface)}
 .empty{color:var(--text-muted);margin-top:40px;text-align:center;letter-spacing:1px}
-.skip{position:absolute;left:12px;top:-60px;z-index:100;padding:8px 14px;background:var(--accent-secondary);color:var(--surface);font-weight:bold;text-decoration:none}
-.skip:focus{top:8px}
-.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 </style>
 </head>
 <body>
@@ -87,8 +59,6 @@ h2{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);le
   <div id="list"></div>
 </main>
 <script>
-const $ = s => document.querySelector(s);
-const safe = u => /^(https?:|file:)/i.test(u);
 const pad = n => String(n).padStart(2, '0');
 
 function dayLabel(d){
@@ -98,8 +68,6 @@ function dayLabel(d){
   const date = d.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).toUpperCase();
   return diff === 0 ? 'TODAY - ' + date : diff === 1 ? 'YESTERDAY - ' + date : date;
 }
-
-function host(u){ try { return new URL(u).host || u; } catch(e){ return u; } }
 
 async function load(){
   const q = $('#q').value.trim();
@@ -137,25 +105,14 @@ async function load(){
 }
 
 let timer = 0;
-function syncClear(){ $('#qClear').classList.toggle('show', $('#q').value.length > 0); }
-$('#q').addEventListener('input', () => { syncClear(); clearTimeout(timer); timer = setTimeout(load, 150); });
-$('#qClear').onclick = () => { $('#q').value = ''; syncClear(); load(); $('#q').focus(); };
-document.addEventListener('keydown', e => {
-  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); $('#q').focus(); $('#q').select(); }
-});
+searchBox(load, () => { clearTimeout(timer); timer = setTimeout(load, 150); });
 
 // Clearing the history, with a period, is part of "Clear browsing data" on the settings page.
-function applyHistLang(l){
-  const isId = (l === 'id');
-  document.documentElement.lang = isId ? 'id' : 'en';
-  const hudEn = ['SETTINGS','EXTENSIONS','BOOKMARKS','HISTORY','DOWNLOADS'], hudId = ['PENGATURAN','EKSTENSI','MARKAH','RIWAYAT','UNDUHAN'];
-  document.querySelectorAll('.hud-link').forEach((a,i) => { if(hudEn[i]) a.textContent = isId ? hudId[i] : hudEn[i]; });
+pageLanguage(isId => {
   $('#q').placeholder = isId ? 'cari riwayat (Ctrl+K)' : 'search history (Ctrl+K)';
   const sub = $('.sub'); if(sub) sub.textContent = isId ? '> LOG AKSES // 90 HARI TERAKHIR' : '> ACCESS LOG // LAST 90 DAYS';
   const clr = $('#clear'); if(clr) clr.textContent = isId ? 'HAPUS DATA PENJELAJAHAN' : 'CLEAR BROWSING DATA';
-}
-window.__nnSetLang = applyHistLang;
-if(window.__nnLang === 'id') applyHistLang('id');
+});
 load();
 </script>
 </body>
