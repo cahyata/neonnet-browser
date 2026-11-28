@@ -220,6 +220,7 @@ static void SettingsPageUsesRealNames() {
 
 void SitesTests();      // sites_test.cpp
 void CommandsTests();   // commands_test.cpp
+void RequestsTests();   // requests_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -236,6 +237,7 @@ int main() {
     SettingsPageUsesRealNames();
     SitesTests();
     CommandsTests();
+    RequestsTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
