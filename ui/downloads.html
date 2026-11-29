@@ -93,7 +93,8 @@ button{font:inherit;cursor:pointer;border:0}
 <script>
 const ST = {ACTIVE:0, DONE:1, CANCELED:2, FAILED:3};
 const CATS = ['ALL', 'Compressed', 'Programs', 'Video', 'Music', 'Documents', 'Images', 'General'];
-let items = [], sig = '', activeCat = 'ALL', rows = new Map();
+// sig: the ids of the rows in the list, null when it has to be built again
+let items = [], sig = null, activeCat = 'ALL', rows = new Map();
 
 function size(n){
   if(!(n > 0)) return '0 B';
@@ -137,7 +138,7 @@ function renderCats(){
     const cnt = document.createElement('i');
     cnt.textContent = '(' + (counts[c] || 0) + ')';
     b.appendChild(cnt);
-    b.onclick = () => { activeCat = c; sig = ''; renderCats(); render(); };
+    b.onclick = () => { activeCat = c; sig = null; renderCats(); render(); };
     box.appendChild(b);
   }
 }
@@ -199,8 +200,8 @@ function fill(r, it){
   if(it.state === ST.ACTIVE) btn('CANCEL', 'stop', () => act('cancel', it.id));
   if(it.openable) btn('OPEN', '', () => act('open', it.id));
   if(it.exists) btn('FOLDER', '', () => act('show', it.id));
-  if(it.state === ST.CANCELED || it.state === ST.FAILED) btn('RETRY', 'retry', async () => { await act('retry', it.id); sig = ''; poll(); });
-  if(it.state !== ST.ACTIVE) btn('✕', 'x', async () => { await act('remove', it.id); sig = ''; poll(); }).title = 'Remove from the list (the file is kept)';
+  if(it.state === ST.CANCELED || it.state === ST.FAILED) btn('RETRY', 'retry', async () => { await act('retry', it.id); sig = null; poll(); });
+  if(it.state !== ST.ACTIVE) btn('✕', 'x', async () => { await act('remove', it.id); sig = null; poll(); }).title = 'Remove from the list (the file is kept)';
 }
 
 function render(){
@@ -233,12 +234,12 @@ async function poll(){
   busy = false;
 }
 $('#openRoot').onclick = () => act('folder', 0);
-searchBox(() => { sig = ''; render(); });
+searchBox(() => { sig = null; render(); });
 setInterval(() => { if(document.visibilityState === 'visible') poll(); }, 1000);
 
 // Running downloads stay.
 const clearLabel = () => inIndonesian() ? 'BERSIHKAN DAFTAR' : 'CLEAR LIST';
-twoStep($('#clear'), async () => { await act('clear', 0); sig = ''; poll(); }, clearLabel);
+twoStep($('#clear'), async () => { await act('clear', 0); sig = null; poll(); }, clearLabel);
 pageLanguage(isId => {
   $('#q').placeholder = isId ? 'cari unduhan (Ctrl+K)' : 'search downloads (Ctrl+K)';
   const sub = $('.sub'); if(sub) sub.textContent = isId ? '> PENGELOLA UNDUHAN TURBO MULTI-KONEKSI // FOLDER OTOMATIS' : '> TURBO MULTI-CONNECTION DOWNLOAD MANAGER // AUTO-CATEGORIZED FOLDERS';
