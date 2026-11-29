@@ -1585,8 +1585,13 @@ function lab(el){
       return;
     }
   }
-  if(el.matches('input,textarea')){var p=el.getAttribute('placeholder');if(p)el.setAttribute('aria-label',p.replace(/\s*\(Ctrl\+K\)/,''));}
+  if(el.matches('input,textarea')&&el.getAttribute('placeholder')){
+    named(el);
+    new MutationObserver(function(){named(el);}).observe(el,{attributes:true,attributeFilter:['placeholder']});
+  }
 }
+// A name taken from the placeholder follows it, as when the language changes.
+function named(el){var p=el.getAttribute('placeholder');if(p)el.setAttribute('aria-label',p.replace(/\s*\(Ctrl\+K\)/,''));}
 function live(el){if(!el.getAttribute('role')&&!el.getAttribute('aria-live'))el.setAttribute('role','status');}
 function scan(root){
   root.querySelectorAll('input,select,textarea,button.tog').forEach(lab);
