@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Changes
 - **Bahasa Indonesia** now covers the text of the history, bookmarks, downloads, passwords, permissions, extensions and settings pages, including messages, confirmations, permission names and dates. Before, much of it stayed in English. Menus, dialogs and the text the app itself sends (such as shortcut names and error messages) are still in English.
+- The properties of `NeonNet.exe` and of the installer show the copyright line (**Details** tab).
 
 ### Fixes
 - The user name and password of a proxy profile were never sent to the proxy server, so a proxy that asks for them did not work. HTTP and HTTPS proxies get them now (the browser engine cannot log in to a SOCKS5 server). A site that asks for a login of its own now shows its own page instead of SIGNAL LOST; NeonNet still cannot sign in to it.

@@ -20,6 +20,7 @@ BEGIN
             VALUE "CompanyName", "NeonNet"
             VALUE "FileDescription", "NeonNet Browser Setup"
             VALUE "FileVersion", "1.11.1"
+            VALUE "LegalCopyright", "Copyright (c) 2026 cahyata"
             VALUE "OriginalFilename", "NeonNet-Setup.exe"
             VALUE "ProductName", "NeonNet"
             VALUE "ProductVersion", "1.11.1"

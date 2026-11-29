@@ -36,6 +36,7 @@ BEGIN
             VALUE "FileDescription", "NeonNet Browser"
             VALUE "FileVersion", "1.11.1"
             VALUE "InternalName", "NeonNet"
+            VALUE "LegalCopyright", "Copyright (c) 2026 cahyata"
             VALUE "OriginalFilename", "NeonNet.exe"
             VALUE "ProductName", "NeonNet"
             VALUE "ProductVersion", "1.11.1"
