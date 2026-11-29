@@ -221,7 +221,7 @@ A **user name and password** in a profile are sent to an HTTP or HTTPS proxy ser
 
 - **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Toggle NeonNet UI** in the command palette, switches between Dark Synthwave and Light Cyber Paper.
 - **Accent:** pick a neon preset or your own two colours in the same section.
-- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page.
+- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads, passwords, permissions, extensions and settings pages and the new tab page are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs, the performance panel, warning pages, shortcut names and most error messages are in English.
 
 ## Accessibility
 

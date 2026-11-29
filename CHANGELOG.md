@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - The downloads page no longer offers to open a program or script whose name ends in a dot or a space, and also refuses Python scripts, add-ins, app packages and similar files.
 - Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
+### Changes
+- **Bahasa Indonesia** now covers the text of the history, bookmarks, downloads, passwords, permissions, extensions and settings pages, including messages, confirmations, permission names and dates. Before, much of it stayed in English. Menus, dialogs and the text the app itself sends (such as shortcut names and error messages) are still in English.
+
 ### Fixes
 - The user name and password of a proxy profile were never sent to the proxy server, so a proxy that asks for them did not work. HTTP and HTTPS proxies get them now (the browser engine cannot log in to a SOCKS5 server). A site that asks for a login of its own now shows its own page instead of SIGNAL LOST; NeonNet still cannot sign in to it.
 - Passwords, bookmarks, history and the other lists NeonNet saves could be lost for good: when a file could not be read at start-up (held by another program, or damaged), NeonNet treated the list as empty and wrote over the file at the next change. A file that cannot be opened is now left alone and NeonNet says so; one it cannot fully understand is copied to `.bad` first.
@@ -18,6 +21,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Saved files are forced onto the disk before they replace the old ones, so a power cut is less likely to leave a damaged file.
 - With the interface in Indonesian, the **BERSIHKAN DAFTAR** button of the downloads page and the **HAPUS** button of Clear browsing data turned back into English after a click.
 - After a change of language, pages that were already open still asked for the second click in the old language.
+- With the interface in Indonesian, **+ NEW FOLDER** on the bookmarks page, **SET AS DEFAULT**, **CHECK NOW** and some headings in Settings stayed in English.
+- After switching from Indonesian back to English, the permissions and extensions pages showed different wording than before.
+- The Updates section of Settings was numbered 09, like the section before it. It is 10.
+- The labels that screen readers read for the text boxes of NeonNet's pages follow a change of language.
+- The downloads page kept showing the old entries when a search found nothing, a category was empty or the list had been cleared, and showed no message when there were no downloads.
 - A fast download no longer saves a damaged file as finished when a server sends a different part of the file than the one asked for: that part is asked for again, and the download fails if it keeps happening.
 - A fast download from a server that keeps breaking off no longer fails while the file is still arriving: only tries that bring it no further count.
 - Closing NeonNet while a download was being finished could leave it as an unusable `.nnpart` file. NeonNet now waits for the file to be written.
@@ -26,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Under the hood
 - The seven list pages share one script and one style sheet (`ui/common.js`, `ui/common.css`) instead of a copy each.
+- Each of those pages keeps its Indonesian in one list, keyed by the English written in the page.
 - Who may send NeonNet a message, and on which thread it is answered, is decided in one module (`src/requests.cpp`), tested like the others. Everything a NeonNet page changes now happens on the window thread.
 - The download rules and the fast download live in one module (`src/downloads.cpp`), tested against a stand-in server.
 - Passwords, proxy profiles, search engines, the new tab page's note and links, and site permissions each have a module of their own, and every saved file is read and written by one (`src/files.cpp`).
