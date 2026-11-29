@@ -24,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - With the interface in Indonesian, **+ NEW FOLDER** on the bookmarks page, **SET AS DEFAULT**, **CHECK NOW** and some headings in Settings stayed in English.
 - After switching from Indonesian back to English, the permissions and extensions pages showed different wording than before.
 - The Updates section of Settings was numbered 09, like the section before it. It is 10.
+- In Settings, each folder name in the descriptions of two download options stood on a line of its own. They are part of the sentence again.
 - The labels that screen readers read for the text boxes of NeonNet's pages follow a change of language.
 - The downloads page kept showing the old entries when a search found nothing, a category was empty or the list had been cleared, and showed no message when there were no downloads.
 - A fast download no longer saves a damaged file as finished when a server sends a different part of the file than the one asked for: that part is asked for again, and the download fails if it keeps happening.
