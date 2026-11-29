@@ -20,33 +20,59 @@ async function api(path){ const r = await fetch('/api/' + path, {cache: 'no-stor
 
 // The app sets window.__nnLang when the page is loaded, and again when the user changes the language.
 const inIndonesian = () => window.__nnLang === 'id';
+// The locale dates are written in.
+const dateLocale = () => inIndonesian() ? 'id-ID' : 'en-GB';
 
-// The links in the top bar, in the order they are in every page.
-const NAV_LINKS = {
-  en: ['SETTINGS', 'EXTENSIONS', 'BOOKMARKS', 'HISTORY', 'DOWNLOADS'],
-  id: ['PENGATURAN', 'EKSTENSI', 'MARKAH', 'RIWAYAT', 'UNDUHAN']
-};
+// A page is written in English. Its Indonesian is one list keyed by that English; these are the
+// words the pages share, and a page adds its own with pageLanguage().
+const WORDS = Object.assign(Object.create(null), {
+  'Skip to main content': 'Lompat ke konten utama',
+  'Clear filter': 'Kosongkan filter',
+  'NeonNet pages': 'Halaman NeonNet',
+  'SETTINGS': 'PENGATURAN', 'EXTENSIONS': 'EKSTENSI', 'BOOKMARKS': 'MARKAH', 'HISTORY': 'RIWAYAT', 'DOWNLOADS': 'UNDUHAN',
+  'PASSWORDS': 'KATA SANDI', 'SITE PERMISSIONS': 'IZIN SITUS',
+  'CANCEL': 'BATAL', 'SAVE': 'SIMPAN', 'SAVED': 'TERSIMPAN', 'DELETE': 'HAPUS', 'EDIT': 'UBAH',
+  'CONFIRM?': 'YAKIN?',
+  'TODAY': 'HARI INI', 'YESTERDAY': 'KEMARIN',
+  'No matches for "{0}".': 'Tidak ada yang cocok dengan "{0}".'
+});
 
-// `apply(isId)` puts the page's own words in; the links of the top bar are done here. It runs when
-// the app changes the language, and at once when the page starts in Indonesian, unless `atStart`
-// is false (for a page that applies the language when its data has arrived). Returns the function
-// that applies a language ('en' or 'id') to the page.
-function pageLanguage(apply, atStart = true){
-  const change = lang => {
-    const isId = lang === 'id', words = NAV_LINKS[isId ? 'id' : 'en'];
-    document.documentElement.lang = isId ? 'id' : 'en';
-    document.querySelectorAll('.hud-link').forEach((a, i) => { if(words[i]) a.textContent = words[i]; });
-    apply(isId);
+// `english` in the language of the interface, with {0}, {1} ... replaced by `values`.
+function tr(english, ...values){
+  const text = inIndonesian() && english in WORDS ? WORDS[english] : english;
+  return text.replace(/\{(\d)\}/g, (mark, i) => i < values.length ? values[i] : mark);
+}
+
+// What is written in the page itself: its text, tooltips, placeholders and ARIA labels that have an
+// Indonesian entry. Returns the function that writes them in the language of the interface. What a
+// page's script writes later is not covered by this; the script uses tr() for it.
+function writtenText(){
+  const found = [];
+  const add = (english, write) => {
+    const key = english.replace(/\s+/g, ' ').trim();
+    // the space around the words stays as it is
+    if(key in WORDS) found.push(() => write(inIndonesian() ? english.replace(/\S(?:[\s\S]*\S)?/, () => WORDS[key]) : english));
   };
-  window.__nnSetLang = change;
-  if(atStart && inIndonesian()) change('id');
-  return change;
+  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+  for(let node; (node = walker.nextNode());)
+    if(!node.parentElement.closest('script,style')) add(node.nodeValue, text => { node.nodeValue = text; });
+  for(const name of ['title', 'placeholder', 'aria-label'])
+    for(const el of document.querySelectorAll('[' + name + ']')) add(el.getAttribute(name), text => el.setAttribute(name, text));
+  return () => found.forEach(write => write());
+}
+
+// Puts the page into the language of the interface, now and whenever the user changes it. `words` is
+// the page's Indonesian, `redraw` writes again what the page's script wrote (it runs after a change,
+// not now). Call it before the script writes anything into the page.
+function pageLanguage(words, redraw){
+  Object.assign(WORDS, words);
+  const written = writtenText();
+  const show = () => { document.documentElement.lang = inIndonesian() ? 'id' : 'en'; written(); };
+  window.__nnSetLang = () => { show(); redraw(); };
+  show();
 }
 
 // ---- two clicks to act
-
-// The label of a button that waits for its second click.
-const confirmLabel = () => inIndonesian() ? 'YAKIN?' : 'CONFIRM?';
 
 // The first click arms the button for three seconds, the second one runs the action. Afterwards the
 // button reads as before; `label()` says how, for a button whose words may change meanwhile.
@@ -57,7 +83,7 @@ function twoStep(btn, run, label){
     if(e) e.stopPropagation();
     if(!timer){
       before = btn.textContent;
-      btn.classList.add('arm'); btn.textContent = confirmLabel();
+      btn.classList.add('arm'); btn.textContent = tr('CONFIRM?');
       timer = setTimeout(disarm, 3000);
       return;
     }

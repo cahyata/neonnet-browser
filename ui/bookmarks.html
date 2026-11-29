@@ -100,6 +100,46 @@ button{cursor:pointer;border:0;background:none}
   <div id="list"></div>
 </main>
 <script>
+pageLanguage({
+  'NET // BOOKMARKS': 'NET // MARKAH',
+  'search bookmarks and folders (Ctrl+K)': 'cari markah dan folder (Ctrl+K)',
+  '+ NEW FOLDER': '+ FOLDER BARU',
+  '+ BOOKMARK': '+ MARKAH',
+  'IMPORT HTML': 'IMPOR HTML',
+  'EXPORT HTML': 'EKSPOR HTML',
+  'CREATE': 'BUAT',
+  'folder name': 'nama folder',
+  'new folder name': 'nama folder baru',
+  'bookmark title': 'judul markah',
+  'title': 'judul',
+  'ROOT': 'UTAMA',
+  '{0} item': '{0} item',
+  '{0} items': '{0} item',
+  'THIS FOLDER IS EMPTY.<br>USE <b>+ NEW FOLDER</b> OR <b>+ BOOKMARK</b> ABOVE.':
+    'FOLDER INI KOSONG.<br>GUNAKAN <b>+ FOLDER BARU</b> ATAU <b>+ MARKAH</b> DI ATAS.',
+  'No bookmarks yet.<br>Press <b>Ctrl+D</b> or the <b>&#9734;</b> in the address bar to save a page, or use <b>IMPORT HTML</b>.':
+    'Belum ada markah.<br>Tekan <b>Ctrl+D</b> atau <b>&#9734;</b> di bilah alamat untuk menyimpan halaman, atau gunakan <b>IMPOR HTML</b>.',
+  'ENTER A FOLDER NAME': 'MASUKKAN NAMA FOLDER',
+  'ADDRESS MUST START WITH http://, https:// OR file:///': 'ALAMAT HARUS DIAWALI http://, https:// ATAU file:///',
+  'Could not save the folder. Is the name already used?': 'Folder tidak bisa disimpan. Apakah namanya sudah dipakai?',
+  'Could not save this bookmark.': 'Markah ini tidak bisa disimpan.',
+  'Could not create the folder. Does it already exist?': 'Folder tidak bisa dibuat. Apakah folder itu sudah ada?',
+  'FOLDER CREATED': 'FOLDER DIBUAT',
+  'Could not add this bookmark.': 'Markah ini tidak bisa ditambahkan.',
+  'BOOKMARK ADDED': 'MARKAH DITAMBAHKAN',
+  'IMPORTED {0} ({1})': 'DIIMPOR {0} ({1})',
+  '{0} BOOKMARK': '{0} MARKAH',
+  '{0} BOOKMARKS': '{0} MARKAH',
+  '{0} FOLDER': '{0} FOLDER',
+  '{0} FOLDERS': '{0} FOLDER',
+  'Could not import this bookmarks file.': 'Berkas markah ini tidak bisa diimpor.',
+  'Exported the bookmarks to an HTML file.': 'Markah sudah diekspor ke berkas HTML.',
+  'Could not export the bookmarks.': 'Markah tidak bisa diekspor.'
+}, () => {
+  if(newMode) newPlaceholder();
+  if(!$('#list .edit')) render();   // an open editor keeps what was typed
+});
+
 let all = [], cwd = '', readonly = false, newMode = '';
 
 function say(text, isErr){
@@ -140,7 +180,7 @@ function renderCrumbs(){
     if(!cur) b.onclick = () => { cwd = path; render(); };
     c.appendChild(b);
   };
-  mk('ROOT', '', !parts.length);
+  mk(tr('ROOT'), '', !parts.length);
   let acc = '';
   parts.forEach((p, i) => {
     acc = acc ? acc + '/' + p : p;
@@ -165,9 +205,9 @@ function render(){
   }
   if(!items.length){
     const e = document.createElement('div'); e.className = 'empty';
-    if(q) e.textContent = 'No matches for "' + q + '".';
-    else if(cwd) e.innerHTML = 'THIS FOLDER IS EMPTY.<br>USE <b>+ NEW FOLDER</b> OR <b>+ BOOKMARK</b> ABOVE.';
-    else e.innerHTML = 'No bookmarks yet.<br>Press <b>Ctrl+D</b> or the <b>&#9734;</b> in the address bar to save a page, or use <b>IMPORT HTML</b>.';
+    if(q) e.textContent = tr('No matches for "{0}".', q);
+    else if(cwd) e.innerHTML = tr('THIS FOLDER IS EMPTY.<br>USE <b>+ NEW FOLDER</b> OR <b>+ BOOKMARK</b> ABOVE.');
+    else e.innerHTML = tr('No bookmarks yet.<br>Press <b>Ctrl+D</b> or the <b>&#9734;</b> in the address bar to save a page, or use <b>IMPORT HTML</b>.');
     list.appendChild(e); return;
   }
   items.forEach((b, i) => list.appendChild(row(b, i, !!q)));
@@ -181,7 +221,7 @@ function row(b, i, searching){
     const t = document.createElement('span'); t.className = 't'; t.textContent = '[+] ' + b.title;
     const p = folderPath(b);
     const cnt = all.filter(x => (x.parent || '').toLowerCase() === p.toLowerCase()).length;
-    const sub = document.createElement('span'); sub.className = 'u'; sub.textContent = cnt + ' item' + (cnt === 1 ? '' : 's');
+    const sub = document.createElement('span'); sub.className = 'u'; sub.textContent = tr(cnt === 1 ? '{0} item' : '{0} items', cnt);
     btn.append(t, sub);
     btn.onclick = () => { $('#q').value = ''; cwd = p; render(); };
     r.append(n, btn);
@@ -200,8 +240,8 @@ function row(b, i, searching){
   }
   if(!readonly){
     const act = document.createElement('div'); act.className = 'act';
-    const e = document.createElement('button'); e.className = 'e'; e.textContent = 'EDIT';
-    const d = document.createElement('button'); d.className = 'd'; d.textContent = 'DELETE';
+    const e = document.createElement('button'); e.className = 'e'; e.textContent = tr('EDIT');
+    const d = document.createElement('button'); d.className = 'd'; d.textContent = tr('DELETE');
     e.onclick = () => r.replaceWith(editor(b, i));
     twoStep(d, async () => {
       await fetch('/api/bookmarks/delete?id=' + b.id, {cache:'no-store'}).catch(() => {});
@@ -218,27 +258,27 @@ function editor(b, i){
   const r = document.createElement('div'); r.className = 'row';
   const n = document.createElement('span'); n.className = 'n'; n.textContent = b.folder ? 'DIR' : String(i + 1).padStart(2, '0');
   const f = document.createElement('div'); f.className = 'edit';
-  const ti = document.createElement('input'); ti.className = 'ti'; ti.value = b.title; ti.placeholder = b.folder ? 'folder name' : 'title';
+  const ti = document.createElement('input'); ti.className = 'ti'; ti.value = b.title; ti.placeholder = tr(b.folder ? 'folder name' : 'title');
   const ui = document.createElement('input'); ui.className = 'ui'; ui.value = b.url; ui.placeholder = 'https://...'; ui.spellcheck = false;
   if(b.folder) ui.style.display = 'none';
   const pf = document.createElement('select');
   allFolderPaths(b.folder ? folderPath(b) : '').forEach(p => {
-    const o = document.createElement('option'); o.value = p; o.textContent = p ? 'DIR: ' + p : 'ROOT'; pf.appendChild(o);
+    const o = document.createElement('option'); o.value = p; o.textContent = p ? 'DIR: ' + p : tr('ROOT'); pf.appendChild(o);
   });
   pf.value = b.parent || '';
-  const s = document.createElement('button'); s.className = 'save'; s.textContent = 'SAVE';
-  const c = document.createElement('button'); c.className = 'cancel'; c.textContent = 'CANCEL';
+  const s = document.createElement('button'); s.className = 'save'; s.textContent = tr('SAVE');
+  const c = document.createElement('button'); c.className = 'cancel'; c.textContent = tr('CANCEL');
   const err = document.createElement('div'); err.className = 'err';
   const save = async () => {
     const title = ti.value.trim(), url = ui.value.trim(), parent = pf.value;
     if(b.folder){
-      if(!title){ err.textContent = 'ENTER A FOLDER NAME'; return; }
+      if(!title){ err.textContent = tr('ENTER A FOLDER NAME'); return; }
     } else if(!safe(url)){
-      err.textContent = 'ADDRESS MUST START WITH http://, https:// OR file:///'; return;
+      err.textContent = tr('ADDRESS MUST START WITH http://, https:// OR file:///'); return;
     }
     const q = 'id=' + b.id + '&title=' + encodeURIComponent(title) + '&url=' + encodeURIComponent(b.folder ? '' : url) + '&parent=' + encodeURIComponent(parent);
     const res = await fetch('/api/bookmarks/edit?' + q, {cache:'no-store'}).catch(() => null);
-    if(!res || !res.ok){ err.textContent = b.folder ? 'Could not save the folder. Is the name already used?' : 'Could not save this bookmark.'; return; }
+    if(!res || !res.ok){ err.textContent = tr(b.folder ? 'Could not save the folder. Is the name already used?' : 'Could not save this bookmark.'); return; }
     load();
   };
   s.onclick = save;
@@ -255,23 +295,24 @@ function openNew(mode){
   newMode = mode; say('');
   $('#newBox').classList.add('on');
   $('#newTitle').value = ''; $('#newUrl').value = '';
-  $('#newTitle').placeholder = mode === 'dir' ? 'new folder name' : 'bookmark title';
+  newPlaceholder();
   $('#newUrl').style.display = mode === 'dir' ? 'none' : '';
   setTimeout(() => $('#newTitle').focus(), 0);
 }
+function newPlaceholder(){ $('#newTitle').placeholder = tr(newMode === 'dir' ? 'new folder name' : 'bookmark title'); }
 function closeNew(){ newMode = ''; $('#newBox').classList.remove('on'); }
 async function submitNew(){
   const title = $('#newTitle').value.trim(), url = $('#newUrl').value.trim();
   if(newMode === 'dir'){
-    if(!title){ say('ENTER A FOLDER NAME', true); return; }
+    if(!title){ say(tr('ENTER A FOLDER NAME'), true); return; }
     const res = await fetch('/api/bookmarks/folder?title=' + encodeURIComponent(title) + '&parent=' + encodeURIComponent(cwd), {cache:'no-store'}).catch(() => null);
-    if(!res || !res.ok){ say('Could not create the folder. Does it already exist?', true); return; }
-    closeNew(); say('FOLDER CREATED'); load();
+    if(!res || !res.ok){ say(tr('Could not create the folder. Does it already exist?'), true); return; }
+    closeNew(); say(tr('FOLDER CREATED')); load();
   } else {
-    if(!safe(url)){ say('ADDRESS MUST START WITH http://, https:// OR file:///', true); return; }
+    if(!safe(url)){ say(tr('ADDRESS MUST START WITH http://, https:// OR file:///'), true); return; }
     const res = await fetch('/api/bookmarks/add?title=' + encodeURIComponent(title) + '&url=' + encodeURIComponent(url) + '&parent=' + encodeURIComponent(cwd), {cache:'no-store'}).catch(() => null);
-    if(!res || !res.ok){ say('Could not add this bookmark.', true); return; }
-    closeNew(); say('BOOKMARK ADDED'); load();
+    if(!res || !res.ok){ say(tr('Could not add this bookmark.'), true); return; }
+    closeNew(); say(tr('BOOKMARK ADDED')); load();
   }
 }
 
@@ -293,9 +334,9 @@ $('#impFile').onchange = async () => {
     const res = await fetch('/api/bookmarks/import', {method:'POST', body: text, cache:'no-store'});
     if(!res.ok) throw new Error();
     const d = await res.json();
-    say('IMPORTED ' + d.added + ' BOOKMARK' + (d.added === 1 ? '' : 'S') + ' (' + d.folders + ' FOLDER' + (d.folders === 1 ? '' : 'S') + ')');
+    say(tr('IMPORTED {0} ({1})', tr(d.added === 1 ? '{0} BOOKMARK' : '{0} BOOKMARKS', d.added), tr(d.folders === 1 ? '{0} FOLDER' : '{0} FOLDERS', d.folders)));
     load();
-  } catch(e){ say('Could not import this bookmarks file.', true); }
+  } catch(e){ say(tr('Could not import this bookmarks file.'), true); }
 };
 
 $('#expBtn').onclick = async () => {
@@ -306,17 +347,11 @@ $('#expBtn').onclick = async () => {
     a.download = 'neonnet-bookmarks.html';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    say('Exported the bookmarks to an HTML file.');
-  } catch(e){ say('Could not export the bookmarks.', true); }
+    say(tr('Exported the bookmarks to an HTML file.'));
+  } catch(e){ say(tr('Could not export the bookmarks.'), true); }
 };
 
 searchBox(render);
-pageLanguage(isId => {
-  $('#q').placeholder = isId ? 'cari markah dan folder (Ctrl+K)' : 'search bookmarks and folders (Ctrl+K)';
-  if($('#newFolder')) $('#newFolder').textContent = isId ? '+ FOLDER BARU' : '+ NEW FOLDER';
-  if($('#impBtn')) $('#impBtn').textContent = isId ? 'IMPOR HTML' : 'IMPORT HTML';
-  if($('#expBtn')) $('#expBtn').textContent = isId ? 'EKSPOR HTML' : 'EXPORT HTML';
-});
 load();
 </script>
 </body>

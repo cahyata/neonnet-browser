@@ -368,6 +368,61 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 <div id="toast">SAVED</div>
 
 <script>
+pageLanguage({
+  'NET // EXTENSIONS': 'NET // EKSTENSI',
+  'filter userscripts or websites (Ctrl+K)': 'filter userscript atau situs (Ctrl+K)',
+  'USERSCRIPTS (.USER.JS) IN NEONNET': 'USERSCRIPT (.USER.JS) DI NEONNET',
+  'BROWSE GREASY FORK ↗': 'JELAJAHI GREASY FORK ↗',
+  'NeonNet runs standard': 'NeonNet menjalankan userscript',
+  'userscripts natively (compatible with Greasy Fork, Tampermonkey & Violentmonkey headers) instead of Chrome Web Store':
+    'standar secara langsung (kompatibel dengan header Greasy Fork, Tampermonkey & Violentmonkey), sebagai ganti popup',
+  'popups.': 'dari Chrome Web Store.',
+  'Built-in ad & tracker blocking and smooth scrolling are available directly in': 'Pemblokiran iklan & pelacak bawaan serta gulir halus tersedia langsung di',
+  'Settings': 'Pengaturan',
+  'Supported APIs:': 'API yang didukung:',
+  'Tip: Drag & drop any': 'Tips: seret dan lepas berkas',
+  'file onto this page to import. Reload open tabs after changes.': 'ke halaman ini untuk mengimpor. Muat ulang tab yang terbuka setelah ada perubahan.',
+  'INCOGNITO MODE — Active scripts still run on websites, but adding, editing, toggling, or deleting scripts is disabled in incognito windows.':
+    'MODE INCOGNITO — Skrip aktif tetap berjalan di situs web, tetapi menambah, mengubah, menyalakan atau mematikan, dan menghapus skrip tidak bisa dilakukan di jendela incognito.',
+  'All': 'Semua', 'Enabled': 'Aktif', 'Disabled': 'Nonaktif',
+  'Drop': 'Seret', 'anywhere': 'ke mana saja',
+  '? GUIDE': '? PANDUAN',
+  'IMPORT': 'IMPOR',
+  '+ NEW': '+ BARU',
+  'DROP .USER.JS TO IMPORT': 'LEPAS .USER.JS UNTUK MENGIMPOR',
+  'NEW USERSCRIPT': 'USERSCRIPT BARU',
+  'EDIT: {0}': 'UBAH: {0}',
+  'IMPORT: {0}': 'IMPOR: {0}',
+  'SAVE (Ctrl+S)': 'SIMPAN (Ctrl+S)',
+  'Untitled script': 'Skrip tanpa judul',
+  '{0} rule': '{0} aturan', '{0} rules': '{0} aturan',
+  'No @match rules': 'Tidak ada aturan @match',
+  '+{0} more': '+{0} lagi',
+  '{0} / {1} ACTIVE': '{0} / {1} AKTIF',
+  'No extensions installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.':
+    'Belum ada ekstensi terpasang.<br>Buat skrip, atau impor berkas <b>.user.js</b> dari Greasy Fork.',
+  '+ NEW SCRIPT': '+ SKRIP BARU',
+  'IMPORT .USER.JS': 'IMPOR .USER.JS',
+  'No extensions match "{0}".': 'Tidak ada ekstensi yang cocok dengan "{0}".',
+  'No enabled extensions.': 'Tidak ada ekstensi yang aktif.',
+  'No disabled extensions.': 'Tidak ada ekstensi yang nonaktif.',
+  'NO @MATCH': 'TANPA @MATCH',
+  'Enable': 'Aktifkan', 'Disable': 'Nonaktifkan',
+  'Enable {0}': 'Aktifkan {0}', 'Disable {0}': 'Nonaktifkan {0}',
+  'ENABLED': 'DIAKTIFKAN', 'DISABLED': 'DINONAKTIFKAN', 'DELETED': 'DIHAPUS',
+  'Runs on: <b></b>': 'Berjalan di: <b></b>',
+  'Run: {0}': 'Dijalankan: {0}',
+  'Author: {0}': 'Pembuat: {0}',
+  'Details ▾': 'Rincian ▾', 'Details ▴': 'Rincian ▴',
+  'Edit': 'Ubah', 'Export': 'Ekspor', 'Delete': 'Hapus',
+  'Delete userscript "{0}"?': 'Hapus userscript "{0}"?',
+  'Could not save script': 'Skrip tidak bisa disimpan',
+  'Script code cannot be empty.': 'Kode skrip tidak boleh kosong.'
+}, () => {
+  if($('#editor').classList.contains('open')){ editorHeading(); previewMeta($('#code').value); }
+  render();
+});
+
 const TEMPLATE = `// ==UserScript==
 // @name         My Custom Script
 // @namespace    neonnet
@@ -388,6 +443,7 @@ const TEMPLATE = `// ==UserScript==
 let state = { incognito: false, scripts: [] };
 let filterMode = 'all';
 let editingId = 0;
+let editorTitle = ['NEW USERSCRIPT'];
 let toastTimer = 0;
 
 function toast(msg){
@@ -401,15 +457,19 @@ function toast(msg){
 function previewMeta(code){
   const mName = code.match(/^\s*\/\/\s*@name\s+(.+)$/m);
   const matches = code.match(/^\s*\/\/\s*@(match|include)\s+.+$/mg);
-  const name = mName ? mName[1].trim() : 'Untitled script';
+  const name = mName ? mName[1].trim() : tr('Untitled script');
   const rules = matches ? matches.length : 0;
-  $('#edPreview').textContent = name + '  •  ' + rules + ' rule' + (rules === 1 ? '' : 's');
+  $('#edPreview').textContent = name + '  •  ' + tr(rules === 1 ? '{0} rule' : '{0} rules', rules);
 }
 
-function openEditor(id, code, title){
+function editorHeading(){ $('#edTitle').textContent = tr(...editorTitle); }
+
+// `title` is the heading in English and what goes into it, as tr() takes them.
+function openEditor(id, code, ...title){
   if(state.incognito) return;
   editingId = id || 0;
-  $('#edTitle').textContent = title || (editingId ? 'EDIT USERSCRIPT' : 'NEW USERSCRIPT');
+  editorTitle = title;
+  editorHeading();
   $('#code').value = code;
   $('#edErr').textContent = '';
   previewMeta(code);
@@ -425,7 +485,7 @@ function closeEditor(){
 
 function hostSummary(s){
   const list = [...s.matches, ...s.includes];
-  if(!list.length) return 'No @match rules';
+  if(!list.length) return tr('No @match rules');
   const hosts = [];
   for(const raw of list){
     const m = raw.match(/^[a-z*]+:\/\/([^/]+)/i);
@@ -433,7 +493,7 @@ function hostSummary(s){
     if(h && !hosts.includes(h)) hosts.push(h);
     if(hosts.length >= 3) break;
   }
-  const extra = list.length > hosts.length ? ' +' + (list.length - hosts.length) + ' more' : '';
+  const extra = list.length > hosts.length ? ' ' + tr('+{0} more', list.length - hosts.length) : '';
   return hosts.join(', ') + extra;
 }
 
@@ -448,7 +508,7 @@ function chip(text){
 function render(){
   const total = state.scripts.length;
   const active = state.scripts.filter(s => s.enabled).length;
-  $('#summary').textContent = active + ' / ' + total + ' ACTIVE';
+  $('#summary').textContent = tr('{0} / {1} ACTIVE', active, total);
   $('#qClear').classList.toggle('show', $('#q').value.length > 0);
 
   const query = $('#q').value.trim().toLowerCase();
@@ -466,8 +526,10 @@ function render(){
   if(!total){
     const d = document.createElement('div');
     d.className = 'empty';
-    d.innerHTML = 'No extensions installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.' +
-      '<div class="empty-act"><button class="primary" id="empNew">+ NEW SCRIPT</button><button class="cyan" id="empImp">IMPORT .USER.JS</button></div>';
+    d.innerHTML = tr('No extensions installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.') +
+      '<div class="empty-act"><button class="primary" id="empNew"></button><button class="cyan" id="empImp"></button></div>';
+    d.querySelector('#empNew').textContent = tr('+ NEW SCRIPT');
+    d.querySelector('#empImp').textContent = tr('IMPORT .USER.JS');
     list.appendChild(d);
     if($('#empNew')) $('#empNew').onclick = () => $('#newBtn').click();
     if($('#empImp')) $('#empImp').onclick = () => $('#importBtn').click();
@@ -478,8 +540,8 @@ function render(){
     const d = document.createElement('div');
     d.className = 'empty';
     d.textContent = query
-      ? 'No extensions match "' + $('#q').value.trim() + '".'
-      : 'No ' + (filterMode === 'on' ? 'enabled' : 'disabled') + ' extensions.';
+      ? tr('No extensions match "{0}".', $('#q').value.trim())
+      : tr(filterMode === 'on' ? 'No enabled extensions.' : 'No disabled extensions.');
     list.appendChild(d);
     return;
   }
@@ -510,19 +572,19 @@ function render(){
     if(s.matches.length + s.includes.length === 0){
       const w = document.createElement('span');
       w.className = 'warn';
-      w.textContent = 'NO @MATCH';
+      w.textContent = tr('NO @MATCH');
       title.appendChild(w);
     }
     titleWrap.appendChild(title);
 
     const tog = document.createElement('button');
     tog.className = 'switch' + (s.enabled ? ' on' : '');
-    tog.title = s.enabled ? 'Disable' : 'Enable';
-    tog.setAttribute('aria-label', (s.enabled ? 'Disable ' : 'Enable ') + s.name);
+    tog.title = tr(s.enabled ? 'Disable' : 'Enable');
+    tog.setAttribute('aria-label', tr(s.enabled ? 'Disable {0}' : 'Enable {0}', s.name));
     tog.disabled = state.incognito;
     tog.onclick = async () => {
       await fetch('/api/userscripts/toggle?id=' + s.id + '&enabled=' + (s.enabled ? '0' : '1'), { cache: 'no-store' });
-      toast(s.enabled ? 'DISABLED' : 'ENABLED');
+      toast(tr(s.enabled ? 'DISABLED' : 'ENABLED'));
       load();
     };
 
@@ -538,14 +600,14 @@ function render(){
 
     const sites = document.createElement('div');
     sites.className = 'sites';
-    sites.innerHTML = 'Runs on: <b></b>';
+    sites.innerHTML = tr('Runs on: <b></b>');
     sites.querySelector('b').textContent = hostSummary(s);
     card.appendChild(sites);
 
     const details = document.createElement('div');
     details.className = 'details-box';
-    const metaParts = ['Run: ' + s.runAt];
-    if(s.author) metaParts.push('Author: ' + s.author);
+    const metaParts = [tr('Run: {0}', s.runAt)];
+    if(s.author) metaParts.push(tr('Author: {0}', s.author));
     const metaLine = document.createElement('div');
     metaLine.textContent = metaParts.join('  •  ');
     details.appendChild(metaLine);
@@ -561,10 +623,10 @@ function render(){
 
     const detBtn = document.createElement('button');
     detBtn.className = 'ghost';
-    detBtn.textContent = 'Details ▾';
+    detBtn.textContent = tr('Details ▾');
     detBtn.onclick = () => {
       const open = details.classList.toggle('open');
-      detBtn.textContent = open ? 'Details ▴' : 'Details ▾';
+      detBtn.textContent = tr(open ? 'Details ▴' : 'Details ▾');
     };
 
     const btns = document.createElement('div');
@@ -572,13 +634,13 @@ function render(){
 
     const ed = document.createElement('button');
     ed.className = 'ghost';
-    ed.textContent = 'Edit';
+    ed.textContent = tr('Edit');
     ed.disabled = state.incognito;
-    ed.onclick = () => openEditor(s.id, s.code, 'EDIT: ' + s.name);
+    ed.onclick = () => openEditor(s.id, s.code, 'EDIT: {0}', s.name);
 
     const exp = document.createElement('button');
     exp.className = 'ghost';
-    exp.textContent = 'Export';
+    exp.textContent = tr('Export');
     exp.onclick = () => {
       const safe = (s.name || 'script').replace(/[^a-z0-9._-]+/gi, '_') + '.user.js';
       const a = document.createElement('a');
@@ -590,13 +652,13 @@ function render(){
 
     const del = document.createElement('button');
     del.className = 'ghost danger';
-    del.textContent = 'Delete';
+    del.textContent = tr('Delete');
     del.disabled = state.incognito;
     del.onclick = async () => {
-      if(!confirm('Delete userscript "' + s.name + '"?')) return;
+      if(!confirm(tr('Delete userscript "{0}"?', s.name))) return;
       await fetch('/api/userscripts/delete?id=' + s.id, { cache: 'no-store' });
       if(editingId === s.id) closeEditor();
-      toast('DELETED');
+      toast(tr('DELETED'));
       load();
     };
 
@@ -625,7 +687,7 @@ async function saveScript(id, enabled, code){
     body: JSON.stringify({ id: id || 0, enabled: enabled !== false, code })
   });
   const j = await r.json();
-  if(!r.ok) throw new Error(j.error || 'Could not save script');
+  if(!r.ok) throw new Error(j.error || tr('Could not save script'));
   return j;
 }
 
@@ -658,14 +720,14 @@ $('#code').addEventListener('keydown', e => {
 
 async function doSave(){
   const code = $('#code').value;
-  if(!code.trim()){ $('#edErr').textContent = 'Script code cannot be empty.'; return; }
+  if(!code.trim()){ $('#edErr').textContent = tr('Script code cannot be empty.'); return; }
   $('#edErr').textContent = '';
   $('#saveBtn').disabled = true;
   try {
     const cur = state.scripts.find(x => x.id === editingId);
     await saveScript(editingId, cur ? cur.enabled : true, code);
     closeEditor();
-    toast('SAVED');
+    toast(tr('SAVED'));
     await load();
   } catch(err){
     $('#edErr').textContent = err.message;
@@ -689,7 +751,7 @@ $('#fileIn').onchange = async e => {
   e.target.value = '';
   if(!f) return;
   const code = await f.text();
-  openEditor(0, code, 'IMPORT: ' + f.name);
+  openEditor(0, code, 'IMPORT: {0}', f.name);
 };
 
 document.addEventListener('dragover', e => {
@@ -707,16 +769,11 @@ document.addEventListener('drop', async e => {
   if(!f) return;
   e.preventDefault();
   const code = await f.text();
-  openEditor(0, code, 'IMPORT: ' + f.name);
+  openEditor(0, code, 'IMPORT: {0}', f.name);
 });
 
 searchBox(render);
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') load(); });
-pageLanguage(isId => {
-  $('#q').placeholder = isId ? 'cari skrip atau situs (Ctrl+K)' : 'filter userscripts or sites (Ctrl+K)';
-  if($('#newBtn')) $('#newBtn').textContent = isId ? '+ SKRIP BARU' : '+ NEW SCRIPT';
-  if($('#importBtn')) $('#importBtn').textContent = isId ? 'IMPOR .USER.JS' : 'IMPORT .USER.JS';
-});
 load();
 </script>
 </body>

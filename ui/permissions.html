@@ -52,6 +52,35 @@ a{color:var(--highlight);text-decoration:none}a:hover{text-decoration:underline}
   <button id="clear">FORGET ALL SITE PERMISSIONS</button>
 </main>
 <script>
+pageLanguage({
+  'NET // PERMISSIONS': 'NET // IZIN',
+  'SITES': 'SITUS',
+  'filter site origins or permissions (Ctrl+K)': 'filter situs atau izin (Ctrl+K)',
+  '> WHAT EACH SITE MAY USE: CAMERA, MICROPHONE, LOCATION AND MORE': '> YANG BOLEH DIPAKAI TIAP SITUS: KAMERA, MIKROFON, LOKASI, DAN LAINNYA',
+  'When a site asks to use your camera, location or another feature, NeonNet asks you once and remembers the answer for that site. Sites listed here have an answer.':
+    'Saat sebuah situs meminta memakai kamera, lokasi, atau fitur lain, NeonNet bertanya sekali lalu mengingat jawaban Anda untuk situs itu. Situs di daftar ini sudah punya jawaban.',
+  'ALLOW': 'IZINKAN',
+  'lets the site use it,': 'mengizinkan situs memakainya,',
+  'BLOCK': 'BLOKIR',
+  'refuses it,': 'menolaknya,',
+  'ASK': 'TANYA',
+  'removes the answer so you are asked again. You can also change them for the page you are on with the lock icon in the address bar. A change reaches a page that is already open when you reload it. Incognito windows keep answers in memory only.':
+    'menghapus jawaban itu sehingga Anda ditanya lagi. Untuk halaman yang sedang dibuka, jawaban juga bisa diubah lewat ikon gembok di bilah alamat. Perubahan berlaku pada halaman yang sudah terbuka setelah dimuat ulang. Jendela incognito hanya menyimpan jawaban di memori.',
+  'FORGET ALL SITE PERMISSIONS': 'LUPAKAN SEMUA IZIN SITUS',
+  'FORGET SITE': 'LUPAKAN SITUS',
+  'No matching sites.': 'Tidak ada situs yang cocok.',
+  'No site has an answer yet.': 'Belum ada situs yang punya jawaban.',
+  'Forget the permissions of every site?': 'Lupakan izin semua situs?',
+  // the names of the permissions, as the app sends them (permissions.cpp)
+  'Location': 'Lokasi', 'Camera': 'Kamera', 'Microphone': 'Mikrofon', 'Notifications': 'Notifikasi',
+  'Pop-ups & redirects': 'Pop-up & pengalihan', 'Motion sensors': 'Sensor gerak', 'Screen sharing': 'Berbagi layar',
+  'Camera movement and zoom': 'Gerak dan zoom kamera', 'MIDI devices': 'Perangkat MIDI', 'Keyboard lock': 'Penguncian keyboard',
+  'Mouse pointer lock': 'Penguncian penunjuk mouse', 'Several downloads': 'Banyak unduhan sekaligus', 'Installed fonts': 'Font terpasang',
+  'Idle detection': 'Deteksi saat diam', 'Window management': 'Pengelolaan jendela', 'File editing': 'Pengeditan berkas',
+  'Cookies when embedded': 'Cookie saat disematkan', 'Protected content': 'Konten terlindungi', 'Link handling': 'Penanganan tautan',
+  'Local network': 'Jaringan lokal', 'Other device features': 'Fitur perangkat lainnya'
+}, () => render());
+
 const q = encodeURIComponent;
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; }
 let cached = { sites: [] };
@@ -59,22 +88,22 @@ function render(){
   const f = $('#q').value.trim().toLowerCase();
   $('#qClear').classList.toggle('show', f.length > 0);
   const box = $('#sites'); box.textContent = '';
-  const list = cached.sites.filter(s => !f || s.origin.toLowerCase().includes(f) || s.perms.some(p => p.l.toLowerCase().includes(f)));
-  if(!list.length) box.appendChild(el('div', 'empty', f ? 'No matching sites.' : 'No site has an answer yet.'));
+  const list = cached.sites.filter(s => !f || s.origin.toLowerCase().includes(f) || s.perms.some(p => tr(p.l).toLowerCase().includes(f)));
+  if(!list.length) box.appendChild(el('div', 'empty', tr(f ? 'No matching sites.' : 'No site has an answer yet.')));
   list.forEach(s => {
     const site = el('div', 'site');
     const head = el('div', 'head');
     head.append(el('span', 'origin', s.origin));
-    const forget = el('button', '', 'FORGET SITE');
+    const forget = el('button', '', tr('FORGET SITE'));
     forget.onclick = async () => { await api('siteperms/reset?origin=' + q(s.origin)); load(); };
     head.appendChild(forget);
     site.appendChild(head);
     s.perms.forEach(p => {
       const row = el('div', 'perm');
-      row.appendChild(el('span', 'l', p.l));
+      row.appendChild(el('span', 'l', tr(p.l)));
       const seg = el('span', 'seg');
       [['ASK', 0, ''], ['ALLOW', 1, ''], ['BLOCK', 2, 'block']].forEach(([name, v, cls]) => {
-        const b = el('button', (p.v === v ? 'on ' : '') + cls, name);
+        const b = el('button', (p.v === v ? 'on ' : '') + cls, tr(name));
         b.onclick = async () => { await api('siteperms/set?origin=' + q(s.origin) + '&key=' + q(p.k) + '&value=' + v); load(); };
         seg.appendChild(b);
       });
@@ -90,12 +119,7 @@ async function load(){
   render();
 }
 searchBox(render);
-$('#clear').onclick = async () => { if(confirm('Forget the permissions of every site?')){ await api('siteperms/clear'); load(); } };
-pageLanguage(isId => {
-  $('#q').placeholder = isId ? 'filter situs (Ctrl+K)' : 'filter sites (Ctrl+K)';
-  const sub = $('.sub'); if(sub) sub.textContent = isId ? '> IZIN PER SITUS YANG ANDA SIMPAN' : '> PER-SITE DECISIONS YOU KEPT';
-  if($('#clear')) $('#clear').textContent = isId ? 'ATUR ULANG SEMUA SITUS KE DEFAULT' : 'RESET EVERY SITE TO DEFAULT';
-});
+$('#clear').onclick = async () => { if(confirm(tr('Forget the permissions of every site?'))){ await api('siteperms/clear'); load(); } };
 load();
 </script>
 </body>

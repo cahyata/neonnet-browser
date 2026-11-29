@@ -91,6 +91,37 @@ button{font:inherit;cursor:pointer;border:0}
   <div class="note">Files are automatically sorted into <b>NeonNet Download\Compressed, Programs, Video, Music, Documents, Images, General</b>. Programs and scripts (.exe, .msi, .bat, .ps1 ...) cannot be launched directly; use FOLDER to inspect them first.</div>
 </main>
 <script>
+pageLanguage({
+  'NET // DOWNLOADS': 'NET // UNDUHAN',
+  'FILES': 'BERKAS',
+  'search downloads (Ctrl+K)': 'cari unduhan (Ctrl+K)',
+  '> TURBO MULTI-CONNECTION DOWNLOAD MANAGER // AUTO-CATEGORIZED FOLDERS': '> PENGELOLA UNDUHAN TURBO MULTI-KONEKSI // FOLDER OTOMATIS',
+  'Open NeonNet Download folder in Explorer': 'Buka folder NeonNet Download di Explorer',
+  'OPEN DOWNLOAD FOLDER': 'BUKA FOLDER UNDUHAN',
+  'CLEAR LIST': 'BERSIHKAN DAFTAR',
+  'Files are automatically sorted into': 'Berkas otomatis dipilah ke',
+  '. Programs and scripts (.exe, .msi, .bat, .ps1 ...) cannot be launched directly; use FOLDER to inspect them first.':
+    '. Program dan skrip (.exe, .msi, .bat, .ps1 ...) tidak bisa dijalankan langsung; gunakan FOLDER untuk memeriksanya dulu.',
+  'ALL': 'SEMUA',
+  'DOWNLOADING': 'MENGUNDUH',
+  'DONE': 'SELESAI',
+  'FILE MISSING': 'BERKAS HILANG',
+  'moved or deleted': 'dipindah atau dihapus',
+  'CANCELED': 'DIBATALKAN',
+  'INTERRUPTED': 'TERPUTUS',
+  '{0} received': '{0} diterima',
+  '{0} CONNECTIONS': '{0} KONEKSI',
+  'OPEN': 'BUKA',
+  'RETRY': 'ULANGI',
+  'Remove from the list (the file is kept)': 'Hapus dari daftar (berkasnya tetap ada)',
+  'No downloads in the {0} category.': 'Tidak ada unduhan di kategori {0}.',
+  'Nothing downloaded yet.': 'Belum ada unduhan.'
+}, () => {
+  if(!$('#clear').classList.contains('arm')) $('#clear').textContent = tr('CLEAR LIST');
+  // the rows are built again, with their buttons in the new words
+  sig = null; rows.clear(); renderCats(); render();
+});
+
 const ST = {ACTIVE:0, DONE:1, CANCELED:2, FAILED:3};
 const CATS = ['ALL', 'Compressed', 'Programs', 'Video', 'Music', 'Documents', 'Images', 'General'];
 // sig: the ids of the rows in the list, null when it has to be built again
@@ -108,17 +139,17 @@ function when(t){
   const day = new Date(d); day.setHours(0,0,0,0);
   const diff = Math.round((today - day) / 86400000);
   const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
-  return diff === 0 ? 'TODAY ' + hm : diff === 1 ? 'YESTERDAY ' + hm : d.toLocaleDateString('en-GB',{day:'numeric',month:'short'}).toUpperCase() + ' ' + hm;
+  return diff === 0 ? tr('TODAY') + ' ' + hm : diff === 1 ? tr('YESTERDAY') + ' ' + hm : d.toLocaleDateString(dateLocale(),{day:'numeric',month:'short'}).toUpperCase() + ' ' + hm;
 }
 function status(it){
   if(it.state === ST.ACTIVE){
     const pct = it.total > 0 ? Math.min(100, Math.floor(it.received * 100 / it.total)) : -1;
-    const lbl = (it.connections && it.connections > 1) ? ('TURBO ' + it.connections + 'x') : 'DOWNLOADING';
+    const lbl = (it.connections && it.connections > 1) ? ('TURBO ' + it.connections + 'x') : tr('DOWNLOADING');
     return ['run', lbl, size(it.received) + (it.total > 0 ? ' / ' + size(it.total) + ' (' + pct + '%)' : '') + (it.speed > 0 ? ' - ' + size(it.speed) + '/s' : '')];
   }
-  if(it.state === ST.DONE) return it.exists ? ['ok', 'DONE', size(it.total)] : ['bad', 'FILE MISSING', 'moved or deleted'];
-  if(it.state === ST.CANCELED) return ['bad', 'CANCELED', ''];
-  return ['bad', 'INTERRUPTED', it.received > 0 ? size(it.received) + ' received' : ''];
+  if(it.state === ST.DONE) return it.exists ? ['ok', tr('DONE'), size(it.total)] : ['bad', tr('FILE MISSING'), tr('moved or deleted')];
+  if(it.state === ST.CANCELED) return ['bad', tr('CANCELED'), ''];
+  return ['bad', tr('INTERRUPTED'), it.received > 0 ? tr('{0} received', size(it.received)) : ''];
 }
 async function act(path, id){ await fetch('/api/downloads/' + path + '?id=' + id, {cache:'no-store'}).catch(() => {}); }
 
@@ -134,7 +165,8 @@ function renderCats(){
   for(const c of CATS){
     const b = document.createElement('button');
     b.className = 'cat-btn' + (activeCat === c ? ' on' : '');
-    b.textContent = c.toUpperCase() + ' ';
+    // the categories are the names of the folders on disk, so only "all" is translated
+    b.textContent = (c === 'ALL' ? tr(c) : c.toUpperCase()) + ' ';
     const cnt = document.createElement('i');
     cnt.textContent = '(' + (counts[c] || 0) + ')';
     b.appendChild(cnt);
@@ -167,7 +199,7 @@ function fill(r, it){
   r.catBadge.textContent = (it.category || 'General').toUpperCase();
   if(it.connections && it.connections > 1){
     r.turboBadge.style.display = '';
-    r.turboBadge.textContent = '\u26A1 ' + it.connections + ' CONNECTIONS';
+    r.turboBadge.textContent = '\u26A1 ' + tr('{0} CONNECTIONS', it.connections);
   } else {
     r.turboBadge.style.display = 'none';
   }
@@ -197,11 +229,11 @@ function fill(r, it){
   if(r.key === key) return;
   r.key = key; r.acts.textContent = '';
   const btn = (text, cls, fn) => { const x = document.createElement('button'); x.textContent = text; if(cls) x.className = cls; x.onclick = fn; r.acts.appendChild(x); return x; };
-  if(it.state === ST.ACTIVE) btn('CANCEL', 'stop', () => act('cancel', it.id));
-  if(it.openable) btn('OPEN', '', () => act('open', it.id));
+  if(it.state === ST.ACTIVE) btn(tr('CANCEL'), 'stop', () => act('cancel', it.id));
+  if(it.openable) btn(tr('OPEN'), '', () => act('open', it.id));
   if(it.exists) btn('FOLDER', '', () => act('show', it.id));
-  if(it.state === ST.CANCELED || it.state === ST.FAILED) btn('RETRY', 'retry', async () => { await act('retry', it.id); sig = null; poll(); });
-  if(it.state !== ST.ACTIVE) btn('✕', 'x', async () => { await act('remove', it.id); sig = null; poll(); }).title = 'Remove from the list (the file is kept)';
+  if(it.state === ST.CANCELED || it.state === ST.FAILED) btn(tr('RETRY'), 'retry', async () => { await act('retry', it.id); sig = null; poll(); });
+  if(it.state !== ST.ACTIVE) btn('✕', 'x', async () => { await act('remove', it.id); sig = null; poll(); }).title = tr('Remove from the list (the file is kept)');
 }
 
 function render(){
@@ -216,7 +248,7 @@ function render(){
     sig = ids; list.textContent = '';
     if(!shown.length){
       const e = document.createElement('div'); e.className = 'empty';
-      e.textContent = q ? 'No matches for "' + q + '".' : (activeCat !== 'ALL' ? 'No downloads in the ' + activeCat + ' category.' : 'Nothing downloaded yet.');
+      e.textContent = q ? tr('No matches for "{0}".', q) : (activeCat !== 'ALL' ? tr('No downloads in the {0} category.', activeCat) : tr('Nothing downloaded yet.'));
       list.appendChild(e);
     } else for(const it of shown){
       let r = rows.get(it.id); if(!r){ r = build(it); rows.set(it.id, r); }
@@ -238,14 +270,7 @@ searchBox(() => { sig = null; render(); });
 setInterval(() => { if(document.visibilityState === 'visible') poll(); }, 1000);
 
 // Running downloads stay.
-const clearLabel = () => inIndonesian() ? 'BERSIHKAN DAFTAR' : 'CLEAR LIST';
-twoStep($('#clear'), async () => { await act('clear', 0); sig = null; poll(); }, clearLabel);
-pageLanguage(isId => {
-  $('#q').placeholder = isId ? 'cari unduhan (Ctrl+K)' : 'search downloads (Ctrl+K)';
-  const sub = $('.sub'); if(sub) sub.textContent = isId ? '> PENGELOLA UNDUHAN TURBO MULTI-KONEKSI // FOLDER OTOMATIS' : '> TURBO MULTI-CONNECTION DOWNLOAD MANAGER // AUTO-CATEGORIZED FOLDERS';
-  if($('#openRoot')) $('#openRoot').textContent = isId ? 'BUKA FOLDER UNDUHAN' : 'OPEN DOWNLOAD FOLDER';
-  if($('#clear') && !$('#clear').classList.contains('arm')) $('#clear').textContent = clearLabel();
-});
+twoStep($('#clear'), async () => { await act('clear', 0); sig = null; poll(); }, () => tr('CLEAR LIST'));
 poll();
 </script>
 </body>

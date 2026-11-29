@@ -714,14 +714,310 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
 <script>
 let cfg = null, flashTimer = 0;
 
-// Two clicks to delete: the first one arms the button for three seconds, the second one runs the action.
+pageLanguage({
+  'NET // SETTINGS': 'NET // PENGATURAN',
+  'CONFIG': 'KONFIGURASI',
+  'filter settings, toggles, or keywords (Ctrl+K)': 'cari pengaturan (Ctrl+K)',
+  // index and headings
+  'INDEX': 'INDEKS', '// SECTIONS': '// BAGIAN',
+  'Search & Default': 'Pencarian & Default', 'Startup & Tabs': 'Mulai & Tab', 'Privacy & Data': 'Privasi & Data',
+  'Passwords & Sites': 'Kata Sandi & Situs', 'Extensions & Security': 'Ekstensi & Keamanan', 'Scrolling & DevTools': 'Gulir & DevTools',
+  'Downloads & Look': 'Unduhan & Tampilan', 'Performance & Dock': 'Performa & Dock', 'Keybindings': 'Pintasan Keyboard',
+  'Updates & About': 'Pembaruan & Tentang',
+  'ENGINE': 'MESIN', 'SCRIPTS': 'SKRIP', 'BLOCKED': 'DIBLOKIR',
+  '> SYSTEM CONFIG // CHANGES APPLY AT ONCE': '> KONFIGURASI SISTEM // PERUBAHAN LANGSUNG BERLAKU',
+  'No matching settings for "': 'Tidak ada pengaturan yang cocok dengan "',
+  '". Clear the search bar to see all options.': '". Kosongkan kotak cari untuk melihat semua pilihan.',
+  'SEARCH': 'PENCARIAN', '01 // ADDRESS BAR': '01 // BILAH ALAMAT',
+  'START': 'MULAI', '02 // STARTUP & TABS': '02 // AWAL & TAB',
+  'PRIVACY': 'PRIVASI',
+  '04 // CREDENTIALS & PERMISSIONS': '04 // KREDENSIAL & IZIN',
+  'EXTENSIONS (USERSCRIPTS)': 'EKSTENSI (USERSCRIPT)', '05 // SCRIPTS & SECURITY': '05 // SKRIP & KEAMANAN',
+  'SECURITY': 'KEAMANAN', 'PROXY TUNNEL': 'TEROWONGAN PROXY',
+  'SCROLLING': 'GULIR', 'DEVELOPER TOOLS': 'ALAT PENGEMBANG (DEVTOOLS)', 'ACCESSIBILITY': 'AKSESIBILITAS',
+  '07 // FILES & APPEARANCE': '07 // BERKAS & TAMPILAN',
+  'LOOK': 'TAMPILAN', 'READER MODE DEFAULTS': 'DEFAULT MODE BACA', 'LANGUAGE, THEME & ACCENT': 'BAHASA, TEMA & AKSEN',
+  'PERFORMANCE & BATTERY': 'PERFORMA & BATERAI', '08 // RESOURCES & DOCK': '08 // SUMBER DAYA & DOCK', 'SOCIAL DOCK': 'DOCK SOSIAL',
+  'KEYBINDINGS': 'PINTASAN KEYBOARD', '09 // SHORTCUTS': '09 // PINTASAN',
+  'UPDATES': 'PEMBARUAN', '10 // SYSTEM': '10 // SISTEM', 'ABOUT': 'TENTANG',
+  // 01 search
+  'Search engine': 'Mesin pencari',
+  'Used when you type words instead of an address, in the address bar and on the new tab page.':
+    'Dipakai saat Anda mengetik kata, bukan alamat, di bilah alamat dan di halaman Tab Baru.',
+  'Custom search engines': 'Mesin pencari kustom',
+  'Add your own search URLs using': 'Tambahkan URL pencarian sendiri dengan', 'or': 'atau',
+  'where the search query goes (or a trailing query parameter like': 'di tempat kata pencarian (atau parameter di bagian akhir seperti',
+  '+ ADD ENGINE': '+ TAMBAH MESIN',
+  'ADD CUSTOM SEARCH ENGINE': 'TAMBAH MESIN PENCARI KUSTOM', 'EDIT ENGINE: {0}': 'UBAH MESIN: {0}',
+  'Name (e.g. Wikipedia, Perplexity)': 'Nama (mis. Wikipedia)',
+  'SAVE ENGINE': 'SIMPAN MESIN',
+  'No custom search engines added yet.': 'Belum ada mesin pencari kustom.',
+  '{0} (Custom)': '{0} (Kustom)',
+  'ACTIVE': 'DIPAKAI', 'USE': 'PAKAI', 'DEL': 'HAPUS',
+  'Could not save search engine.': 'Mesin pencari tidak bisa disimpan.', 'Request failed.': 'Permintaan gagal.',
+  'DEFAULT BROWSER': 'BROWSER DEFAULT',
+  'Open links from other programs in NeonNet': 'Buka tautan dari program lain di NeonNet',
+  'NeonNet is your default browser: web links and .html files from other programs open here.':
+    'NeonNet adalah browser default Anda: tautan web dan berkas .html dari program lain dibuka di sini.',
+  "Windows decides this, not NeonNet: the button adds NeonNet to the list and opens Windows' Default apps page, where you pick it for http and https (and .html files).":
+    'Windows yang menentukan, bukan NeonNet: tombol ini menambahkan NeonNet ke daftar lalu membuka halaman Aplikasi default Windows, tempat Anda memilihnya untuk http dan https (serta berkas .html).',
+  'SET AS DEFAULT': 'JADIKAN DEFAULT', 'OPEN WINDOWS SETTINGS': 'BUKA PENGATURAN WINDOWS',
+  // 02 start
+  'Home page': 'Halaman beranda',
+  'Opened at start-up and by the home button. Empty means the NeonNet new tab page. New tabs always show the new tab page.':
+    'Dibuka saat NeonNet dijalankan dan oleh tombol Beranda. Kosong berarti halaman Tab Baru NeonNet. Tab baru selalu menampilkan halaman Tab Baru.',
+  'https://... (empty = new tab page)': 'https://... (kosong = Tab Baru)',
+  'The address must start with http://, https:// or file:///': 'Alamat harus diawali http://, https:// atau file:///',
+  'That address was not accepted.': 'Alamat itu tidak diterima.',
+  'Site icons on tabs': 'Ikon situs di tab',
+  "Shows each site's own icon in its tab. The icon is fetched from the site, as the page itself would.":
+    'Menampilkan ikon tiap situs di tabnya. Ikon diambil dari situs itu, sama seperti yang dilakukan halamannya sendiri.',
+  'ON': 'AKTIF', 'OFF': 'MATI',
+  'Continue where you left off': 'Lanjutkan sesi terakhir',
+  'All tabs of the last session come back at start-up. They load when you click them. Pinned tabs always come back.':
+    'Semua tab sesi terakhir kembali saat NeonNet dijalankan, dan dimuat ketika Anda mengekliknya. Tab yang disematkan selalu kembali.',
+  'Off: NeonNet starts with the home page. Pinned tabs come back either way.':
+    'Mati: NeonNet mulai dari halaman beranda. Tab yang disematkan tetap kembali.',
+  'Show Quick Start Tips on New Tab': 'Tampilkan Tips Mulai Cepat di Tab Baru',
+  'Displays a dismissible quick-reference card on New Tab for DOCK, Shield, Reader Mode, Split View, Workspaces, and Command Palette.':
+    'Menampilkan kartu panduan ringkas yang bisa ditutup di Tab Baru untuk DOCK, Shield, Mode Baca, Split View, Workspaces, dan Command Palette.',
+  // 03 privacy
+  'Clear browsing data': 'Hapus data penjelajahan',
+  'Deletes the data you tick, for the chosen period. Cookies and site data also sign you out of sites. The cache is always cleared completely. Single history entries can be removed on the history page.':
+    'Menghapus data yang Anda centang untuk rentang waktu yang dipilih. Menghapus cookie dan data situs juga mengeluarkan Anda dari situs. Cache selalu dihapus seluruhnya. Satu per satu entri riwayat bisa dihapus di halaman riwayat.',
+  'Last hour': '1 jam terakhir', 'Last 24 hours': '24 jam terakhir', 'Last 7 days': '7 hari terakhir', 'Last 4 weeks': '4 minggu terakhir', 'All time': 'Semua waktu',
+  'Cookies and other site data (local storage, offline data, sign-ins)': 'Cookie dan data situs lainnya (penyimpanan lokal, data offline, sesi login)',
+  'COOKIES + SITE DATA': 'COOKIE + DATA SITUS',
+  'Cached images and files': 'Gambar dan berkas di cache',
+  'The pages you visited': 'Halaman yang Anda kunjungi',
+  'CLEAR': 'HAPUS', 'CLEARING...': 'MENGHAPUS...',
+  'Tick at least one kind of data.': 'Centang minimal satu jenis data.',
+  '{0} cookie': '{0} cookie', '{0} cookies': '{0} cookie',
+  'site data of {0} site': 'data situs dari {0} situs', 'site data of {0} sites': 'data situs dari {0} situs',
+  'cache': 'cache',
+  '{0} history entry': '{0} entri riwayat', '{0} history entries': '{0} entri riwayat',
+  'Cleared: {0}.': 'Sudah dihapus: {0}.',
+  'Could not clear the data.': 'Data tidak bisa dihapus.',
+  // 04 passwords and permissions
+  'Offer to save passwords': 'Tawarkan simpan kata sandi',
+  'Incognito windows never save or fill passwords.': 'Jendela incognito tidak pernah menyimpan atau mengisi kata sandi.',
+  '{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.':
+    '{0} tersimpan. Setelah Anda login, NeonNet bertanya apakah kata sandinya disimpan; yang tersimpan ditawarkan saat Anda mengeklik kolom login.',
+  'Saved passwords': 'Kata sandi tersimpan',
+  'Locked with your Windows account. You can delete them, but not read them.': 'Terkunci dengan akun Windows Anda. Bisa dihapus, tetapi tidak bisa dibaca.',
+  'MANAGE': 'KELOLA',
+  'Camera, microphone, location and more': 'Kamera, mikrofon, lokasi, dan lainnya',
+  'NeonNet asks once when a site wants one of these and remembers the answer. Change it for the page you are on with the lock icon in the address bar, or for all sites here.':
+    'NeonNet bertanya sekali saat sebuah situs meminta salah satunya, lalu mengingat jawaban Anda. Ubah untuk halaman yang sedang dibuka lewat ikon gembok di bilah alamat, atau untuk semua situs di sini.',
+  // 05 userscripts and security
+  'Userscripts (.user.js)': 'Userscript (.user.js)',
+  "{0} enabled ({1} installed). NeonNet runs .user.js userscripts (like Tampermonkey / Greasy Fork) instead of Chrome Web Store (.crx) extensions, which depend on Chrome's own toolbar and window UI.":
+    '{0} aktif ({1} terpasang). NeonNet menjalankan userscript .user.js (seperti Tampermonkey / Greasy Fork), bukan ekstensi Chrome Web Store (.crx) yang bergantung pada toolbar dan tampilan jendela milik Chrome.',
+  ' Incognito windows run existing scripts read-only.': ' Jendela incognito menjalankan skrip yang ada tanpa bisa mengubahnya.',
+  'HTTPS-only mode': 'Mode HTTPS-only',
+  'Opens every http:// address over https:// instead. If the site has no secure version, NeonNet asks before using plain http. Addresses on this computer or the local network are left alone.':
+    'Membuka setiap alamat http:// lewat https://. Jika situs tidak punya versi aman, NeonNet bertanya dulu sebelum memakai http biasa. Alamat di komputer ini atau jaringan lokal dibiarkan.',
+  'Block ads (including YouTube)': 'Blokir iklan (termasuk YouTube)',
+  'Cancels requests to well-known advertising and tracking sites, only when another site asks for them. Uses the EasyList, EasyPrivacy and Peter Lowe lists (about 82 000 sites), plus built-in YouTube ad skipping.':
+    'Membatalkan permintaan ke situs iklan dan pelacak yang dikenal, hanya jika diminta oleh situs lain. Memakai daftar EasyList, EasyPrivacy, dan Peter Lowe (sekitar 82.000 situs), ditambah pelewat iklan YouTube bawaan.',
+  '{0} requests blocked since NeonNet started.': '{0} permintaan diblokir sejak NeonNet dijalankan.',
+  'Block trackers': 'Blokir pelacak (tracker)',
+  'Cancels analytics, telemetry, and tracking scripts across all websites.': 'Membatalkan skrip analitik, telemetri, dan pelacakan di semua situs web.',
+  'Strip tracking parameters from URLs': 'Hapus parameter pelacak URL',
+  'Automatically removes tracking query parameters (utm_*, fbclid, gclid, igshid, etc.) during navigation and when using "Copy clean link".':
+    'Menghapus parameter pelacak (utm_*, fbclid, gclid, igshid, dll.) secara otomatis saat berpindah halaman dan saat memakai "Copy clean link".',
+  '{0} tracking parameters stripped since NeonNet started.': '{0} parameter pelacak dihapus sejak NeonNet dijalankan.',
+  'Block third-party cookies': 'Blokir cookie pihak ketiga',
+  'Blocks cross-site tracking cookies via Chromium cookie controls while keeping first-party site logins working.':
+    'Memblokir cookie pelacak lintas situs lewat kontrol cookie Chromium, sementara login di situs yang dibuka tetap berfungsi.',
+  'Third-party cookie site exceptions': 'Pengecualian cookie pihak ketiga per situs',
+  'Sites allowed to use third-party cookies (e.g. embedded SSO or payment frames).':
+    'Situs yang boleh memakai cookie pihak ketiga (mis. SSO atau bingkai pembayaran yang disematkan).',
+  '+ ADD SITE': '+ TAMBAH SITUS',
+  'No cookie exceptions.': 'Tidak ada pengecualian cookie.', 'Remove exception': 'Hapus pengecualian',
+  'Strict cross-site Referrer': 'Referrer lintas situs ketat',
+  'Trims cross-site Referer headers to the origin only (e.g. https://source.com/) so full paths and query strings are never leaked.':
+    'Memangkas header Referer lintas situs menjadi origin saja (mis. https://source.com/), sehingga path lengkap dan query tidak pernah bocor.',
+  'Ad & tracker site exceptions': 'Pengecualian iklan & pelacak per situs',
+  'Sites where you turned off Ad Blocker or Tracker Blocker from the Shield popup.':
+    'Situs yang pemblokir iklan atau pelacaknya Anda matikan lewat popup Shield.',
+  'No per-site exceptions.': 'Tidak ada pengecualian per situs.',
+  'Encrypts domain name lookups over HTTPS instead of sending plain DNS queries to your ISP or local network.':
+    'Mengenkripsi pencarian nama domain lewat HTTPS, bukan mengirim kueri DNS biasa ke ISP atau jaringan lokal.',
+  'AUTOMATIC (OS / UPGRADE)': 'OTOMATIS (OS / DITINGKATKAN)', 'SECURE (ALWAYS DOH)': 'AMAN (SELALU DOH)', 'OFF (SYSTEM DNS)': 'MATI (DNS SISTEM)',
+  'DoH provider': 'Penyedia DoH',
+  'Used when DNS-over-HTTPS is set to Secure.': 'Dipakai jika DNS-over-HTTPS diatur ke Aman.',
+  'Set DNS-over-HTTPS to Secure above to force a specific DoH resolver.': 'Atur DNS-over-HTTPS ke Aman di atas untuk memaksa resolver DoH tertentu.',
+  'Active resolver: {0}': 'Resolver aktif: {0}',
+  'Enter a custom https:// DoH endpoint below; falls back to Automatic until saved.':
+    'Isi alamat DoH https:// sendiri di bawah; selama belum disimpan, dipakai mode Otomatis.',
+  'Custom DoH template URL': 'URL templat DoH kustom',
+  'Must start with https:// (for example, https://dns.example.com/dns-query).': 'Harus diawali https:// (contoh: https://dns.example.com/dns-query).',
+  'Must be a valid https:// URL without spaces.': 'Harus URL https:// yang valid tanpa spasi.',
+  'That DoH URL was not accepted.': 'URL DoH itu tidak diterima.',
+  // proxy
+  'Built-in Proxy Tunnel': 'Terowongan Proxy Bawaan',
+  "Routes only NeonNet browser traffic through your selected SOCKS5 or HTTPS proxy server (other Windows apps stay on your normal network). NeonNet tests TCP reachability before enabling so a dead proxy won't cut your internet.":
+    'Hanya lalu lintas NeonNet yang dialirkan lewat server proxy SOCKS5 atau HTTPS pilihan Anda (aplikasi Windows lain tetap memakai jaringan biasa). NeonNet menguji sambungan TCP sebelum mengaktifkan, sehingga proxy yang mati tidak memutus internet Anda.',
+  'Prevent WebRTC IP leaks': 'Cegah kebocoran IP WebRTC',
+  'Sets Chromium WebRTC IP handling to disable non-proxied UDP while the proxy tunnel is active.':
+    'Mengatur WebRTC Chromium agar UDP yang tidak lewat proxy dimatikan selama terowongan proxy aktif.',
+  'Proxy server profiles': 'Profil server proxy',
+  'Add an external SOCKS5/HTTPS proxy server or a local tunnel (SSH -D 1080, Tor 9050, Clash/V2Ray). Saved passwords are encrypted with Windows DPAPI.':
+    'Tambahkan server proxy SOCKS5/HTTPS luar atau terowongan lokal (SSH -D 1080, Tor 9050, Clash/V2Ray). Kata sandi yang disimpan dienkripsi dengan Windows DPAPI.',
+  'Incognito windows can toggle and switch saved proxy profiles for this session, but cannot edit or delete saved profiles.':
+    'Jendela incognito bisa menyalakan, mematikan, dan berganti profil proxy tersimpan untuk sesi ini, tetapi tidak bisa mengubah atau menghapusnya.',
+  '+ ADD PROFILE': '+ TAMBAH PROFIL',
+  'ADD PROXY PROFILE': 'TAMBAH PROFIL PROXY', 'EDIT PROFILE: {0}': 'UBAH PROFIL: {0}',
+  'Name (e.g. Singapore VPS)': 'Nama (mis. VPS SG)', 'Host or IP (e.g. 127.0.0.1)': 'Host atau IP', 'Port (e.g. 1080)': 'Port (mis. 1080)',
+  'Username (optional)': 'Pengguna (opsional)', 'Password (optional)': 'Kata sandi (opsional)',
+  'Password (leave blank to keep current)': 'Kata sandi (kosongkan agar tetap sama)',
+  'Extra bypass list, semicolon-separated (optional, e.g. *.local;10.0.0.0/8)': 'Daftar pengecualian tambahan, dipisah titik koma (opsional, mis. *.local;10.0.0.0/8)',
+  'SAVE PROFILE': 'SIMPAN PROFIL',
+  'Requires an active SSH tunnel (e.g. ssh -D 1080 user@vps) or local SOCKS5 client.': 'Perlu terowongan SSH yang aktif (mis. ssh -D 1080 user@vps) atau klien SOCKS5 lokal.',
+  'Requires Tor service running locally on port 9050.': 'Perlu layanan Tor yang berjalan di komputer ini pada port 9050.',
+  'Could not save profile.': 'Profil tidak bisa disimpan.',
+  'No proxy profiles saved yet. Click + ADD PROFILE to configure one.': 'Belum ada profil proxy. Klik + TAMBAH PROFIL untuk membuatnya.',
+  '{0} [ACTIVE]': '{0} [AKTIF]', '{0} [SELECTED]': '{0} [TERPILIH]',
+  'SELECTED': 'TERPILIH', 'SELECT': 'PILIH', 'TEST': 'TES', 'CHK': 'CEK',
+  'Checking proxy reachability...': 'Memeriksa sambungan proxy...',
+  '{0} reachable ({1} ms)': '{0} tersambung ({1} ms)', 'Unreachable': 'Tidak tersambung', 'Test failed.': 'Tes gagal.',
+  // 06 scrolling, developer tools, accessibility
+  'Smooth scrolling': 'Gulir halus (Smooth scrolling)',
+  'Mouse wheel and keyboard (arrows, space, page up and down, home, end) scroll with an easing animation, as the Smooth Scroll extension does. A touchpad is left alone, it is smooth already.':
+    'Roda mouse dan keyboard (panah, spasi, page up dan down, home, end) menggulir dengan animasi halus, seperti ekstensi Smooth Scroll. Touchpad dibiarkan karena sudah halus.',
+  'Scroll distance': 'Jarak gulir', 'How far one step of the mouse wheel moves the page.': 'Seberapa jauh halaman bergeser per satu langkah roda mouse.',
+  'SHORT': 'PENDEK', 'LONG': 'PANJANG',
+  'Smoothness': 'Kehalusan animasi', 'How long the scrolling animation takes.': 'Durasi animasi gulir.',
+  'SNAPPY': 'CEPAT', 'SMOOTH': 'HALUS', 'VERY SMOOTH': 'SANGAT HALUS',
+  'Position of the developer tools (F12)': 'Posisi Developer Tools (F12)',
+  'Docked in the NeonNet window below, right or left of the page, or in a window of their own. Applies the next time they open.':
+    'Menempel di jendela NeonNet di bawah, kanan, atau kiri halaman, atau di jendela tersendiri. Berlaku saat dibuka berikutnya.',
+  'BOTTOM': 'BAWAH', 'RIGHT': 'KANAN', 'LEFT': 'KIRI', 'SEPARATE WINDOW': 'JENDELA TERPISAH',
+  'Screen reader / UI Automation support': 'Dukungan pembaca layar / UI Automation',
+  'Exposes the Chromium accessibility tree for screen readers (NVDA, Windows Narrator) across tabs and browser chrome.':
+    'Membuka pohon aksesibilitas Chromium untuk pembaca layar (NVDA, Windows Narrator) di tab dan bingkai browser.',
+  'Reduced Motion & Comfort Mode': 'Kurangi Gerak & Mode Nyaman',
+  'Disables CRT scanlines, UI animations, fade transitions, and smooth-scroll motion across NeonNet and web pages (respects Windows animation settings by default).':
+    'Mematikan scanlines CRT, animasi antarmuka, efek pudar, dan gerak gulir halus di NeonNet dan halaman web (secara default mengikuti pengaturan animasi Windows).',
+  'High Contrast Theme': 'Tema Kontras Tinggi',
+  'Increases text and border contrast (≥ 7:1), disables scanlines and shadows, and uses color-blind-safe high-visibility accents.':
+    'Menaikkan kontras teks dan garis tepi (≥ 7:1), mematikan scanlines dan bayangan, serta memakai warna aksen yang jelas dan aman bagi buta warna.',
+  'Minimum font size (web pages)': 'Ukuran font minimum (halaman web)',
+  'Enforces a minimum readable text size on newly opened web pages without enlarging browser chrome.':
+    'Menetapkan ukuran teks minimum yang terbaca pada halaman web yang baru dibuka, tanpa memperbesar bingkai browser.',
+  'DEFAULT': 'BAWAAN',
+  // 07 downloads and look
+  'Fast multi-connection downloads (IDM mode)': 'Unduhan multi-koneksi cepat (mode IDM)',
+  'Accelerates HTTP/HTTPS downloads (≥256 KB) by splitting files into parallel byte-range connections with dynamic work-stealing. Automatically falls back to standard single-stream download when a server does not support Range requests.':
+    'Mempercepat unduhan HTTP/HTTPS (≥256 KB) dengan membagi berkas ke beberapa koneksi paralel yang saling mengambil alih sisa pekerjaan. Otomatis kembali ke unduhan satu aliran jika server tidak mendukung permintaan Range.',
+  'Parallel connections per download': 'Koneksi paralel per unduhan',
+  'Maximum simultaneous range streams used by the Turbo Download Engine.': 'Jumlah maksimum aliran paralel yang dipakai Turbo Download Engine.',
+  '4 CONNECTIONS': '4 KONEKSI', '8 CONNECTIONS (DEFAULT)': '8 KONEKSI (BAWAAN)', '16 CONNECTIONS (MAX)': '16 KONEKSI (MAKS)',
+  'Save inside “NeonNet Download” folder': 'Simpan di folder “NeonNet Download”',
+  'Keeps all browser downloads neatly inside a dedicated': 'Menyimpan semua unduhan browser dengan rapi di folder khusus',
+  'folder inside your Windows Downloads directory.': 'di dalam folder Downloads Windows Anda.',
+  'OPEN FOLDER': 'BUKA FOLDER',
+  'Auto-categorize into subfolders (IDM style)': 'Kategorikan otomatis ke subfolder (gaya IDM)',
+  'Automatically sorts downloads into': 'Memilah unduhan otomatis ke folder', ', and': ', dan', 'folders by file type.': 'menurut jenis berkas.',
+  'Ask where to save each file': 'Selalu tanya lokasi simpan berkas',
+  ' grouped by category (Compressed, Programs, Video, Music, Documents, Images, General)':
+    ' dikelompokkan per kategori (Compressed, Programs, Video, Music, Documents, Images, General)',
+  'A Save As dialog opens for every download (defaulting to {0}).': 'Dialog Simpan Sebagai muncul untuk setiap unduhan (lokasi awal: {0}).',
+  'Files are saved straight into {0} (a number is added if the name is taken).': 'Berkas langsung disimpan ke {0} (diberi nomor jika nama sudah dipakai).',
+  'Bookmarks bar': 'Bilah markah', 'Shows your bookmarks and folders in a bar under the address bar (Ctrl+Shift+B).':
+    'Menampilkan markah dan folder pada bilah di bawah bilah alamat (Ctrl+Shift+B).',
+  'Network speed in the status bar': 'Kecepatan jaringan di bilah status',
+  'Shows download (cyan) and upload (pink) speed at the bottom left. It is the speed of the whole computer over Ethernet, Wi-Fi and mobile data together, not of NeonNet alone.':
+    'Menampilkan kecepatan unduh (cyan) dan unggah (pink) di kiri bawah. Angkanya adalah kecepatan seluruh komputer lewat Ethernet, Wi-Fi, dan data seluler sekaligus, bukan hanya NeonNet.',
+  'Force dark mode': 'Mode Gelap Paksa',
+  "Automatically turns light websites dark using Chromium's built-in Auto Dark Mode while keeping images and NeonNet pages unchanged.":
+    'Menggelapkan situs web terang secara otomatis dengan Auto Dark Mode bawaan Chromium; gambar dan halaman NeonNet tidak diubah.',
+  'Force dark mode exceptions': 'Pengecualian Mode Gelap Paksa',
+  'Sites excluded from Force Dark Mode (toggle from the address bar DARK button or site panel).':
+    'Situs yang dikecualikan dari Mode Gelap Paksa (atur lewat tombol DARK di bilah alamat atau panel situs).',
+  'No excluded sites.': 'Tidak ada situs yang dikecualikan.', 'Re-enable Force Dark for {0}': 'Aktifkan lagi Mode Gelap Paksa untuk {0}',
+  'Scanlines': 'Efek Scanlines', 'A thin CRT line effect over every page. Purely visual.': 'Garis tipis ala layar CRT di setiap halaman. Hanya bersifat visual.',
+  'Default reader theme': 'Tema mode baca default', 'Color palette used when opening Reader Mode (Ctrl+Alt+R).': 'Palet warna saat membuka Mode Baca (Ctrl+Alt+R).',
+  'DARK': 'GELAP', 'LIGHT': 'TERANG',
+  'Default reader font': 'Font mode baca default', 'Typography family for clean article reading.': 'Jenis huruf untuk membaca artikel dengan nyaman.',
+  'Default reader text size': 'Ukuran teks mode baca default', 'Initial font size in pixels for Reader Mode.': 'Ukuran huruf awal Mode Baca dalam piksel.',
+  'Interface language': 'Bahasa antarmuka',
+  'Choose English or Bahasa Indonesia for NeonNet chrome, New Tab, and Settings.': 'Pilih English atau Bahasa Indonesia untuk antarmuka NeonNet, Tab Baru, dan Pengaturan.',
+  'UI theme mode': 'Mode tema antarmuka',
+  "Switch NeonNet's browser chrome, menus, dialogs, and built-in pages between Dark Synthwave and Light Cyber Paper.":
+    'Ganti tampilan bingkai browser, menu, dialog, dan halaman bawaan NeonNet antara Dark Synthwave dan Light Cyber Paper.',
+  'DARK (SYNTHWAVE)': 'GELAP (SYNTHWAVE)', 'LIGHT (CYBER PAPER)': 'TERANG (CYBER PAPER)',
+  'Neon accent preset': 'Preset warna aksen neon',
+  'Changes the primary & secondary neon colors across the toolbar, window border, settings, and New Tab page.':
+    'Mengubah warna neon utama & sekunder di toolbar, bingkai jendela, pengaturan, dan halaman Tab Baru.',
+  'Custom neon colors': 'Warna neon kustom',
+  'Pick any primary (borders, active tabs, highlights) and secondary (links, controls) hex colors.':
+    'Pilih sendiri warna hex utama (garis tepi, tab aktif, sorotan) dan sekunder (tautan, kontrol).',
+  'PRIMARY': 'UTAMA', 'SECONDARY': 'SEKUNDER',
+  'CUSTOM ({0})': 'KUSTOM ({0})',
+  // 08 performance and dock
+  'RAM limiter': 'Pembatas RAM',
+  'Automatically puts the longest-unused background tabs to sleep when NeonNet exceeds this memory cap.':
+    'Menidurkan tab latar belakang yang paling lama tidak dipakai saat NeonNet melewati batas memori ini.',
+  'CPU limiter (background tabs)': 'Pembatas CPU (tab latar belakang)',
+  'Lowers OS process priority and enables EcoQoS power throttling for background tabs.':
+    'Menurunkan prioritas proses dan mengaktifkan penghematan daya EcoQoS untuk tab latar belakang.',
+  'Battery saver': 'Penghemat baterai',
+  'Throttles background tabs and automatically sleeps tabs idle for more than 3 minutes.':
+    'Membatasi tab latar belakang dan menidurkan tab yang diam lebih dari 3 menit.',
+  'Auto battery saver (≤25%)': 'Penghemat baterai otomatis (≤25%)',
+  'Automatically activates Battery Saver when running on battery at 25% or below.':
+    'Menyalakan Penghemat Baterai otomatis saat memakai baterai yang tinggal 25% atau kurang.',
+  'Network limiter': 'Pembatas jaringan', 'Caps download throughput via DevTools network conditions.': 'Membatasi kecepatan unduh lewat pengaturan jaringan DevTools.',
+  'Network limiter scope': 'Cakupan pembatas jaringan', 'Apply bandwidth cap only to background tabs or to all tabs.':
+    'Batasi kecepatan hanya untuk tab latar belakang atau untuk semua tab.',
+  'BACKGROUND TABS': 'TAB LATAR BELAKANG', 'ALL TABS': 'SEMUA TAB',
+  'Default dock app': 'Aplikasi dock default', 'Which messenger opens by default when you click DOCK (Ctrl+Alt+W).':
+    'Aplikasi pesan yang dibuka saat Anda mengeklik DOCK (Ctrl+Alt+W).',
+  'Dock width': 'Lebar dock', 'Sidebar width in DIP (can also be dragged directly from the dock edge).':
+    'Lebar panel samping dalam DIP (bisa juga diseret langsung dari tepi dock).',
+  'COMPACT (360)': 'RINGKAS (360)', 'NARROW (420)': 'SEMPIT (420)', 'DEFAULT (500)': 'BAWAAN (500)', 'WIDE (600)': 'LEBAR (600)', 'EXTRA WIDE (720)': 'SANGAT LEBAR (720)',
+  // 09 keyboard shortcuts
+  'Custom keyboard shortcuts': 'Pintasan keyboard kustom',
+  'Click REBIND, then press any Ctrl/Alt shortcut or F1–F12 key. Press Esc to cancel.':
+    'Klik GANTI, lalu tekan pintasan Ctrl/Alt atau tombol F1–F12. Tekan Esc untuk batal.',
+  'RESET ALL TO DEFAULTS': 'KEMBALIKAN SEMUA KE BAWAAN',
+  'REBIND': 'GANTI', 'RESET': 'RESET', 'PRESS KEYS...': 'TEKAN TOMBOL...', 'UNBOUND': 'KOSONG',
+  'Incognito windows cannot modify saved keybindings.': 'Jendela incognito tidak bisa mengubah pintasan yang tersimpan.',
+  'Use Ctrl or Alt + key, or F1-F12.': 'Gunakan Ctrl atau Alt + tombol, atau F1-F12.',
+  'Invalid shortcut.': 'Pintasan tidak valid.', 'Could not save shortcut.': 'Pintasan tidak bisa disimpan.', 'Could not reset shortcut.': 'Pintasan tidak bisa dikembalikan.',
+  // 10 updates and about
+  'Check for updates': 'Periksa pembaruan',
+  'Check GitHub for a newer release.': 'Periksa versi yang lebih baru di GitHub.',
+  'CHECK NOW': 'PERIKSA SEKARANG', 'CHECKING...': 'MEMERIKSA...', 'DOWNLOADING...': 'MENGUNDUH...',
+  'RESTART TO UPDATE': 'MULAI ULANG UNTUK MEMPERBARUI', 'DOWNLOAD v{0}': 'UNDUH v{0}',
+  'Updates are disabled in incognito windows.': 'Pembaruan dimatikan di jendela incognito.',
+  'Checking GitHub for a newer release...': 'Memeriksa versi yang lebih baru di GitHub...',
+  'Downloading v{0}... {1}%': 'Mengunduh v{0}... {1}%',
+  'v{0} is ready. Restart NeonNet to install.': 'v{0} siap. Mulai ulang NeonNet untuk memasang.',
+  'Version {0} is available.': 'Versi {0} tersedia.',
+  'NeonNet {0} is up to date.': 'NeonNet {0} sudah versi terbaru.',
+  'Update check failed.': 'Pemeriksaan pembaruan gagal.', 'Update check failed: {0}': 'Pemeriksaan pembaruan gagal: {0}',
+  'Automatic updates': 'Pembaruan otomatis',
+  'Checks GitHub once a day and installs a new version when you restart.': 'Memeriksa GitHub sekali sehari dan memasang versi baru saat Anda memulai ulang.',
+  'Only the installed copy updates itself. This copy was started from another folder.':
+    'Hanya salinan yang terpasang yang memperbarui diri. Salinan ini dijalankan dari folder lain.',
+  '{0} (bundled)': '{0} (disertakan)', 'Your data': 'Data Anda'
+}, () => {
+  if(!clearing && !clrArm) $('#clrGo').textContent = tr('CLEAR');
+  engineFormWords();
+  proxyFormWords();
+  load();
+});
+
 function flash(){ const s = $('#saved'); s.classList.add('show'); clearTimeout(flashTimer); flashTimer = setTimeout(() => s.classList.remove('show'), 1200); }
-function setTog(id, on){ const b = $(id); b.classList.toggle('on', !!on); b.textContent = on ? 'ON' : 'OFF'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function setTog(id, on){ const b = $(id); b.classList.toggle('on', !!on); b.textContent = tr(on ? 'ON' : 'OFF'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 
 async function load(){
   try { cfg = await (await fetch('/api/settings', {cache:'no-store'})).json(); } catch(e){ return; }
   const sel = $('#engine'); sel.innerHTML = '';
-  for(const e of cfg.engines){ const o = document.createElement('option'); o.value = e.id; o.textContent = e.custom ? (e.name + ' (Custom)') : e.name; sel.appendChild(o); }
+  for(const e of cfg.engines){ const o = document.createElement('option'); o.value = e.id; o.textContent = e.custom ? tr('{0} (Custom)', e.name) : e.name; sel.appendChild(o); }
   sel.value = cfg.search;
   renderCustomEngines(cfg);
   $('#verBadge').textContent = 'v' + cfg.version;
@@ -736,14 +1032,13 @@ async function load(){
   setTog('#dlSubfolder', cfg.dlSubfolder !== false);
   setTog('#dlCategories', cfg.dlCategories !== false);
   setTog('#askDownload', cfg.askDownload);
-  const catNote = (cfg.dlCategories !== false) ? ' grouped by category (Compressed, Programs, Video, Music, Documents, Images, General)' : '';
+  const catNote = (cfg.dlCategories !== false) ? tr(' grouped by category (Compressed, Programs, Video, Music, Documents, Images, General)') : '';
   $('#dlHint').textContent = cfg.askDownload
-    ? 'A Save As dialog opens for every download (defaulting to ' + cfg.downloadDir + catNote + ').'
-    : 'Files are saved straight into ' + cfg.downloadDir + catNote + ' (a number is added if the name is taken).';
+    ? tr('A Save As dialog opens for every download (defaulting to {0}).', cfg.downloadDir + catNote)
+    : tr('Files are saved straight into {0} (a number is added if the name is taken).', cfg.downloadDir + catNote);
   setTog('#favicons', cfg.favicons);
   setTog('#showWelcome', !cfg.welcomeDismissed);
   $('#lang').value = cfg.lang || 'en';
-  applySettingsLang(cfg.lang || 'en');
   setTog('#httpsOnly', cfg.httpsOnly);
   setTog('#smoothScroll', cfg.smoothScroll);
   setTog('#a11yTree', cfg.a11yTree);
@@ -752,16 +1047,18 @@ async function load(){
   $('#minFontSize').value = String(cfg.minFontSize || 0);
   $('#smoothStep').value = String(cfg.smoothStep);
   $('#devDock').value = String(cfg.devDock);
-  $('#defHint').textContent = cfg.defaultBrowser ? 'NeonNet is your default browser: web links and .html files from other programs open here.'
-    : 'Windows decides this, not NeonNet: the button adds NeonNet to the list and opens Windows\' Default apps page, where you pick it for http and https (and .html files).';
-  $('#defaultBrowser').textContent = cfg.defaultBrowser ? 'OPEN WINDOWS SETTINGS' : 'SET AS DEFAULT';
+  $('#defHint').textContent = tr(cfg.defaultBrowser ? 'NeonNet is your default browser: web links and .html files from other programs open here.'
+    : "Windows decides this, not NeonNet: the button adds NeonNet to the list and opens Windows' Default apps page, where you pick it for http and https (and .html files).");
+  $('#defaultBrowser').textContent = tr(cfg.defaultBrowser ? 'OPEN WINDOWS SETTINGS' : 'SET AS DEFAULT');
   $('#smoothTime').value = String(cfg.smoothTime);
   $('#smoothStep').disabled = $('#smoothTime').disabled = !cfg.smoothScroll;
   setTog('#netSpeed', cfg.netSpeed);
   setTog('#bookmarksBar', cfg.bookmarksBar);
   setTog('#savePasswords', cfg.savePasswords);
-  $('#pwHint').textContent = cfg.incognito ? 'Incognito windows never save or fill passwords.' : cfg.passwordCount + ' saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.';
-  $('#extHint').textContent = (cfg.scriptEnabled || 0) + ' enabled (' + (cfg.scriptTotal || 0) + ' installed). NeonNet runs .user.js userscripts (like Tampermonkey / Greasy Fork) instead of Chrome Web Store (.crx) extensions, which depend on Chrome\'s own toolbar and window UI.' + (cfg.incognito ? ' Incognito windows run existing scripts read-only.' : '');
+  $('#pwHint').textContent = cfg.incognito ? tr('Incognito windows never save or fill passwords.')
+    : tr('{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.', cfg.passwordCount);
+  $('#extHint').textContent = tr("{0} enabled ({1} installed). NeonNet runs .user.js userscripts (like Tampermonkey / Greasy Fork) instead of Chrome Web Store (.crx) extensions, which depend on Chrome's own toolbar and window UI.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0)
+    + (cfg.incognito ? tr(' Incognito windows run existing scripts read-only.') : '');
   setTog('#blockAds', cfg.blockAds);
   setTog('#blockTrackers', cfg.blockTrackers);
   setTog('#stripTracking', cfg.stripTracking !== false);
@@ -770,27 +1067,29 @@ async function load(){
   const cBox = $('#cookie3pExemptList'); cBox.textContent = '';
   const cEx = cfg.cookie3pExempt || [];
   if(!cEx.length){
-    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = 'No cookie exceptions.'; cBox.appendChild(em);
+    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = tr('No cookie exceptions.'); cBox.appendChild(em);
   } else {
     cEx.forEach(h => {
       const c = document.createElement('span'); c.className = 'chip';
       const t = document.createElement('span'); t.className = 'ctag'; t.textContent = '3P';
-      const b = document.createElement('button'); b.textContent = '\u2715'; b.title = 'Remove exception';
+      const b = document.createElement('button'); b.textContent = '\u2715'; b.title = tr('Remove exception');
       b.onclick = async () => { if(await set('cookie3pExemptDel', h)) load(); };
       c.append(t, document.createTextNode(h), b); cBox.appendChild(c);
     });
   }
-  $('#stripHint').textContent = 'Automatically removes tracking query parameters (utm_*, fbclid, gclid, igshid, etc.) during navigation and when using "Copy clean link". ' + (cfg.strippedCount ? cfg.strippedCount + ' tracking parameters stripped since NeonNet started.' : '');
-  $('#adHint').textContent = 'Cancels requests to well-known advertising and tracking sites, only when another site asks for them. Uses the EasyList, EasyPrivacy and Peter Lowe lists (about 82 000 sites), plus built-in YouTube ad skipping. ' + (cfg.blocked ? cfg.blocked + ' requests blocked since NeonNet started.' : '');
+  $('#stripHint').textContent = tr('Automatically removes tracking query parameters (utm_*, fbclid, gclid, igshid, etc.) during navigation and when using "Copy clean link".') + ' '
+    + (cfg.strippedCount ? tr('{0} tracking parameters stripped since NeonNet started.', cfg.strippedCount) : '');
+  $('#adHint').textContent = tr('Cancels requests to well-known advertising and tracking sites, only when another site asks for them. Uses the EasyList, EasyPrivacy and Peter Lowe lists (about 82 000 sites), plus built-in YouTube ad skipping.') + ' '
+    + (cfg.blocked ? tr('{0} requests blocked since NeonNet started.', cfg.blocked) : '');
   const sBox = $('#shieldExemptList'); sBox.textContent = '';
   const adsEx = cfg.adsExempt || [], trkEx = cfg.trackersExempt || [];
   if(!adsEx.length && !trkEx.length){
-    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = 'No per-site exceptions.'; sBox.appendChild(em);
+    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = tr('No per-site exceptions.'); sBox.appendChild(em);
   } else {
     const mkChip = (tag, host, key) => {
       const c = document.createElement('span'); c.className = 'chip';
       const t = document.createElement('span'); t.className = 'ctag'; t.textContent = tag;
-      const b = document.createElement('button'); b.textContent = '✕'; b.title = 'Remove exception';
+      const b = document.createElement('button'); b.textContent = '✕'; b.title = tr('Remove exception');
       b.onclick = async () => { if(await set(key, host)) load(); };
       c.append(t, document.createTextNode(host), b); sBox.appendChild(c);
     };
@@ -808,23 +1107,23 @@ async function load(){
   $('#dohCustomRow').style.display = (isSecure && isCustom) ? '' : 'none';
   const activeProv = (cfg.dohProviders || []).find(p => p.id === dSel.value);
   $('#dohProvHint').textContent = !isSecure
-    ? 'Set DNS-over-HTTPS to Secure above to force a specific DoH resolver.'
+    ? tr('Set DNS-over-HTTPS to Secure above to force a specific DoH resolver.')
     : isCustom
-      ? (cfg.dohCustom ? 'Active resolver: ' + cfg.dohCustom : 'Enter a custom https:// DoH endpoint below; falls back to Automatic until saved.')
-      : ('Active resolver: ' + (activeProv && activeProv.tmpl ? activeProv.tmpl : ''));
+      ? (cfg.dohCustom ? tr('Active resolver: {0}', cfg.dohCustom) : tr('Enter a custom https:// DoH endpoint below; falls back to Automatic until saved.'))
+      : tr('Active resolver: {0}', activeProv && activeProv.tmpl ? activeProv.tmpl : '');
   setTog('#restoreSession', cfg.restoreSession);
-  $('#restoreHint').textContent = cfg.restoreSession
+  $('#restoreHint').textContent = tr(cfg.restoreSession
     ? 'All tabs of the last session come back at start-up. They load when you click them. Pinned tabs always come back.'
-    : 'Off: NeonNet starts with the home page. Pinned tabs come back either way.';
+    : 'Off: NeonNet starts with the home page. Pinned tabs come back either way.');
   setTog('#forceDark', cfg.forceDark);
   const dBox = $('#darkExemptList'); dBox.textContent = '';
   const darkEx = cfg.darkExempt || [];
   if(!darkEx.length){
-    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = 'No excluded sites.'; dBox.appendChild(em);
+    const em = document.createElement('span'); em.style.cssText = 'color:var(--text-muted);font-size:12px'; em.textContent = tr('No excluded sites.'); dBox.appendChild(em);
   } else {
     darkEx.forEach(h => {
       const c = document.createElement('span'); c.className = 'chip';
-      const b = document.createElement('button'); b.textContent = '✕'; b.title = 'Re-enable Force Dark for ' + h;
+      const b = document.createElement('button'); b.textContent = '✕'; b.title = tr('Re-enable Force Dark for {0}', h);
       b.onclick = async () => { if(await set('darkExemptDel', h)) load(); };
       c.append(document.createTextNode(h), b); dBox.appendChild(c);
     });
@@ -841,21 +1140,22 @@ async function load(){
   $('#dockDefault').value = String(cfg.dockDefault || 0);
   const dwEl = $('#dockWidth'), dwVal = String(cfg.dockWidth || 500);
   if(![...dwEl.options].some(o => o.value === dwVal)){
-    const o = document.createElement('option'); o.value = dwVal; o.textContent = 'CUSTOM (' + dwVal + ')'; dwEl.appendChild(o);
+    const o = document.createElement('option'); o.value = dwVal; o.dataset.custom = '1'; dwEl.appendChild(o);
   }
+  for(const o of dwEl.options) if(o.dataset.custom) o.textContent = tr('CUSTOM ({0})', o.value);
   dwEl.value = dwVal;
   $('#lightMode').value = cfg.lightMode ? '1' : '0';
   setTog('#scan', cfg.scan);
   setTog('#autoUpdate', cfg.autoUpdate);
   $('#autoUpdate').disabled = !cfg.installed;
-  $('#updHint').textContent = cfg.installed ? 'Checks GitHub once a day and installs a new version when you restart.'
-    : 'Only the installed copy updates itself. This copy was started from another folder.';
+  $('#updHint').textContent = tr(cfg.installed ? 'Checks GitHub once a day and installs a new version when you restart.'
+    : 'Only the installed copy updates itself. This copy was started from another folder.');
   renderUpd(cfg);
   const a = $('#about'); a.textContent = '';
   const line = (k, v) => { const b = document.createElement('b'); b.textContent = k; a.append(b, document.createTextNode('  ' + v), document.createElement('br')); };
   line('NeonNet', 'v' + cfg.version);
-  line('Chromium', cfg.chromium + ' (bundled)');
-  line('Your data', '%LOCALAPPDATA%\\NeonNet');
+  line('Chromium', tr('{0} (bundled)', cfg.chromium));
+  line(tr('Your data'), '%LOCALAPPDATA%\\NeonNet');
   renderTheme(cfg);
   await loadProxy();
   await loadKeybindings();
@@ -880,171 +1180,6 @@ function renderTheme(cfg){
   $('#accentPink').value = cfg.accentPink || '#ff2e97';
   $('#accentCyan').value = cfg.accentCyan || '#00e5ff';
 }
-
-const SET_ID_LABELS = {
-  '#engine': ['Mesin pencari', 'Digunakan saat Anda mengetik kata pencarian di bilah alamat dan halaman Tab Baru.'],
-  '#defaultBrowser': ['Buka tautan dari program lain di NeonNet', null],
-  '#home': ['Halaman beranda', 'Dibuka saat awal dijalankan dan oleh tombol Beranda. Kosong berarti halaman Tab Baru.'],
-  '#favicons': ['Ikon situs di tab', 'Menampilkan ikon masing-masing situs pada tab.'],
-  '#restoreSession': ['Lanjutkan sesi terakhir', null],
-  '#showWelcome': ['Tampilkan Tips Mulai Cepat di Tab Baru', 'Menampilkan kartu panduan ringkas untuk DOCK, Shield, Mode Baca, Split View, Workspaces, dan Command Palette.'],
-  '#savePasswords': ['Tawarkan simpan kata sandi', null],
-  '#httpsOnly': ['Mode HTTPS-only', 'Membuka setiap alamat http:// lewat https:// secara otomatis.'],
-  '#blockAds': ['Blokir iklan (termasuk YouTube)', null],
-  '#blockTrackers': ['Blokir pelacak (tracker)', 'Membatalkan skrip analitik, telemetri, dan pelacakan lintas situs.'],
-  '#stripTracking': ['Hapus parameter pelacak URL', null],
-  '#block3pCookies': ['Blokir cookie pihak ketiga', 'Memblokir cookie pelacak lintas situs melalui kontrol cookie Chromium sambil menjaga login utama tetap bekerja.'],
-  '#strictReferrer': ['Strict cross-site Referrer', 'Memangkas header Referer lintas domain menjadi origin saja (mis. https://asal.com/) tanpa membocorkan path atau query.'],
-  '#dohMode': ['DNS-over-HTTPS (DoH)', null],
-  '#dohProvider': ['Penyedia DoH', null],
-  '#smoothScroll': ['Gulir halus (Smooth scrolling)', 'Menggunakan animasi halus saat menggulir dengan mouse wheel dan keyboard.'],
-  '#smoothStep': ['Jarak gulir', 'Seberapa jauh halaman bergeser per langkah gulir mouse.'],
-  '#smoothTime': ['Kehalusan animasi', 'Durasi animasi gulir halus.'],
-  '#devDock': ['Posisi Developer Tools (F12)', 'Letak panel DevTools di dalam jendela NeonNet atau jendela terpisah.'],
-  '#a11yTree': ['Dukungan Screen Reader / UI Automation', 'Mengaktifkan pohon aksesibilitas Chromium untuk pembaca layar (NVDA, Windows Narrator).'],
-  '#reducedMotion': ['Reduced Motion & Mode Nyaman', 'Mematikan scanlines CRT, animasi UI, efek pudar, dan gulir halus.'],
-  '#highContrast': ['Tema Kontras Tinggi', 'Meningkatkan kontras teks dan border (>= 7:1), mematikan scanlines dan bayangan.'],
-  '#minFontSize': ['Ukuran font minimum (halaman web)', 'Menetapkan ukuran teks minimum yang nyaman dibaca pada tab web baru.'],
-  '#fastDownload': ['Unduhan multi-koneksi cepat (mode IDM)', 'Mempercepat unduhan HTTP/HTTPS dengan membagi file ke beberapa koneksi paralel.'],
-  '#fastConnections': ['Koneksi paralel per unduhan', 'Jumlah maksimum aliran paralel untuk Turbo Download Engine.'],
-  '#askDownload': ['Selalu tanya lokasi simpan file', null],
-  '#bookmarksBar': ['Bilah markah (Bookmarks bar)', 'Menampilkan markah di bawah bilah alamat (Ctrl+Shift+B).'],
-  '#netSpeed': ['Kecepatan jaringan di status bar', 'Menampilkan kecepatan unduh (cyan) dan unggah (pink) di pojok kiri bawah.'],
-  '#forceDark': ['Mode Gelap Paksa (Force Dark)', 'Mengubah situs web terang menjadi gelap secara otomatis.'],
-  '#scan': ['Efek Scanlines', 'Garis tipis CRT di layar. Hanya bersifat visual.'],
-  '#lang': ['Bahasa antarmuka', 'Pilih Bahasa Indonesia atau English untuk chrome NeonNet, Tab Baru, dan Pengaturan.'],
-  '#lightMode': ['Mode tema UI', 'Ubah tampilan NeonNet antara Dark Synthwave dan Light Cyber Paper.'],
-  '#ramLimitMB': ['Pembatas RAM', 'Menidurkan tab latar belakang paling lama tidak dipakai saat batas RAM terlampaui.'],
-  '#bgLimit': ['Pembatas CPU (tab latar belakang)', 'Menurunkan prioritas proses dan mengaktifkan EcoQoS untuk tab latar belakang.'],
-  '#batterySaver': ['Penghemat baterai', 'Membatasi tab latar belakang dan menidurkan tab yang diam lebih dari 3 menit.'],
-  '#batteryAuto': ['Penghemat baterai otomatis (<=25%)', 'Mengaktifkan Penghemat Baterai otomatis saat baterai 25% atau lebih rendah.'],
-  '#netLimitKB': ['Pembatas jaringan', 'Membatasi kecepatan unduh lewat pengaturan DevTools.'],
-  '#autoUpdate': ['Periksa pembaruan otomatis', 'Mengecek rilis terbaru NeonNet sekali sehari di latar belakang.']
-};
-const SET_STATIC_ID = {
-  'SEARCH': 'PENCARIAN',
-  '01 // ADDRESS BAR': '01 // BILAH ALAMAT',
-  'DEFAULT BROWSER': 'BROWSER DEFAULT',
-  'START': 'MULAI',
-  '02 // STARTUP & TABS': '02 // AWAL & TAB',
-  'PRIVACY': 'PRIVASI',
-  '03 // DATA': '03 // DATA',
-  'PASSWORDS': 'KATA SANDI',
-  '04 // CREDENTIALS & PERMISSIONS': '04 // KREDENSIAL & IZIN',
-  'SITE PERMISSIONS': 'IZIN SITUS',
-  'EXTENSIONS (USERSCRIPTS)': 'EKSTENSI (USERSCRIPT)',
-  '05 // SCRIPTS & SECURITY': '05 // SKRIP & KEAMANAN',
-  'SECURITY': 'KEAMANAN',
-  'PROXY TUNNEL': 'TEROWONGAN PROXY',
-  'SCROLLING': 'GULIR',
-  '06 // INPUT & DEVTOOLS': '06 // INPUT & DEVTOOLS',
-  'DEVELOPER TOOLS': 'ALAT PENGEMBANG (DEVTOOLS)',
-  'ACCESSIBILITY': 'AKSESIBILITAS',
-  'DOWNLOADS': 'UNDUHAN',
-  '07 // FILES & APPEARANCE': '07 // BERKAS & TAMPILAN',
-  'LOOK': 'TAMPILAN',
-  'READER MODE DEFAULTS': 'DEFAULT MODE BACA',
-  'LANGUAGE, THEME & ACCENT': 'BAHASA, TEMA & AKSEN',
-  'PERFORMANCE & BATTERY': 'PERFORMA & BATERAI',
-  '08 // RESOURCES & DOCK': '08 // SUMBER DAYA & DOCK',
-  'SOCIAL DOCK': 'DOCK SOSIAL',
-  'KEYBINDINGS': 'PINTASAN KEYBOARD',
-  '09 // SHORTCUTS': '09 // PINTASAN',
-  'UPDATES': 'PEMBARUAN',
-  '10 // SYSTEM': '10 // SISTEM',
-  'ABOUT NEONNET': 'TENTANG NEONNET',
-  'Custom search engines': 'Mesin pencari kustom',
-  'Clear browsing data': 'Hapus data penjelajahan',
-  'Saved passwords': 'Kata sandi tersimpan',
-  'Camera, microphone, location and more': 'Kamera, mikrofon, lokasi, dan lainnya',
-  'Userscripts (.user.js)': 'Userscript (.user.js)',
-  'Ad & tracker site exceptions': 'Pengecualian iklan & pelacak situs',
-  'Third-party cookie site exceptions': 'Pengecualian cookie pihak ketiga per situs',
-  '+ ADD SITE': '+ TAMBAH SITUS',
-  'Built-in Proxy Tunnel': 'Terowongan Proxy Bawaan',
-  'Prevent WebRTC IP leaks': 'Cegah kebocoran IP WebRTC',
-  'Proxy server profiles': 'Profil server proxy',
-  'Save inside “NeonNet Download” folder': 'Simpan di folder “NeonNet Download”',
-  'Save inside "NeonNet Download" folder': 'Simpan di folder "NeonNet Download"',
-  'Auto-categorize into subfolders (IDM style)': 'Kategorikan otomatis ke subfolder (gaya IDM)',
-  'Force dark mode exceptions': 'Pengecualian Mode Gelap Paksa',
-  'Default reader theme': 'Tema mode baca default',
-  'Default reader font': 'Font mode baca default',
-  'Default reader text size': 'Ukuran teks mode baca default',
-  'Accent color preset': 'Preset warna aksen',
-  'Custom accent colors': 'Warna aksen kustom',
-  'Network limiter scope': 'Cakupan pembatas jaringan',
-  'Default dock app': 'Aplikasi dock default',
-  'Dock width': 'Lebar dock',
-  'Check for updates': 'Periksa pembaruan',
-  '+ ADD ENGINE': '+ TAMBAH MESIN',
-  'SAVE': 'SIMPAN',
-  'CLEAR': 'HAPUS',
-  'MANAGE': 'KELOLA',
-  'OPEN FOLDER': 'BUKA FOLDER',
-  'SET AS DEFAULT': 'JADIKAN DEFAULT',
-  'OPEN WINDOWS SETTINGS': 'BUKA PENGATURAN WINDOWS',
-  'COOKIES + SITE DATA': 'COOKIE + DATA SITUS',
-  'CACHE': 'CACHE',
-  'HISTORY': 'RIWAYAT',
-  'Last hour': '1 jam terakhir',
-  'Last 24 hours': '24 jam terakhir',
-  'Last 7 days': '7 hari terakhir',
-  'Last 4 weeks': '4 minggu terakhir',
-  'All time': 'Semua waktu',
-  'CHECK NOW': 'PERIKSA SEKARANG',
-  '+ ADD PROFILE': '+ TAMBAH PROFIL',
-  'RESET TO SYNTHWAVE': 'RESET KE SYNTHWAVE'
-};
-let origRowText = null;
-// Not at the start: load() applies the language once the settings are here.
-const applySettingsLang = pageLanguage(isId => {
-  if(!origRowText){
-    origRowText = new Map();
-    for(const sel of Object.keys(SET_ID_LABELS)){
-      const el = $(sel), row = el && el.closest('.row');
-      const bEl = row && row.querySelector('.lab > b'), sEl = row && row.querySelector('.lab > span');
-      if(bEl) origRowText.set(sel, [bEl.textContent, sEl && !sEl.id ? sEl.textContent : null]);
-    }
-  }
-  $('#filter').placeholder = isId ? 'filter pengaturan, tombol, atau kata kunci (Ctrl+K)' : 'filter settings, toggles, or keywords (Ctrl+K)';
-  const heroH1 = $('.hero h1'), heroSub = $('.hero .sub');
-  if(heroH1) heroH1.textContent = isId ? 'PENGATURAN' : 'SETTINGS';
-  if(heroSub) heroSub.textContent = isId ? '> KONFIGURASI SISTEM // PERUBAHAN LANGSUNG BERLAKU' : '> SYSTEM CONFIG // CHANGES APPLY AT ONCE';
-  const tocEn = ['Search & Default','Startup & Tabs','Privacy & Data','Passwords & Sites','Extensions & Security','Scrolling & DevTools','Downloads & Look','Performance & Dock','Keybindings','Updates & About'];
-  const tocId = ['Pencarian & Default','Mulai & Tab','Privasi & Data','Kata Sandi & Situs','Ekstensi & Keamanan','Gulir & DevTools','Unduhan & Tampilan','Performa & Dock','Pintasan Keyboard','Pembaruan & Tentang'];
-  document.querySelectorAll('#toc a').forEach((a, i) => {
-    const num = a.querySelector('.num');
-    if(num && tocEn[i]) a.innerHTML = num.outerHTML + (isId ? tocId[i] : tocEn[i]);
-  });
-  for(const [sel, idPair] of Object.entries(SET_ID_LABELS)){
-    const el = $(sel), row = el && el.closest('.row');
-    if(!row) continue;
-    const bEl = row.querySelector('.lab > b'), sEl = row.querySelector('.lab > span');
-    const pair = isId ? idPair : (origRowText.get(sel) || []);
-    if(bEl && pair[0]) bEl.textContent = pair[0];
-    if(sEl && !sEl.id && pair[1]) sEl.textContent = pair[1];
-  }
-  document.querySelectorAll('main h2, main h2 .tag, .lab > b, button.btn, a.btn, #clrCookies, #clrCache, #clrHistory, #clrRange option').forEach(el => {
-    if(el.querySelector && el.querySelector('.tag')){
-      const tag = el.querySelector('.tag');
-      const raw = el.firstChild && el.firstChild.nodeType === 3 ? el.firstChild.textContent.trim() : '';
-      if(!el.dataset.enHead && raw) el.dataset.enHead = raw;
-      const enH = el.dataset.enHead;
-      if(enH && el.firstChild && el.firstChild.nodeType === 3){
-        el.firstChild.textContent = (isId && SET_STATIC_ID[enH] ? SET_STATIC_ID[enH] : enH) + ' ';
-      }
-      if(!tag.dataset.enTxt) tag.dataset.enTxt = tag.textContent.trim();
-      const enT = tag.dataset.enTxt;
-      tag.textContent = (isId && SET_STATIC_ID[enT]) ? SET_STATIC_ID[enT] : enT;
-      return;
-    }
-    if(el.children && el.children.length) return;
-    if(!el.dataset.enTxt) el.dataset.enTxt = el.textContent.trim();
-    const en = el.dataset.enTxt;
-    if(SET_STATIC_ID[en]) el.textContent = isId ? SET_STATIC_ID[en] : en;
-  });
-}, false);
 
 $('#lightMode').onchange = async () => { await set('lightMode', $('#lightMode').value); load(); };
 $('#lang').onchange = async () => { await set('lang', $('#lang').value); load(); };
@@ -1115,11 +1250,11 @@ async function saveKeybind(id, combo){
   try {
     const r = await fetch('/api/keybindings/set', { method:'POST', body: JSON.stringify({ id, combo }), cache:'no-store' });
     const j = await r.json();
-    if(!r.ok){ $('#kbErr').textContent = j.error || 'Invalid shortcut.'; return false; }
+    if(!r.ok){ $('#kbErr').textContent = j.error || tr('Invalid shortcut.'); return false; }
     kbItems = j.items || kbItems;
     flash();
     return true;
-  } catch(e){ $('#kbErr').textContent = 'Could not save shortcut.'; return false; }
+  } catch(e){ $('#kbErr').textContent = tr('Could not save shortcut.'); return false; }
 }
 function renderKeybindings(){
   const box = $('#kbList');
@@ -1137,10 +1272,10 @@ function renderKeybindings(){
     const row = document.createElement('div'); row.className = 'kb-row' + (isRec ? ' rec' : '');
     const nm = document.createElement('div'); nm.className = 'kb-name'; nm.textContent = it.label;
     const key = document.createElement('div'); key.className = 'kb-key' + (!it.combo && !isRec ? ' empty' : '');
-    key.textContent = isRec ? 'PRESS KEYS...' : (it.combo || 'UNBOUND');
+    key.textContent = isRec ? tr('PRESS KEYS...') : (it.combo || tr('UNBOUND'));
     const acts = document.createElement('div'); acts.className = 'pair';
     const recBtn = document.createElement('button'); recBtn.className = 'btn';
-    recBtn.textContent = isRec ? 'CANCEL' : 'REBIND';
+    recBtn.textContent = tr(isRec ? 'CANCEL' : 'REBIND');
     recBtn.disabled = kbIncog;
     recBtn.onclick = async () => {
       $('#kbErr').textContent = '';
@@ -1151,20 +1286,20 @@ function renderKeybindings(){
     };
     acts.appendChild(recBtn);
     if(it.combo){
-      const clrBtn = document.createElement('button'); clrBtn.className = 'tog'; clrBtn.textContent = 'CLEAR';
+      const clrBtn = document.createElement('button'); clrBtn.className = 'tog'; clrBtn.textContent = tr('CLEAR');
       clrBtn.disabled = kbIncog;
       clrBtn.onclick = async () => { stopKbRecord(); if(await saveKeybind(it.id, '')) renderKeybindings(); };
       acts.appendChild(clrBtn);
     }
     if(it.combo !== it.def){
-      const rstBtn = document.createElement('button'); rstBtn.className = 'tog'; rstBtn.textContent = 'RESET';
+      const rstBtn = document.createElement('button'); rstBtn.className = 'tog'; rstBtn.textContent = tr('RESET');
       rstBtn.disabled = kbIncog;
       rstBtn.onclick = async () => {
         stopKbRecord();
         $('#kbErr').textContent = '';
         const r = await fetch('/api/keybindings/reset?id=' + encodeURIComponent(it.id), {method:'POST', cache:'no-store'});
         const j = await r.json();
-        if(!r.ok){ $('#kbErr').textContent = j.error || 'Could not reset shortcut.'; return; }
+        if(!r.ok){ $('#kbErr').textContent = j.error || tr('Could not reset shortcut.'); return; }
         kbItems = j.items || kbItems;
         flash(); renderKeybindings();
       };
@@ -1179,7 +1314,7 @@ async function loadKeybindings(){
     const j = await (await fetch('/api/keybindings', {cache:'no-store'})).json();
     kbIncog = !!j.incognito;
     kbItems = j.items || [];
-    if(kbIncog) $('#kbErr').textContent = 'Incognito windows cannot modify saved keybindings.';
+    if(kbIncog) $('#kbErr').textContent = tr('Incognito windows cannot modify saved keybindings.');
     renderKeybindings();
   } catch(e){}
 }
@@ -1200,14 +1335,14 @@ document.addEventListener('keydown', async e => {
   if(e.key === 'Escape'){ stopKbRecord(); return; }
   const combo = eventToCombo(e);
   if(combo === null) return;
-  if(!combo){ $('#kbErr').textContent = 'Use Ctrl or Alt + key, or F1-F12.'; return; }
+  if(!combo){ $('#kbErr').textContent = tr('Use Ctrl or Alt + key, or F1-F12.'); return; }
   const id = kbRecId;
   stopKbRecord();
   await saveKeybind(id, combo);
   renderKeybindings();
 }, true);
 
-let proxyCfg = null, pxEditId = 0, pxKeepPass = false, pxPollTimer = 0;
+let proxyCfg = null, pxEdit = null, pxEditId = 0, pxKeepPass = false, pxPollTimer = 0;
 function setProxyStatus(msg, ok){
   const el = $('#proxyStatus');
   el.textContent = msg || '';
@@ -1216,9 +1351,9 @@ function setProxyStatus(msg, ok){
 async function loadProxy(){
   try { proxyCfg = await (await fetch('/api/proxy', {cache:'no-store'})).json(); } catch(e){ return; }
   setTog('#proxyEnabled', proxyCfg.enabled);
-  if(proxyCfg.checking) $('#proxyEnabled').textContent = 'CHK';
+  if(proxyCfg.checking) $('#proxyEnabled').textContent = tr('CHK');
   $('#proxyEnabled').disabled = !(proxyCfg.profiles && proxyCfg.profiles.length) && !proxyCfg.checking;
-  if(proxyCfg.checking) setProxyStatus('Checking proxy reachability...', true);
+  if(proxyCfg.checking) setProxyStatus(tr('Checking proxy reachability...'), true);
   else if(proxyCfg.error) setProxyStatus(proxyCfg.error, false);
   else setProxyStatus('', false);
   if(proxyCfg.checking && !pxPollTimer){
@@ -1226,12 +1361,12 @@ async function loadProxy(){
   }
   setTog('#proxyNoWebRtc', proxyCfg.noWebRtcLeak);
   $('#proxyAddBtn').disabled = !!proxyCfg.incognito;
-  if(proxyCfg.incognito) $('#proxyHint').textContent = 'Incognito windows can toggle and switch saved proxy profiles for this session, but cannot edit or delete saved profiles.';
+  if(proxyCfg.incognito) $('#proxyHint').textContent = tr('Incognito windows can toggle and switch saved proxy profiles for this session, but cannot edit or delete saved profiles.');
   const box = $('#proxyList'); box.textContent = '';
   const list = proxyCfg.profiles || [];
   if(!list.length){
     const em = document.createElement('div'); em.style.color = 'var(--text-muted)'; em.style.fontSize = '12px';
-    em.textContent = 'No proxy profiles saved yet. Click + ADD PROFILE to configure one.';
+    em.textContent = tr('No proxy profiles saved yet. Click + ADD PROFILE to configure one.');
     box.appendChild(em);
     return;
   }
@@ -1239,28 +1374,28 @@ async function loadProxy(){
     const active = p.id === proxyCfg.activeId;
     const item = document.createElement('div'); item.className = 'px-item' + (active ? ' on' : '');
     const meta = document.createElement('div'); meta.className = 'px-meta';
-    const b = document.createElement('b'); b.textContent = p.name + (active ? (proxyCfg.enabled ? ' [ACTIVE]' : ' [SELECTED]') : '');
+    const b = document.createElement('b'); b.textContent = active ? tr(proxyCfg.enabled ? '{0} [ACTIVE]' : '{0} [SELECTED]', p.name) : p.name;
     const sp = document.createElement('span');
     sp.textContent = p.scheme + '://' + p.host + ':' + p.port + (p.user || p.hasPass ? ' · Auth' : '') + (p.bypass ? ' · Bypass: ' + p.bypass : '');
     meta.append(b, sp);
     const acts = document.createElement('div'); acts.className = 'pair';
-    const testBtn = document.createElement('button'); testBtn.className = 'btn'; testBtn.textContent = 'TEST';
+    const testBtn = document.createElement('button'); testBtn.className = 'btn'; testBtn.textContent = tr('TEST');
     testBtn.onclick = async () => {
       testBtn.disabled = true; testBtn.textContent = '...';
       try {
         const r = await (await fetch('/api/proxy/test?id=' + p.id, {cache:'no-store'})).json();
-        setProxyStatus(r.ok ? (p.name + ' reachable (' + r.ms + ' ms)') : (r.error || 'Unreachable'), !!r.ok);
-      } catch(e){ setProxyStatus('Test failed.', false); }
-      testBtn.disabled = false; testBtn.textContent = 'TEST';
+        setProxyStatus(r.ok ? tr('{0} reachable ({1} ms)', p.name, r.ms) : (r.error || tr('Unreachable')), !!r.ok);
+      } catch(e){ setProxyStatus(tr('Test failed.'), false); }
+      testBtn.disabled = false; testBtn.textContent = tr('TEST');
     };
     const useBtn = document.createElement('button'); useBtn.className = 'tog' + (active ? ' on' : '');
-    useBtn.textContent = active ? 'SELECTED' : 'SELECT';
+    useBtn.textContent = tr(active ? 'SELECTED' : 'SELECT');
     useBtn.onclick = async () => { await fetch('/api/proxy/select?id=' + p.id, {cache:'no-store'}); flash(); loadProxy(); };
     acts.append(testBtn, useBtn);
     if(!proxyCfg.incognito){
-      const edBtn = document.createElement('button'); edBtn.className = 'btn'; edBtn.textContent = 'EDIT';
+      const edBtn = document.createElement('button'); edBtn.className = 'btn'; edBtn.textContent = tr('EDIT');
       edBtn.onclick = () => openProxyForm(p);
-      const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = 'DEL';
+      const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = tr('DEL');
       twoStep(delBtn, async () => { await fetch('/api/proxy/delete?id=' + p.id, {cache:'no-store'}); flash(); loadProxy(); });
       acts.append(edBtn, delBtn);
     }
@@ -1269,17 +1404,22 @@ async function loadProxy(){
   }
 }
 
+// The words of the profile form that depend on the profile being edited.
+function proxyFormWords(){
+  $('#proxyFormTitle').textContent = pxEdit ? tr('EDIT PROFILE: {0}', pxEdit.name) : tr('ADD PROXY PROFILE');
+  $('#pxPass').placeholder = tr(pxEdit && pxEdit.hasPass ? 'Password (leave blank to keep current)' : 'Password (optional)');
+}
 function openProxyForm(p){
+  pxEdit = p;
   pxEditId = p ? p.id : 0;
   pxKeepPass = !!(p && p.hasPass);
-  $('#proxyFormTitle').textContent = p ? ('EDIT PROFILE: ' + p.name) : 'ADD PROXY PROFILE';
+  proxyFormWords();
   $('#pxName').value = p ? p.name : '';
   $('#pxScheme').value = p ? p.scheme : 'socks5';
   $('#pxHost').value = p ? p.host : '';
   $('#pxPort').value = p ? String(p.port) : '';
   $('#pxUser').value = p ? (p.user || '') : '';
   $('#pxPass').value = '';
-  $('#pxPass').placeholder = pxKeepPass ? 'Password (leave blank to keep current)' : 'Password (optional)';
   $('#pxBypass').value = p ? (p.bypass || '') : '';
   $('#proxyErr').textContent = '';
   $('#proxyForm').style.display = '';
@@ -1291,14 +1431,14 @@ $('#pxPresetSsh').onclick = () => {
   $('#pxScheme').value = 'socks5';
   $('#pxHost').value = '127.0.0.1';
   $('#pxPort').value = '1080';
-  $('#proxyErr').textContent = 'Requires an active SSH tunnel (e.g. ssh -D 1080 user@vps) or local SOCKS5 client.';
+  $('#proxyErr').textContent = tr('Requires an active SSH tunnel (e.g. ssh -D 1080 user@vps) or local SOCKS5 client.');
 };
 $('#pxPresetTor').onclick = () => {
   $('#pxName').value = 'Tor Local Proxy';
   $('#pxScheme').value = 'socks5';
   $('#pxHost').value = '127.0.0.1';
   $('#pxPort').value = '9050';
-  $('#proxyErr').textContent = 'Requires Tor service running locally on port 9050.';
+  $('#proxyErr').textContent = tr('Requires Tor service running locally on port 9050.');
 };
 
 $('#proxyAddBtn').onclick = () => openProxyForm(null);
@@ -1319,11 +1459,11 @@ $('#pxSave').onclick = async () => {
   try {
     const r = await fetch('/api/proxy/save', { method:'POST', body: JSON.stringify(payload), cache:'no-store' });
     const j = await r.json();
-    if(!r.ok){ $('#proxyErr').textContent = j.error || 'Could not save profile.'; return; }
+    if(!r.ok){ $('#proxyErr').textContent = j.error || tr('Could not save profile.'); return; }
     $('#proxyForm').style.display = 'none';
     flash();
     await loadProxy();
-  } catch(e){ $('#proxyErr').textContent = 'Could not save profile.'; }
+  } catch(e){ $('#proxyErr').textContent = tr('Could not save profile.'); }
 };
 $('#proxyEnabled').onclick = async () => {
   const next = !$('#proxyEnabled').classList.contains('on');
@@ -1344,14 +1484,14 @@ async function set(key, value){
   } catch(e){ return false; }
 }
 
-let engEditId = '';
+let engEdit = null, engEditId = '';
 function renderCustomEngines(c){
   const box = $('#engList'); if(!box) return;
   box.innerHTML = '';
   const customs = (c.engines || []).filter(e => e.custom);
   if(!customs.length){
     const empty = document.createElement('div'); empty.className = 'px-empty';
-    empty.textContent = 'No custom search engines added yet.';
+    empty.textContent = tr('No custom search engines added yet.');
     box.appendChild(empty);
     return;
   }
@@ -1365,11 +1505,11 @@ function renderCustomEngines(c){
     meta.append(b, sp);
     const acts = document.createElement('div'); acts.className = 'pair';
     const useBtn = document.createElement('button'); useBtn.className = 'tog' + (active ? ' on' : '');
-    useBtn.textContent = active ? 'ACTIVE' : 'USE';
+    useBtn.textContent = tr(active ? 'ACTIVE' : 'USE');
     useBtn.onclick = async () => { await set('search', e.id); load(); };
-    const edBtn = document.createElement('button'); edBtn.className = 'btn'; edBtn.textContent = 'EDIT';
+    const edBtn = document.createElement('button'); edBtn.className = 'btn'; edBtn.textContent = tr('EDIT');
     edBtn.onclick = () => openEngForm(e);
-    const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = 'DEL';
+    const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = tr('DEL');
     twoStep(delBtn, async () => {
       await fetch('/api/engines/delete?id=' + encodeURIComponent(e.id), {cache:'no-store'});
       flash(); load();
@@ -1379,9 +1519,11 @@ function renderCustomEngines(c){
     box.appendChild(item);
   }
 }
+function engineFormWords(){ $('#engFormTitle').textContent = engEdit ? tr('EDIT ENGINE: {0}', engEdit.name) : tr('ADD CUSTOM SEARCH ENGINE'); }
 function openEngForm(e){
+  engEdit = e;
   engEditId = e ? e.id : '';
-  $('#engFormTitle').textContent = e ? ('EDIT ENGINE: ' + e.name) : 'ADD CUSTOM SEARCH ENGINE';
+  engineFormWords();
   $('#engName').value = e ? e.name : '';
   $('#engUrl').value = e ? (e.url || '') : '';
   $('#engErr').textContent = '';
@@ -1395,10 +1537,10 @@ $('#engSave').onclick = async () => {
   try {
     const r = await fetch('/api/engines/save', { method:'POST', body: JSON.stringify(payload), cache:'no-store' });
     const j = await r.json();
-    if(!r.ok){ $('#engErr').textContent = j.error || 'Could not save search engine.'; return; }
+    if(!r.ok){ $('#engErr').textContent = j.error || tr('Could not save search engine.'); return; }
     $('#engForm').style.display = 'none';
     flash(); load();
-  } catch(e){ $('#engErr').textContent = 'Request failed.'; }
+  } catch(e){ $('#engErr').textContent = tr('Request failed.'); }
 };
 $('#engine').onchange = async () => { await set('search', $('#engine').value); load(); };
 $('#defaultBrowser').onclick = async () => { await set('defaultBrowser', '1'); };
@@ -1410,34 +1552,34 @@ function renderUpd(cfg){
   btn.classList.remove('primary');
   st.style.color = '';
   if(cfg.incognito){
-    btn.disabled = true; btn.textContent = 'CHECK NOW';
-    st.textContent = 'Updates are disabled in incognito windows.';
+    btn.disabled = true; btn.textContent = tr('CHECK NOW');
+    st.textContent = tr('Updates are disabled in incognito windows.');
     return;
   }
   if(lastUpdState === 'checking'){
-    btn.disabled = true; btn.textContent = 'CHECKING...';
-    st.textContent = 'Checking GitHub for a newer release...';
+    btn.disabled = true; btn.textContent = tr('CHECKING...');
+    st.textContent = tr('Checking GitHub for a newer release...');
   } else if(lastUpdState === 'downloading'){
-    btn.disabled = true; btn.textContent = 'DOWNLOADING...';
-    st.textContent = 'Downloading v' + (cfg.updVersion || '') + '... ' + (cfg.updPercent || 0) + '%';
+    btn.disabled = true; btn.textContent = tr('DOWNLOADING...');
+    st.textContent = tr('Downloading v{0}... {1}%', cfg.updVersion || '', cfg.updPercent || 0);
   } else if(lastUpdState === 'ready'){
-    btn.disabled = false; btn.textContent = 'RESTART TO UPDATE'; btn.classList.add('primary');
+    btn.disabled = false; btn.textContent = tr('RESTART TO UPDATE'); btn.classList.add('primary');
     st.style.color = 'var(--success)';
-    st.textContent = 'v' + (cfg.updVersion || '') + ' is ready. Restart NeonNet to install.';
+    st.textContent = tr('v{0} is ready. Restart NeonNet to install.', cfg.updVersion || '');
   } else if(lastUpdState === 'available'){
-    btn.disabled = false; btn.textContent = 'DOWNLOAD v' + (cfg.updVersion || ''); btn.classList.add('primary');
+    btn.disabled = false; btn.textContent = tr('DOWNLOAD v{0}', cfg.updVersion || ''); btn.classList.add('primary');
     st.style.color = 'var(--accent-secondary)';
-    st.textContent = 'Version ' + (cfg.updVersion || '') + ' is available.';
+    st.textContent = tr('Version {0} is available.', cfg.updVersion || '');
   } else {
-    btn.disabled = false; btn.textContent = 'CHECK NOW';
+    btn.disabled = false; btn.textContent = tr('CHECK NOW');
     if(cfg.updResult === 'uptodate'){
       st.style.color = 'var(--success)';
-      st.textContent = 'NeonNet ' + (cfg.version || '') + ' is up to date.';
+      st.textContent = tr('NeonNet {0} is up to date.', cfg.version || '');
     } else if(cfg.updResult === 'failed'){
       st.style.color = 'var(--danger)';
-      st.textContent = 'Update check failed' + (cfg.updError ? ': ' + cfg.updError : '.');
+      st.textContent = cfg.updError ? tr('Update check failed: {0}', cfg.updError) : tr('Update check failed.');
     } else {
-      st.textContent = 'Check GitHub for a newer release.';
+      st.textContent = tr('Check GitHub for a newer release.');
     }
   }
   clearTimeout(updPoll);
@@ -1451,9 +1593,9 @@ for(const k of ['fastConnections', 'smoothStep', 'smoothTime', 'devDock', 'minFo
 $('#openDlFolder').onclick = () => { fetch('/api/downloads/folder?id=0', {cache:'no-store'}).catch(() => {}); };
 async function saveDohCustom(){
   const v = $('#dohCustom').value.trim();
-  if(v && (!/^https:\/\/[^\s]+$/i.test(v) || v.length >= 300)){ $('#dohErr').textContent = 'Must be a valid https:// URL without spaces.'; return; }
+  if(v && (!/^https:\/\/[^\s]+$/i.test(v) || v.length >= 300)){ $('#dohErr').textContent = tr('Must be a valid https:// URL without spaces.'); return; }
   $('#dohErr').textContent = '';
-  if(!(await set('dohCustom', v))) $('#dohErr').textContent = 'That DoH URL was not accepted.';
+  if(!(await set('dohCustom', v))) $('#dohErr').textContent = tr('That DoH URL was not accepted.');
   else load();
 }
 $('#dohCustomSave').onclick = saveDohCustom;
@@ -1469,9 +1611,9 @@ $('#cookie3pAdd').onclick = async () => {
 $('#cookie3pInput').addEventListener('keydown', e => { if(e.key === 'Enter') $('#cookie3pAdd').click(); });
 async function saveHome(){
   const v = $('#home').value.trim();
-  if(v && !/^(https?:\/\/|file:\/\/\/)/i.test(v)){ $('#homeErr').textContent = 'The address must start with http://, https:// or file:///'; return; }
+  if(v && !/^(https?:\/\/|file:\/\/\/)/i.test(v)){ $('#homeErr').textContent = tr('The address must start with http://, https:// or file:///'); return; }
   $('#homeErr').textContent = '';
-  if(!(await set('home', v))) $('#homeErr').textContent = 'That address was not accepted.';
+  if(!(await set('home', v))) $('#homeErr').textContent = tr('That address was not accepted.');
   else load();
 }
 // Clear browsing data: the app deletes in the background; this page polls until it is done.
@@ -1480,22 +1622,22 @@ for(const id of ['#clrCookies', '#clrCache', '#clrHistory']) $(id).onclick = () 
 if(new URLSearchParams(location.search).get('clear') === 'history'){
   $('#clrCookies').classList.remove('on'); $('#clrCache').classList.remove('on');
 }
-let clearing = false, clrArm = 0, clrLabel = 'CLEAR';
+let clearing = false, clrArm = 0;
 $('#clrGo').onclick = async () => {
   if(clearing) return;
   const cookies = $('#clrCookies').classList.contains('on'), cache = $('#clrCache').classList.contains('on'),
         history = $('#clrHistory').classList.contains('on');
   const msg = $('#clrMsg');
-  if(!cookies && !cache && !history){ msg.style.color = ''; msg.textContent = 'Tick at least one kind of data.'; return; }
+  if(!cookies && !cache && !history){ msg.style.color = ''; msg.textContent = tr('Tick at least one kind of data.'); return; }
   // Two clicks to clear: the first one arms the button for three seconds.
   const go = $('#clrGo');
   if(!clrArm){
-    clrLabel = go.textContent; go.classList.add('arm'); go.textContent = confirmLabel();
-    clrArm = setTimeout(() => { clrArm = 0; go.classList.remove('arm'); go.textContent = clrLabel; }, 3000);
+    go.classList.add('arm'); go.textContent = tr('CONFIRM?');
+    clrArm = setTimeout(() => { clrArm = 0; go.classList.remove('arm'); go.textContent = tr('CLEAR'); }, 3000);
     return;
   }
   clearTimeout(clrArm); clrArm = 0; go.classList.remove('arm');
-  msg.textContent = ''; clearing = true; $('#clrGo').disabled = true; $('#clrGo').textContent = 'CLEARING...';
+  msg.textContent = ''; clearing = true; $('#clrGo').disabled = true; $('#clrGo').textContent = tr('CLEARING...');
   try {
     const q = 'range=' + encodeURIComponent($('#clrRange').value) + '&cookies=' + (cookies ? 1 : 0) + '&cache=' + (cache ? 1 : 0) + '&history=' + (history ? 1 : 0);
     const r = await fetch('/api/cleardata/run?' + q, {cache:'no-store'});
@@ -1508,15 +1650,15 @@ $('#clrGo').onclick = async () => {
     }
     if(!st || st.state !== 2) throw new Error('timeout');
     const parts = [];
-    if(cookies) parts.push(st.cookies + ' cookie' + (st.cookies === 1 ? '' : 's') + ', site data of ' + st.sites + ' site' + (st.sites === 1 ? '' : 's'));
-    if(cache) parts.push('cache');
-    if(history) parts.push(st.history + ' history entr' + (st.history === 1 ? 'y' : 'ies'));
-    msg.style.color = 'var(--success)'; msg.textContent = 'Cleared: ' + parts.join(', ') + '.';
+    if(cookies) parts.push(tr(st.cookies === 1 ? '{0} cookie' : '{0} cookies', st.cookies), tr(st.sites === 1 ? 'site data of {0} site' : 'site data of {0} sites', st.sites));
+    if(cache) parts.push(tr('cache'));
+    if(history) parts.push(tr(st.history === 1 ? '{0} history entry' : '{0} history entries', st.history));
+    msg.style.color = 'var(--success)'; msg.textContent = tr('Cleared: {0}.', parts.join(', '));
     flash();
   } catch(e) {
-    msg.style.color = ''; msg.textContent = 'Could not clear the data.';
+    msg.style.color = ''; msg.textContent = tr('Could not clear the data.');
   }
-  clearing = false; $('#clrGo').disabled = false; $('#clrGo').textContent = inIndonesian() ? SET_STATIC_ID['CLEAR'] : 'CLEAR';
+  clearing = false; $('#clrGo').disabled = false; $('#clrGo').textContent = tr('CLEAR');
 };
 $('#homeSave').onclick = saveHome;
 $('#home').addEventListener('keydown', e => { if(e.key === 'Enter') saveHome(); });

@@ -59,14 +59,25 @@ h2{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);le
   <div id="list"></div>
 </main>
 <script>
+pageLanguage({
+  'NET // HISTORY': 'NET // RIWAYAT',
+  '90 DAYS': '90 HARI',
+  'search history (Ctrl+K)': 'cari riwayat (Ctrl+K)',
+  '> ACCESS LOG // LAST 90 DAYS': '> LOG AKSES // 90 HARI TERAKHIR',
+  'CLEAR BROWSING DATA': 'HAPUS DATA PENJELAJAHAN',
+  'Choose what to delete and for how long': 'Pilih data yang dihapus dan rentang waktunya',
+  'No history yet. Go explore the grid.': 'Belum ada riwayat. Silakan jelajahi jaringan.',
+  'Remove from history': 'Hapus dari riwayat'
+}, load);
+
 const pad = n => String(n).padStart(2, '0');
 
 function dayLabel(d){
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = new Date(d); day.setHours(0, 0, 0, 0);
   const diff = Math.round((today - day) / 86400000);
-  const date = d.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long', year:'numeric'}).toUpperCase();
-  return diff === 0 ? 'TODAY - ' + date : diff === 1 ? 'YESTERDAY - ' + date : date;
+  const date = d.toLocaleDateString(dateLocale(), {weekday:'long', day:'numeric', month:'long', year:'numeric'}).toUpperCase();
+  return diff === 0 ? tr('TODAY') + ' - ' + date : diff === 1 ? tr('YESTERDAY') + ' - ' + date : date;
 }
 
 async function load(){
@@ -76,7 +87,7 @@ async function load(){
   const list = $('#list'); list.innerHTML = '';
   if(!items.length){
     const e = document.createElement('div'); e.className = 'empty';
-    e.textContent = q ? 'No matches for "' + q + '".' : 'No history yet. Go explore the grid.';
+    e.textContent = q ? tr('No matches for "{0}".', q) : tr('No history yet. Go explore the grid.');
     list.appendChild(e); return;
   }
   let lastDay = '';
@@ -94,7 +105,7 @@ async function load(){
     const t = document.createElement('span'); t.className = 't'; t.textContent = it.title || it.url;
     const hs = document.createElement('span'); hs.className = 'h'; hs.textContent = host(it.url);
     a.append(t, hs);
-    const x = document.createElement('button'); x.className = 'x'; x.title = 'Remove from history'; x.innerHTML = '&#10005;';
+    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Remove from history'); x.innerHTML = '&#10005;';
     x.onclick = async () => {
       await fetch('/api/history/delete?id=' + it.id, {cache:'no-store'}).catch(() => {});
       row.remove();
@@ -108,11 +119,6 @@ let timer = 0;
 searchBox(load, () => { clearTimeout(timer); timer = setTimeout(load, 150); });
 
 // Clearing the history, with a period, is part of "Clear browsing data" on the settings page.
-pageLanguage(isId => {
-  $('#q').placeholder = isId ? 'cari riwayat (Ctrl+K)' : 'search history (Ctrl+K)';
-  const sub = $('.sub'); if(sub) sub.textContent = isId ? '> LOG AKSES // 90 HARI TERAKHIR' : '> ACCESS LOG // LAST 90 DAYS';
-  const clr = $('#clear'); if(clr) clr.textContent = isId ? 'HAPUS DATA PENJELAJAHAN' : 'CLEAR BROWSING DATA';
-});
 load();
 </script>
 </body>
