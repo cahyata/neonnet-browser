@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Userscript manager: loads, parses, saves, and matches .user.js scripts from
 // %LOCALAPPDATA%\NeonNet\userscripts\ so users can extend websites without Chrome's extension UI.
 #pragma once

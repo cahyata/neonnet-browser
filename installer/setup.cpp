@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // NeonNet-Setup.exe - installer for NeonNet. By default it installs for the current user only (no admin needed);
 // the user can pick another folder, or install for all users of the computer (asks for administrator rights).
 // The app folder is appended to this exe as a zip: [setup exe][zip][u64 zip size]["NEONPAK1"].

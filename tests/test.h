@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // What the tests share: a check that counts, and storage that lives in memory only.
 #pragma once
 #include "settings.h"

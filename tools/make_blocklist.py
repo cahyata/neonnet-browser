@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
 """Builds ui/blocklist.txt, the domain list behind "Block trackers and ads".
 
 Sources (all open, downloaded when this script runs):

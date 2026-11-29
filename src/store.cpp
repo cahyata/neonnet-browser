@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // History and bookmarks storage (see store.h).
 //
 // File format, one record per line, UTF-8:  <unix time ms> TAB <url> TAB <title>

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Commands and their keyboard shortcuts (see GLOSSARY.md): which commands there are, what a pressed
 // key means, and the shortcuts the user changed. What a command does is up to the caller.
 //

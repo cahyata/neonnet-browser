@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // What NeonNet's list pages share: history, bookmarks, downloads, passwords, permissions,
 // extensions and settings. A page that has <!--nn:common--> in its head gets this script and
 // common.css there (InsertCommonTags() in main.cpp), so its own style and script can build on them.

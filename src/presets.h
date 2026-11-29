@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Fixed choices that both the settings module and the code that applies them need.
 #pragma once
 #include <windows.h>

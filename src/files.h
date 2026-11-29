@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // The files NeonNet keeps its lists in (bookmarks, passwords, search engines, ...): every one
 // of them is read and written here. Two rules hold for all of them: a save never leaves half a
 // file, and what could not be read or understood is not lost.

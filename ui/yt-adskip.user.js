@@ -9,6 +9,9 @@
 // @grant        none
 // ==/UserScript==
 
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 (() => {
   'use strict';
 

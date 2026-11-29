@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the passwords module (src/passwords.h) and what it encrypts with (src/secrets.h), with
 // the real Windows encryption. Run with: build.ps1 -Test
 

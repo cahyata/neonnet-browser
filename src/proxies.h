@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // The proxy servers the user saved, in proxies.dat (secrets.h encrypts it). An entry that cannot
 // be decrypted stays in the file as it is. Which server is used, whether the tunnel is on and
 // everything about the connection is not kept here.

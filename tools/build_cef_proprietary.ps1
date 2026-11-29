@@ -1,3 +1,6 @@
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
+
 # Builds Chromium Embedded Framework (CEF) from source on Windows x64 with
 # proprietary_codecs=true and ffmpeg_branding=Chrome (H.264, AAC, MP4 support).
 #

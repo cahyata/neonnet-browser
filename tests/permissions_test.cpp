@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the permissions module (src/permissions.h). Run with: build.ps1 -Test
 
 #include "files.h"

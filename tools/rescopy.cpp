@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // rescopy <source.dll> <target.exe>
 // Replaces the icons and version info of target (the CEF bootstrap.exe renamed to
 // NeonNet.exe) with the ones compiled into source (NeonNet.dll).

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the requests module (src/requests.h): who may send a message, and where it is answered.
 // Run with: build.ps1 -Test
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the downloads module (src/downloads.h): file names and types, the fast download against a
 // server that exists only here, and the writing of the file. Run with: build.ps1 -Test
 

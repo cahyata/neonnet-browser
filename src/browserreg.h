@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 #pragma once
 // Registers NeonNet with Windows as a web browser: the URL (http, https) and file (.htm, .html ...) handlers and the
 // entry in Settings > Default apps. Shared by the app (the "Set as default browser" button) and the installer.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Websites: reading hosts, sites and origins out of addresses, and the lists of site exceptions
 // (see GLOSSARY.md). Saved passwords and site permissions use the address functions only; their
 // lists are kept elsewhere.

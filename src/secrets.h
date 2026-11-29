@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // What the saved passwords (of sites and of proxy servers) are kept in: encrypted by Windows
 // (DPAPI), so only this Windows account on this computer can read them, and written as base64.
 #pragma once

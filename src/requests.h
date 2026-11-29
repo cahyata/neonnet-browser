@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Who may send NeonNet a message, and on which thread it is answered. Messages come from NeonNet's own
 // pages (https://neonnet.ui/api/...), from the toolbar and the performance panel, and from the helper
 // scripts in web pages (process messages). The sender is described with what the browser process knows

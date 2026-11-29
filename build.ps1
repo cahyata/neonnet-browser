@@ -1,3 +1,6 @@
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
+
 # Builds NeonNet.
 #   build\app\              runnable app folder (NeonNet.exe + NeonNet.dll + Chromium runtime)
 #   dist\NeonNet-Setup.exe   installer (setup stub + zipped app folder appended)

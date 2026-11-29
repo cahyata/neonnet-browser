@@ -1,3 +1,6 @@
+/* Copyright (c) 2026 cahyata */
+/* SPDX-License-Identifier: MIT */
+
 /* The style NeonNet's list pages share: the top bar with its search box and links, the focus ring and the
    screen reader helpers. A page gets it, before its own style, with <!--nn:common--> (see common.js). */
 *{box-sizing:border-box}

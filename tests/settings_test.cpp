@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests of the settings module through its interface, with storage in memory: nothing on this
 // computer is read or changed. Run with: build.ps1 -Test
 #include "settings.h"

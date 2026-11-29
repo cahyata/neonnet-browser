@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // NeonNet's settings: every single choice the user makes that is remembered (see GLOSSARY.md).
 // This module is their only owner. settings.cpp has one table row per setting, which says its
 // name on the settings page, its name in storage, its type, its default, the allowed values and

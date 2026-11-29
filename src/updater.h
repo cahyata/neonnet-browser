@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 #pragma once
 // Self-update helpers: HTTPS download (WinHTTP), GitHub release parsing, SHA-256.
 // No CEF dependencies, so this file can also be compiled into small test tools.

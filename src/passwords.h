@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // The saved logins of websites, and the sites the user wants none saved for, in passwords.dat
 // (secrets.h encrypts it). An entry that cannot be decrypted stays in the file as it is.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 #include "secrets.h"
 #include <windows.h>
 #include <wincrypt.h>

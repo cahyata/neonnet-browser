@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the files module (src/files.h), with real files in a folder under %TEMP%.
 // Run with: build.ps1 -Test
 

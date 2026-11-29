@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests of the sites module through its interface, with storage in memory.
 // Run with: build.ps1 -Test
 #include "sites.h"

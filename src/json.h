@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // JSON text for the answers NeonNet's own pages read.
 #pragma once
 #include <windows.h>

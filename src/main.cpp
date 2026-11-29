@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // NeonNet - synthwave / cyber-HUD themed browser for Windows.
 //
 // Built as NeonNet.dll and started by CEF's sandbox bootstrap (bootstrap.exe

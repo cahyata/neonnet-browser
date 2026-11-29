@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // History and bookmarks: kept in memory, saved as UTF-8 text files in the NeonNet data
 // folder. Every function is thread-safe (the UI thread records visits, the IO thread
 // serves the neonnet.ui pages that list and edit them).

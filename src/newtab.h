@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // What the new tab page keeps in newtab.dat: the quick note and the speed dial links.
 //
 // Everything is safe on any thread, except Load(), which comes before anything else.

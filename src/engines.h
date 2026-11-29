@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Search engines for text typed in the address bar: the built-in ones, the user's own (saved in
 // engines.dat) and which one is chosen.
 //

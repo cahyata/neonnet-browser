@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // What each site may do (camera, location, ...): allow, block, or no answer yet, kept per origin
 // in sitepermissions.txt. The lock icon in the address bar and neonnet://permissions change them.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Process memory and CPU figures for the performance panel. Plain Win32, no CEF: the browser
 // process and every process it started (renderers, GPU, network, utility) are looked up with a
 // process snapshot, so nothing here depends on how Chromium names or numbers them.

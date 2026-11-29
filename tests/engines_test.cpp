@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the engines module (src/engines.h). Run with: build.ps1 -Test
 
 #include "engines.h"

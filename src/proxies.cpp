@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 #include "proxies.h"
 #include "files.h"
 #include "json.h"

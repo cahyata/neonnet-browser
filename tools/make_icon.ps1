@@ -1,3 +1,6 @@
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
+
 # Generates src\neonnet.ico (PNG-compressed entries, 16..256 px) with System.Drawing.
 param([string]$Out = "$PSScriptRoot\..\src\neonnet.ico")
 Add-Type -AssemblyName System.Drawing

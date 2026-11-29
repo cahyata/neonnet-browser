@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Tests for the newtab module (src/newtab.h). The app reads JSON with CEF; here a document is
 // handed over ready made. Run with: build.ps1 -Test
 

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
+
 # Downloads the Chromium Embedded Framework build pinned in cef_version.txt
 # (Windows 64-bit "minimal" distribution) into third_party\cef.
 # The SHA-1 published in the official build index is verified before extracting.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 #include "userscripts.h"
 #include "files.h"
 #include "resource.h"

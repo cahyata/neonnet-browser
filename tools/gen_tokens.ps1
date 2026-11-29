@@ -1,3 +1,6 @@
+# Copyright (c) 2026 cahyata
+# SPDX-License-Identifier: MIT
+
 # Generates ui/tokens.css from design/tokens.json.
 # Usage: powershell -ExecutionPolicy Bypass -File tools\gen_tokens.ps1
 # build.ps1 runs this first, so ui/tokens.css is always in step with design/tokens.json.

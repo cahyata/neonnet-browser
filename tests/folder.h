@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Real files for the tests that need them: a folder of their own under %TEMP%.
 #pragma once
 #include <windows.h>

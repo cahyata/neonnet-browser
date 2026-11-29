@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Downloads: the rules for file names and types, and the fast download, which fetches one file in parts
 // over several connections. No CEF and no window code: the network and what the user sees are connected
 // from outside, and so can the disk be. Tests: tests/downloads_test.cpp.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 cahyata
+// SPDX-License-Identifier: MIT
+
 // Crash report writer: installs an unhandled-exception filter (and abort handler) in the
 // browser process that writes %LOCALAPPDATA%\NeonNet\crash.log so failures can be diagnosed
 // without a debugger. Loads dbghelp.dll dynamically only when a crash happens.
