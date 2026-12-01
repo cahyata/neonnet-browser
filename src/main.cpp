@@ -1972,8 +1972,16 @@ static void RestoreTab(Tab* t) {
 }
 
 static void CloseTab(int id) {
+    Tab* t = FindTab(id);
+    if (!t) return;
+    if (t->browser && !g.closing) {
+        // Ask the browser first: a beforeunload prompt lets the user choose Stay, in which case
+        // OnBeforeClose never fires and the tab must stay intact and visible.
+        t->browser->GetHost()->CloseBrowser(false);
+        return;
+    }
     const tabs::Closed closed = g.strip.Close(id);   // holds the tab until this function ends
-    Tab* t = static_cast<Tab*>(closed.tab.get());
+    t = static_cast<Tab*>(closed.tab.get());
     if (!t) return;
     if (!g.closing) {
         std::wstring u = DisplayUrl(t);
@@ -1981,11 +1989,6 @@ static void CloseTab(int id) {
             g.closed.push_back({ u, closed.index, t->pinned(), t->workspace() });
             if (g.closed.size() > 25) g.closed.erase(g.closed.begin());
         }
-    }
-    if (t->browser) {
-        HWND w = t->browser->GetHost()->GetWindowHandle();
-        if (w) ShowWindow(w, SW_HIDE);
-        t->browser->GetHost()->CloseBrowser(false);
     }
     Follow(closed.change);
 }
@@ -2435,7 +2438,11 @@ private:
 class RequestOfBrowser : public webrules::RequestFacts {
 public:
     RequestOfBrowser(CefRefPtr<CefBrowser>& browser, CefRefPtr<CefRequest>& request) : browser_(browser), request_(request) {}
-    std::string PageAddress() override { return browser_->GetMainFrame() ? browser_->GetMainFrame()->GetURL().ToString() : ""; }
+    std::string PageAddress() override {
+        std::string first = request_->GetFirstPartyForCookies().ToString();
+        if (!first.empty()) return first;
+        return browser_->GetMainFrame() ? browser_->GetMainFrame()->GetURL().ToString() : "";
+    }
     std::string Referrer() override { return request_->GetReferrerURL().ToString(); }
 private:
     CefRefPtr<CefBrowser>& browser_;
