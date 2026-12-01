@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ## [Unreleased]
 
 ### Fixes
+- A `workspaces.txt` file missing its counts line no longer drops its first workspace on the next save, and keeps a `.bad` backup.
 - A pop-up that a web page opened (a link that asks for a new window, or `window.open`) always landed in workspace 1, even while you were in another one: it appeared on screen but not in the tab strip. It opens in the workspace you are in now.
 - Moving one of the two tabs of **Split View** to another workspace left **Split View** on, with one of the tabs belonging to a workspace you had left. Moving one of them now closes **Split View**.
 - Advertising and tracking requests were not blocked on a site whose address only begins like NeonNet's own pages, such as `neonnet.ui.example.com`.

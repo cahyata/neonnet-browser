@@ -140,16 +140,24 @@ void WorkspacesRead() {
     // a header with CRLF: the first line keeps its carriage return and is not the header
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\r\n2\t3\r\n1\t◆\t#00e5ff\tMAIN\r\n")), "h0 u0 a1 n2 list:");
 
-    // the counts line has no tab: not understood, but the workspace lines after it are read
+    // the counts line has no tab or non-digits: not understood, not consumed, and the workspace lines are read
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n5\n1\t◆\t#00e5ff\tMAIN\n")),
          "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
-    // the numbers: a counts line that is not numbers keeps the defaults; the rules are "above 0" and "above 1"
+    SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n1\t◆\t#00e5ff\tMAIN\n")),
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n5\tabc\n1\t◆\t#00e5ff\tMAIN\n")),
-         "h1 u1 a5 n2 list: [1|◆|#00e5ff|MAIN]");
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n0\t-7\n1\t◆\t#00e5ff\tMAIN\n")),
-         "h1 u1 a1 n2 list: [1|◆|#00e5ff|MAIN]");
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n3\t9x\n1\t◆\t#00e5ff\tMAIN\n")),
-         "h1 u1 a3 n9 list: [1|◆|#00e5ff|MAIN]");
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
+    SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n1\t2\t3\n1\t◆\t#00e5ff\tMAIN\n")),
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
+    SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n\t2\n1\t◆\t#00e5ff\tMAIN\n")),
+         "h1 u0 a1 n2 list: [1|◆|#00e5ff|MAIN]");
+    // valid digit runs keep the defaults when below 1 or 2, and ignore a trailing '\r'
+    SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n0\t1\n1\t◆\t#00e5ff\tMAIN\n")),
+         "h1 u1 a1 n2 list: [1|◆|#00e5ff|MAIN]");
     SAME(ShowWs(session::ReadWorkspaces("NEONNET-WORKSPACES 1\n2\t3\r\n1\t◆\t#00e5ff\tMAIN\r\n")),
          "h1 u1 a2 n3 list: [1|◆|#00e5ff|MAIN]");
 

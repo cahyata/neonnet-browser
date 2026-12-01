@@ -85,16 +85,21 @@ WorkspacesRead ReadWorkspaces(const std::string& data) {
         r.header = true;
         size_t nl2 = data.find('\n', ++pos);
         if (nl2 != std::string::npos) {
-            const std::string hdr = data.substr(pos, nl2 - pos);
+            std::string hdr = data.substr(pos, nl2 - pos);
+            if (!hdr.empty() && hdr.back() == '\r') hdr.pop_back();
             const size_t tb = hdr.find('\t');
-            if (tb != std::string::npos) {
+            auto digits = [](std::string_view s) {
+                return !s.empty() && std::all_of(s.begin(), s.end(), [](unsigned char c) { return c >= '0' && c <= '9'; });
+            };
+            if (tb != std::string::npos && digits(std::string_view(hdr).substr(0, tb)) &&
+                digits(std::string_view(hdr).substr(tb + 1))) {
                 const int aw = ToInt(hdr.substr(0, tb));
                 const int nw = ToInt(hdr.substr(tb + 1));
                 if (aw > 0) r.ws.active = aw;
                 if (nw > 1) r.ws.next = nw;
                 understood = true;
+                pos = nl2 + 1;
             }
-            pos = nl2 + 1;
         }
         for (; pos < data.size() && list.size() < tabs::MAX_WORKSPACES;) {
             size_t e = data.find('\n', pos);
