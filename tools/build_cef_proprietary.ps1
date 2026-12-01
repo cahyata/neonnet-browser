@@ -7,7 +7,9 @@
 # Requirements:
 #   - ~160-200 GB free disk space on -WorkDir drive (short path recommended, e.g. C:\cef-build)
 #   - 16-32+ GB RAM
-#   - Visual Studio 2022/2026 with Desktop C++ + Windows 10/11 SDK + ATL/MFC
+#   - Visual Studio 2022/2026 with Desktop C++ + ATL/MFC
+#   - The Windows SDK version Chromium asks for (SDK_VERSION in src\build\vs_toolchain.py;
+#     10.0.28000.0 for Chromium 158), including "Debugging Tools for Windows"
 #   - Git & Python 3 in PATH
 #
 # Usage:
@@ -75,8 +77,16 @@ if (-not $BuildOnly -or -not (Test-Path $automate)) {
 # 3. Configure environment for local VS toolchain + proprietary codecs
 $env:PATH = "$depotTools;$env:PATH"
 $env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'
-$env:GN_DEFINES = 'is_official_build=true proprietary_codecs=true ffmpeg_branding=Chrome'
+# Low symbol levels: full symbols can run the libcef link out of memory and take far more disk.
+$env:GN_DEFINES = 'is_official_build=true proprietary_codecs=true ffmpeg_branding=Chrome symbol_level=1 blink_symbol_level=0 v8_symbol_level=0'
+# Chromium looks for VS 2026 under %ProgramFiles% only; point it at Build Tools installed under (x86).
+$buildTools = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\18\BuildTools"
+if (-not $env:vs2026_install -and -not (Test-Path "$env:ProgramFiles\Microsoft Visual Studio\18") -and (Test-Path $buildTools)) {
+    $env:vs2026_install = $buildTools
+}
 $env:CEF_ARCHIVE_FORMAT = 'tar.bz2'
+# Only the configuration that gets built: CEF would also generate x86, which needs its own PGO profile.
+$env:GN_OUT_CONFIGS = 'Release_GN_x64'
 
 # 4. Run CEF automated build (release minimal x64 only, no debug/symbols/docs/history)
 if ($DownloadOnly) {
