@@ -9,6 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Moving one of the two tabs of **Split View** to another workspace left **Split View** on, with one of the tabs belonging to a workspace you had left. Moving one of them now closes **Split View**.
 - Advertising and tracking requests were not blocked on a site whose address only begins like NeonNet's own pages, such as `neonnet.ui.example.com`.
 - When one download ended, the progress of another one still running disappeared from the status bar and the toolbar until its next progress report.
+- Advertising and tracking requests were not blocked on the first web page opened from the new tab page.
+- Opening a new tab while **Split View** was active kept **Split View** on screen, hiding the new tab.
+- Choosing **Stay** on a page's "Leave this site?" prompt when closing a tab removed the tab from the strip while leaving the page alive and hidden.
 
 ## [1.11.2] - 2026-11-29
 

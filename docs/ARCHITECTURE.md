@@ -435,7 +435,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 | Title, URL, loading, back/forward | `OnTitleChange`, `OnAddressChange`, `OnLoadingStateChange` → `SendState()` |
 | Load failure | `OnLoadError` (except `ERR_ABORTED`) loads the "SIGNAL LOST" page as a `data:` URL. The failed URL is kept in `errorUrl`, so the address bar keeps showing it and reload retries it. |
 | Renderer crash | `OnRenderProcessTerminated` shows the same page |
-| Closing a tab | `CloseTab()` hides the browser, then calls `CloseBrowser(false)`, so the page's `onbeforeunload` still runs |
+| Closing a tab | `CloseTab()` calls `CloseBrowser(false)` first so `onbeforeunload` can keep the tab if the user chooses Stay; `OnBeforeClose()` then clears `t->browser` and calls `CloseTab()` to remove the tab from the strip |
 | The page calls `window.close()` | `OnBeforeClose` removes the tab |
 | The last tab of the workspace on screen is closed | A new tab is created right away, so the window is never empty |
 
