@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ## [Unreleased]
 
 ### Security
+- The browser engine moved from Chromium 156.0.8078.88 to 158.0.8127.89 (Chromium Embedded Framework 158.0.6). This brings Chrome's security fixes since that version, among them one for CVE-2026-125350, which Google reported as being exploited.
 - A web page could read the password saved for its own site without anyone clicking anything, so any script running on that site could take it. A page can no longer reach the list of saved passwords or click it itself.
 - A web page could make NeonNet download a video or audio file and open it in your media player on its own. That now needs a real click on the page.
 - Files from fast (multi-connection) downloads were not marked as coming from the internet, so Windows ran downloaded programs without its SmartScreen warning and Office did not block their macros. They are marked now. Files downloaded with NeonNet 1.10.0 to 1.11.1 stay unmarked.

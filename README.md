@@ -9,7 +9,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/cahyata/neonnet-browser?style=flat-square&color=ff2e97&label=release)](https://github.com/cahyata/neonnet-browser/releases/latest)
 ![Windows 10 and 11, 64-bit](https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-00bcd4?style=flat-square)
-![Chromium 156](https://img.shields.io/badge/Chromium-156-4285f4?style=flat-square&logo=googlechrome&logoColor=white)
+![Chromium 158](https://img.shields.io/badge/Chromium-158-4285f4?style=flat-square&logo=googlechrome&logoColor=white)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599c?style=flat-square&logo=cplusplus&logoColor=white)
 [![MIT license](https://img.shields.io/badge/license-MIT-ffd166?style=flat-square)](LICENSE)
 
