@@ -1449,13 +1449,13 @@ static std::string ThemeRuleCss() {
     if (On(Setting::HighContrast)) {
         css += light ? ":root:not(.incog){--accent-primary:#0000cc;--accent-primary-soft:#0000ff;--accent-secondary:#004488;--accent-primary-rgb:0,0,204;--accent-secondary-rgb:0,68,136;}"
                      : ":root:not(.incog){--accent-primary:#ffff00;--accent-primary-soft:#ffff80;--accent-secondary:#00ffff;--accent-primary-rgb:255,255,0;--accent-secondary-rgb:0,255,255;}";
-        css += "body::after{display:none!important;}";
     }
     if (On(Setting::ReducedMotion)) {
-        css += "html{scroll-behavior:auto!important;}body::after{display:none!important;}"
+        css += "html{scroll-behavior:auto!important;}"
                "*,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;"
                "transition-duration:0.001ms!important;scroll-behavior:auto!important;}";
     }
+    if (!pageeffects::ScanlinesOn(PageEffectsNow())) css += "body::after,#scan{display:none!important;}";
     return css;
 }
 
@@ -1759,8 +1759,10 @@ static std::wstring ErrorPageUrl(const std::wstring& url, int code) {
         std::wstring(light ? L"#63558a" : L"#8a6fc0") + L";word-break:break-all;margin:14px 0 22px}"
         L"button{font:bold 14px 'Cascadia Mono',Consolas,monospace;background:" + std::wstring(light ? L"#b7216c" : L"#ff2e97") +
         L";color:" + std::wstring(light ? L"#ffffff" : L"#12062c") + L";border:0;padding:9px 22px;cursor:pointer}"
-        L"button:hover{background:" + std::wstring(light ? L"#006d7a" : L"#00e5ff") + L"}"
-        L"body::after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}"
+        L"button:hover{background:" + std::wstring(light ? L"#006d7a" : L"#00e5ff") + L"}" +
+        std::wstring(pageeffects::ScanlinesOn(PageEffectsNow())
+            ? L"body::after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}"
+            : L"") +
         L"</style></head><body><div class='b'><h1>SIGNAL LOST</h1><div class='y'>&gt; ";
     h += HtmlEsc(ErrorText(code));
     h += L"</div><div class='u' id='u' data-url=\"" + HtmlEsc(url) + L"\">" + HtmlEsc(url) + L"</div>";
@@ -6953,6 +6955,7 @@ static void OnSettingChanged(Setting id) {
     const bool on = settings::Flag(id);
     switch (id) {
     case Setting::Scanlines:
+        BroadcastThemeAccent();
         ApplySettingToTabs(id);
         SendState();
         InvalidateStatus();
