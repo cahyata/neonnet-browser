@@ -2173,17 +2173,24 @@ static void UpdateWorkspace(int wsId, std::wstring name, std::wstring icon, std:
 static void MoveTabToWorkspace(int tabId, int wsId) {
     Tab* t = FindTab(tabId);
     if (!t || !FindWs(wsId) || t->wsId == wsId) return;
+    // IsSplitActive() needs both panes to exist: decide this before the tab leaves the workspace.
+    bool wasPane = IsSplitActive() && (tabId == g.splitLeft || tabId == g.splitRight);
     int oldWs = t->wsId;
     t->wsId = wsId;
+    if (wasPane) { g.splitLeft = 0; g.splitRight = 0; }   // a pane cannot stay on screen from another workspace
     if (Workspace* dst = FindWs(wsId)) dst->activeTabId = tabId;
     if (tabId == g.active) {
         int nextInOld = 0;
         for (auto& o : g.tabs) if (o->wsId == oldWs) { nextInOld = o->id; break; }
         if (nextInOld) SelectTab(nextInOld, true);
         else CreateTab(NEWTAB, true);
+    } else if (wasPane) {
+        Layout();
+        SendState();
     } else {
         SendState();
     }
+    if (wasPane) { ApplyBackgroundLimit(); ApplyNetworkLimit(); }   // it is a background tab now
 }
 
 static void DeleteWorkspace(int wsId) {
@@ -2869,6 +2876,7 @@ public:
         auto tab = std::make_unique<Tab>();
         int id = tab->id = g.nextId++;
         tab->url = target_url.ToWString();
+        tab->wsId = g.activeWs;
         tab->webOpened = !ownOpener;
         int at = IndexOf(g.active);
         if (at < 0) g.tabs.push_back(std::move(tab));
