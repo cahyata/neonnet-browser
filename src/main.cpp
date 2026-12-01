@@ -2427,6 +2427,8 @@ static bool ReplacedByNeonNet(const std::wstring& label) {
         L"open link in new tab", L"open link in new window", L"open link in incognito window",
         L"open image in new tab", L"open video in new tab", L"open audio in new tab", L"view page source", L"inspect",
         L"language settings", L"cast\x2026", L"cast...",
+        L"import passwords",           // opens Chromium's password manager
+        L"use enhanced spell check",   // a Google service
     };
     for (auto* e : exact) if (l == e) return true;
     return l.rfind(L"search ", 0) == 0 || l.rfind(L"create qr", 0) == 0 || l.rfind(L"send to your", 0) == 0 ||
@@ -6912,6 +6914,9 @@ public:
         // Other software (download managers, antivirus) registers Chrome extensions system-wide;
         // Chromium would load them and open their pages as stray Chrome-style windows.
         cl->AppendSwitch("disable-extensions");
+        // That switch leaves Chromium's own component extensions on, such as "Gemini in Chrome",
+        // which Google pages may talk to. The PDF viewer has no background page and stays.
+        cl->AppendSwitch("disable-component-extensions-with-background-pages");
         cl->AppendSwitch("no-default-browser-check");
         cl->AppendSwitch("no-first-run");
         // Trim unused Chromium background services (NeonNet has its own updater and ad blocker).

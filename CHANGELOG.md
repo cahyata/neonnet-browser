@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - The properties of `NeonNet.exe` and of the installer show the copyright line (**Details** tab).
 
 ### Fixes
+- The new engine's "Gemini in Chrome" component is not loaded.
+- The right-click menu of a text box no longer offers **Import passwords**, which opened a separate Chromium window with Chromium's own password manager, or **Use enhanced spell check**, a Google service.
 - The user name and password of a proxy profile were never sent to the proxy server, so a proxy that asks for them did not work. HTTP and HTTPS proxies get them now (the browser engine cannot log in to a SOCKS5 server). A site that asks for a login of its own now shows its own page instead of SIGNAL LOST; NeonNet still cannot sign in to it.
 - Passwords, bookmarks, history and the other lists NeonNet saves could be lost for good: when a file could not be read at start-up (held by another program, or damaged), NeonNet treated the list as empty and wrote over the file at the next change. A file that cannot be opened is now left alone and NeonNet says so; one it cannot fully understand is copied to `.bad` first.
 - Saved passwords and proxy profiles that Windows could not decrypt were deleted at the next change. They stay in the file now.
