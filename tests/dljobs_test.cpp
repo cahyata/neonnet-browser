@@ -7,6 +7,7 @@
 #include "dljobs.h"
 #include "test.h"
 #include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -24,11 +25,13 @@ struct FakeBeforeCb : public BeforeCallback {
     }
 };
 
+// The module destroys its callbacks and disks, often right after calling them: what was called is
+// counted apart from them, so a test can still read it.
+struct ItemCalls { int cancels = 0, resumes = 0; };
 struct FakeItemCb : public ItemCallback {
-    int cancels = 0;
-    int resumes = 0;
-    void Cancel() override { cancels++; }
-    void Resume() override { resumes++; }
+    std::shared_ptr<ItemCalls> calls = std::make_shared<ItemCalls>();
+    void Cancel() override { calls->cancels++; }
+    void Resume() override { calls->resumes++; }
 };
 
 struct FakeProbe : public Probe {
@@ -50,16 +53,14 @@ struct FakeNetwork : public downloads::Network {
     void Cancel(int request) override { canceled.push_back(request); }
 };
 
+struct DiskCalls { int writes = 0, finishes = 0, aborts = 0, waits = 0; };
 struct FakeDisk : public DiskHandle {
-    int writes = 0;
-    int finishes = 0;
-    int aborts = 0;
-    int waits = 0;
+    std::shared_ptr<DiskCalls> calls = std::make_shared<DiskCalls>();
     bool waitResult = true;
-    void Write(long long, std::vector<char>) override { writes++; }
-    void Finish() override { finishes++; }
-    void Abort() override { aborts++; }
-    bool Wait() override { waits++; return waitResult; }
+    void Write(long long, std::vector<char>) override { calls->writes++; }
+    void Finish() override { calls->finishes++; }
+    void Abort() override { calls->aborts++; }
+    bool Wait() override { calls->waits++; return waitResult; }
 };
 
 struct FakeHost : public Host {
@@ -97,7 +98,7 @@ struct FakeHost : public Host {
     };
     std::map<unsigned, StoreEntry> store;
     std::map<unsigned, FakeNetwork*> networks;
-    std::map<unsigned, FakeDisk*> disks;
+    std::map<unsigned, std::shared_ptr<DiskCalls>> disks;
     bool waitResultForNewDisk = true;
 
     uint64_t NowMs() override { return nowMs; }
@@ -144,7 +145,7 @@ struct FakeHost : public Host {
     std::unique_ptr<DiskHandle> CreateDisk(unsigned cefId, const std::wstring&) override {
         auto d = std::make_unique<FakeDisk>();
         d->waitResult = waitResultForNewDisk;
-        disks[cefId] = d.get();
+        disks[cefId] = d->calls;
         return d;
     }
 
@@ -219,7 +220,7 @@ void DirectCefFallbackAndCompletion() {
     CHECK(jobs.CurrentStatus().active);
 
     auto itemCb = std::make_unique<FakeItemCb>();
-    FakeItemCb* rawItem = itemCb.get();
+    const auto item = itemCb->calls;
     DownloadUpdate upd;
     upd.cefId = 1;
     upd.url = L"https://example.com/a.zip";
@@ -236,7 +237,7 @@ void DirectCefFallbackAndCompletion() {
 
     // Cancel via Jobs::Cancel asks CEF's ItemCallback
     CHECK(jobs.Cancel(1));
-    CHECK(rawItem->cancels == 1);
+    CHECK(item->cancels == 1);
 
     upd.inProgress = false;
     upd.complete = true;
@@ -262,21 +263,21 @@ void SavePromptAndCancelDuringQuestion() {
     CHECK(cbDestroyed == 0);
 
     auto item1 = std::make_unique<FakeItemCb>();
-    FakeItemCb* rawItem1 = item1.get();
+    const auto calls1 = item1->calls;
     DownloadUpdate upd1;
     upd1.cefId = 10;
     upd1.inProgress = true;
     jobs.OnDownloadUpdated(upd1, std::move(item1));
-    CHECK(rawItem1->cancels == 0);
+    CHECK(calls1->cancels == 0);
 
     jobs.SavePathChosen(10, L"", false);
     CHECK(cbDestroyed == 1);
-    CHECK(rawItem1->cancels == 1);
+    CHECK(calls1->cancels == 1);
     // Late OnDownloadUpdated for an owned/canceled id must cancel again
     auto late1 = std::make_unique<FakeItemCb>();
-    FakeItemCb* rawLate1 = late1.get();
+    const auto lateCalls = late1->calls;
     jobs.OnDownloadUpdated(upd1, std::move(late1));
-    CHECK(rawLate1->cancels == 1);
+    CHECK(lateCalls->cancels == 1);
 
     // 2. Jobs::Cancel during AskingSave
     int cb2Destroyed = 0;
@@ -303,12 +304,12 @@ void ProbeToFastTransferAndCancel() {
     CHECK(cbDestroyed == 0);
 
     auto itemCb = std::make_unique<FakeItemCb>();
-    FakeItemCb* rawItem = itemCb.get();
+    const auto item = itemCb->calls;
     DownloadUpdate upd;
     upd.cefId = 20;
     upd.inProgress = true;
     jobs.OnDownloadUpdated(upd, std::move(itemCb));
-    CHECK(rawItem->cancels == 0);   // still probing
+    CHECK(item->cancels == 0);   // still probing
 
     // 3xx redirect before complete is ignored
     jobs.OnProbeResponse(20, 302, L"", L"https://cdn.example.com/big.iso", false);
@@ -318,7 +319,7 @@ void ProbeToFastTransferAndCancel() {
     jobs.OnProbeResponse(20, 206, L"bytes 0-0/1048576", L"https://cdn.example.com/big.iso", false);
     CHECK(host.probeCancels == 1);
     CHECK(cbDestroyed == 1);
-    CHECK(rawItem->cancels == 1);
+    CHECK(item->cancels == 1);
     CHECK(host.networks.count(20) == 1);
     CHECK(host.disks.count(20) == 1);
     CHECK(!host.networks[20]->requests.empty());
@@ -351,14 +352,14 @@ void ProbeCancelAndProbeFallback() {
     req.callback = std::make_unique<FakeBeforeCb>(&cbDestroyed);
     jobs.OnBeforeDownload(std::move(req));
     auto itemCb = std::make_unique<FakeItemCb>();
-    FakeItemCb* rawItem = itemCb.get();
+    const auto item = itemCb->calls;
     DownloadUpdate upd;
     upd.cefId = 31;
     upd.inProgress = true;
     jobs.OnDownloadUpdated(upd, std::move(itemCb));
     jobs.OnProbeResponse(31, 200, L"", L"", true);
     CHECK(cbDestroyed == 1);
-    CHECK(rawItem->resumes == 1);
+    CHECK(item->resumes == 1);
     CHECK(host.networks.empty());
 }
 
@@ -371,7 +372,7 @@ void FastTransferCompleteViaDiskWritten() {
     jobs.OnBeforeDownload(MakeReq(40, L"https://example.com/movie.bin", L"movie.bin", L"application/octet-stream", size));
     jobs.OnProbeResponse(40, 206, L"bytes 0-0/524288", L"", false);
     FakeNetwork* net = host.networks[40];
-    FakeDisk* disk = host.disks[40];
+    const auto disk = host.disks[40];
     CHECK(net != nullptr && disk != nullptr);
     CHECK(net->requests.size() == 2);
 
@@ -394,7 +395,7 @@ void FastTransferCompleteViaDiskWritten() {
     jobs.OnBeforeDownload(MakeReq(41, L"https://example.com/fin.bin", L"fin.bin", L"application/octet-stream", size));
     jobs.OnProbeResponse(41, 206, L"bytes 0-0/524288", L"", false);
     FakeNetwork* net41 = host.networks[41];
-    FakeDisk* disk41 = host.disks[41];
+    const auto disk41 = host.disks[41];
     for (size_t i = 0; i < 2; i++) {
         auto r = net41->requests[i];
         std::vector<char> buf((size_t)(r.to - r.from + 1), 'b');
@@ -509,7 +510,7 @@ void UnplayableMediaPrompt() {
     CHECK(jobs.HasActiveTemp());
 }
 
-void KnownStatusLineBugPreserved() {
+void TheStatusLineKeepsARunningDownload() {
     FakeHost host;
     host.fastEnabled = false;
     Jobs jobs(host);
@@ -525,14 +526,30 @@ void KnownStatusLineBugPreserved() {
     jobs.OnDownloadUpdated(u, nullptr);
     CHECK(jobs.CurrentStatus().active);
 
-    // Completing 81 sets active=false even though 80 is still running
+    // 81 ends while 80 still runs: the line stays with 80
     DownloadUpdate u2;
     u2.cefId = 81;
     u2.fullPath = L"C:\\Downloads\\b.zip";
     u2.complete = true;
     jobs.OnDownloadUpdated(u2, nullptr);
-    CHECK(!jobs.CurrentStatus().active);
-    CHECK(jobs.CurrentStatus().text == L"DOWNLOADED b.zip");
+    CHECK(jobs.CurrentStatus().active && jobs.CurrentStatus().pct == 50);
+    CHECK(jobs.CurrentStatus().text == L"DOWNLOADING a.zip 50%");
+
+    // so does a canceled one
+    jobs.OnBeforeDownload(MakeReq(82, L"https://example.com/c.zip", L"c.zip", L"application/zip", 100));
+    DownloadUpdate u3;
+    u3.cefId = 82;
+    u3.fullPath = L"C:\\Downloads\\c.zip";
+    u3.canceled = true;
+    jobs.OnDownloadUpdated(u3, nullptr);
+    CHECK(jobs.CurrentStatus().active && jobs.CurrentStatus().text == L"DOWNLOADING a.zip 50%");
+
+    // the last one ends as before
+    u.inProgress = false;
+    u.complete = true;
+    jobs.OnDownloadUpdated(u, nullptr);
+    CHECK(!jobs.CurrentStatus().active && jobs.CurrentStatus().pct == 100);
+    CHECK(jobs.CurrentStatus().text == L"DOWNLOADED a.zip");
 }
 
 // A download handed back to Chromium can be canceled before Chromium reports it again.
@@ -542,7 +559,7 @@ void CancelRightAfterFallback() {
     Jobs jobs(host);
 
     auto itemCb = std::make_unique<FakeItemCb>();
-    FakeItemCb* item = itemCb.get();
+    const auto item = itemCb->calls;
     DownloadUpdate first;   // Chromium may report a download before it asks where it goes
     first.cefId = 90;
     first.inProgress = true;
@@ -602,7 +619,7 @@ void DlJobsTests() {
     CloseAllCancelsProbingAndLeavesCef();
     TempMediaLifecycleAndSweep();
     UnplayableMediaPrompt();
-    KnownStatusLineBugPreserved();
+    TheStatusLineKeepsARunningDownload();
     CancelRightAfterFallback();
     SweepWhileTheCopyIsOpened();
     SeqCounter();

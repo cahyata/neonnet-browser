@@ -295,6 +295,8 @@ void Jobs::ReportFastProgress(const std::shared_ptr<Job>& job, bool force) {
     dlPct_ = pct;
     statusText_ = (conns > 1 ? (L"TURBO [" + std::to_wstring(conns) + L"x] ") : L"DOWNLOADING ") +
                   job->name + L" " + std::to_wstring(pct) + L"%";
+    job->progressText = statusText_;
+    job->progressPct = pct;
     seq_.fetch_add(1);
     host_.NotifyUi(true);
 }
@@ -317,6 +319,7 @@ void Jobs::FinalizeFast(const std::shared_ptr<Job>& job, StoreState finalState) 
         dlPct_ = 0;
         statusText_.clear();
     }
+    ShowRunning();
     seq_.fetch_add(1);
     host_.SaveNow();
     host_.ScheduleSave();
@@ -373,15 +376,22 @@ void Jobs::OnDownloadUpdated(const DownloadUpdate& upd, std::unique_ptr<ItemCall
         statusText_ = L"DOWNLOADED " + name;
         dlActive_ = false;
         dlPct_ = 100;
+        ShowRunning();
     } else if (upd.canceled || upd.interrupted) {
         statusText_.clear();
         dlActive_ = false;
         dlPct_ = 0;
+        ShowRunning();
     } else if (upd.inProgress && !name.empty()) {
         const int pct = std::max(0, upd.percentComplete);
         dlActive_ = true;
         dlPct_ = pct;
         statusText_ = L"DOWNLOADING " + name + L" " + std::to_wstring(pct) + L"%";
+        auto running = jobs_.find(upd.cefId);
+        if (running != jobs_.end() && running->second) {
+            running->second->progressText = statusText_;
+            running->second->progressPct = pct;
+        }
     }
     seq_.fetch_add(1);
     host_.NotifyUi(true);
@@ -393,6 +403,7 @@ void Jobs::HandleTempUpdate(const std::shared_ptr<Job>& job, const DownloadUpdat
     if (upd.complete) {
         jobs_.erase(upd.cefId);
         statusText_.clear();
+        ShowRunning();
         const std::wstring openPath = upd.fullPath.empty() ? tmpPath : upd.fullPath;
         // noted first: opening can run the message loop, and with it a sweep
         tempOpened_[openPath] = host_.NowMs();
@@ -401,12 +412,24 @@ void Jobs::HandleTempUpdate(const std::shared_ptr<Job>& job, const DownloadUpdat
     } else if (upd.canceled || upd.interrupted) {
         jobs_.erase(upd.cefId);
         statusText_.clear();
+        ShowRunning();
         host_.DeleteTempFile(tmpPath);
     } else {
         if (cb) job->itemCb = std::move(cb);
         statusText_ = L"PREPARING " + name + L" " + std::to_wstring(std::max(0, upd.percentComplete)) + L"%";
     }
     host_.NotifyUi(false);
+}
+
+// A copy for the system player has no progress text here: it is not a download the list shows.
+void Jobs::ShowRunning() {
+    for (const auto& kv : jobs_) {
+        if (!kv.second || kv.second->progressText.empty()) continue;
+        statusText_ = kv.second->progressText;
+        dlActive_ = true;
+        dlPct_ = kv.second->progressPct;
+        return;
+    }
 }
 
 bool Jobs::Cancel(unsigned cefId) {

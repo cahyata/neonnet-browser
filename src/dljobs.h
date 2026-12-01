@@ -182,6 +182,8 @@ private:
         uint64_t lastSpeedTick = 0;
         long long lastSpeedBytes = 0;
         long long curSpeed = 0;
+        std::wstring progressText;   // its last status line while running; empty: nothing to show yet
+        int progressPct = 0;
         bool probeDone = false;
         bool over = false;
     };
@@ -195,6 +197,7 @@ private:
     void FallbackToCef(const std::shared_ptr<Job>& job);
     void ReportFastProgress(const std::shared_ptr<Job>& job, bool force);
     void FinalizeFast(const std::shared_ptr<Job>& job, StoreState finalState);
+    void ShowRunning();   // after one ended: the status line goes back to a download that still runs
     void HandleTempUpdate(const std::shared_ptr<Job>& job, const DownloadUpdate& upd,
                           std::unique_ptr<ItemCallback> cb, const std::wstring& name);
     bool ConsumePending(std::wstring& pending, const std::wstring& url, const std::wstring& origUrl);
