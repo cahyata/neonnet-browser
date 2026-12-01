@@ -69,6 +69,7 @@
 #include "tabs.h"
 #include "requests.h"
 #include "downloads.h"
+#include "dljobs.h"
 #include "updater.h"
 #include "store.h"
 #include "perf.h"
@@ -250,10 +251,7 @@ struct App {
     int dropNeed = 0;               // address bar suggestions open: toolbar height needed, CSS px (0 = closed)
     bool fsUser = false, fsElement = false, fullscreen = false;
     WINDOWPLACEMENT fsPrev{ sizeof(WINDOWPLACEMENT) };
-    std::wstring hoverText, download;
-    bool dlActive = false;
-    int dlPct = 0;
-    int dlSeq = 0;   // counts changes to the downloads list, so the toolbar knows when to reload it
+    std::wstring hoverText;
     std::wstring alert;   // urgent status bar message (unsupported video / DRM), shown above everything else
     std::wstring startUrl;
     double netDown = 0, netUp = 0;    // bytes per second, last second
@@ -293,14 +291,6 @@ struct App {
     std::wstring findText;
     // "Clear browsing data": 0 idle, 1 running, 2 done, with what the last run removed (read by the IO thread)
     std::atomic<int> clearState{ 0 }, clearCookies{ 0 }, clearSites{ 0 }, clearHistory{ 0 };
-    // running downloads (UI thread only): CEF id -> handle used to cancel them
-    std::map<unsigned, CefRefPtr<CefDownloadItemCallback>> dlCallbacks;
-    // "Open in system player": CEF download id -> temporary file, while it downloads; and the
-    // time each finished temporary file was handed to a program (UI thread only)
-    std::map<unsigned, std::wstring> tempDl;
-    std::map<std::wstring, ULONGLONG> tempOpened;
-    std::wstring pendingPlayerUrl;   // media URL to download as a temporary copy for the system player
-    std::wstring pendingSaveUrl;     // media URL the user chose to save: no second question
     // recently closed tabs, newest last
     std::vector<ClosedTab> closed;
 };
@@ -525,10 +515,6 @@ static void RegSetBin(const wchar_t* name, DWORD type, const void* data, DWORD s
 static std::wstring DownloadBaseDir(bool create = false);
 static std::wstring DownloadCategoryDir(const std::wstring& name, const std::wstring& mime, bool create = true);
 static std::wstring DownloadTarget(std::wstring name, const std::wstring& mime = L"");   // below, next to ApplySetting
-static void StartDownloadWithFastDl(unsigned cefId, const std::wstring& url, const std::wstring& origUrl,
-                                    const std::wstring& suggestedName, const std::wstring& mime,
-                                    long long knownTotal, CefRefPtr<CefBeforeDownloadCallback> callback);
-static bool FastDlOwns(unsigned cefId, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb);
 static void ShowAlert(const std::wstring& text);
 static void LaunchIncognito(const std::wstring& url);
 static void ApplyBackgroundLimit();   // performance panel, below
@@ -536,8 +522,6 @@ static void ApplyNetworkLimit();
 static void PushPerf();
 static std::wstring KeptName(Tab* t);
 static const wchar_t* SleepProtection(Tab* t);
-static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime);
-static void OpenTempMedia(const std::wstring& path);
 // Clear browsing data (settings page). cutoffMs is the unix time (ms) from which data is removed, 0 = all time.
 struct ClearReq { long long cutoffMs = 0; bool cookies = false, cache = false, history = false; };
 struct ClearSites { long long cutoffMs = 0; int cookies = 0; bool history = false; std::set<std::wstring> hosts; };
@@ -545,11 +529,13 @@ struct ClearSites { long long cutoffMs = 0; int cookies = 0; bool history = fals
 // A video NeonNet cannot play. `callback` is set when Chromium already started a download for it;
 // otherwise the video was opened as a page and `browser` starts the download after the answer.
 struct MediaAsk {
-    CefRefPtr<CefBeforeDownloadCallback> callback;
+    std::unique_ptr<dljobs::BeforeCallback> callback;
     unsigned id = 0;
     std::wstring url, name, mime;
     CefRefPtr<CefBrowser> browser;
 };
+
+static dljobs::Jobs& DlJobs();
 
 // History and bookmarks are written to disk shortly after they change.
 static void ScheduleSave() { if (g.hwnd) SetTimer(g.hwnd, TIMER_SAVE, 2000, nullptr); }
@@ -1030,9 +1016,10 @@ static void SendState() {
         if (a && a->browser) zp = (int)std::lround(std::pow(1.2, a->browser->GetHost()->GetZoomLevel()) * 100.0);
         j += L",\"zoom\":" + std::to_wstring(zp);
     }
-    j += L",\"dlActive\":" + std::wstring(g.dlActive ? L"true" : L"false");
-    j += L",\"dlPct\":" + std::to_wstring(g.dlPct);
-    j += L",\"dlSeq\":" + std::to_wstring(g.dlSeq);
+    const dljobs::Status dlSt = DlJobs().CurrentStatus();
+    j += L",\"dlActive\":" + std::wstring(dlSt.active ? L"true" : L"false");
+    j += L",\"dlPct\":" + std::to_wstring(dlSt.pct);
+    j += L",\"dlSeq\":" + std::to_wstring(dlSt.seq);
     j += L",\"shield\":" + ShieldJsonForTab(a);
     j += L",\"proxy\":" + ProxyStateJson();
     j += L",\"theme\":" + ThemeStateJson();
@@ -2923,83 +2910,55 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     }
 
     // --- downloads ---
+    class BeforeCbAdapter : public dljobs::BeforeCallback {
+    public:
+        explicit BeforeCbAdapter(CefRefPtr<CefBeforeDownloadCallback> cb) : cb_(std::move(cb)) {}
+        void Continue(const std::wstring& path, bool showDialog) override {
+            if (cb_) cb_->Continue(path, showDialog);
+        }
+    private:
+        CefRefPtr<CefBeforeDownloadCallback> cb_;
+    };
+    class ItemCbAdapter : public dljobs::ItemCallback {
+    public:
+        explicit ItemCbAdapter(CefRefPtr<CefDownloadItemCallback> cb) : cb_(std::move(cb)) {}
+        void Cancel() override { if (cb_) cb_->Cancel(); }
+        void Resume() override { if (cb_) cb_->Resume(); }
+    private:
+        CefRefPtr<CefDownloadItemCallback> cb_;
+    };
+
     bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback) override {
-        std::wstring url = item->GetURL().ToWString();
-        std::wstring mime = item->GetMimeType().ToWString();
-        // Whether NeonNet started this download itself: the address it asked for is the first one, which
-        // a server may forward to another.
-        const std::wstring asked = item->GetOriginalUrl().ToWString();
-        auto isPending = [&](std::wstring& pending) {
-            if (pending.empty() || (pending != url && pending != asked)) return false;
-            pending.clear();
-            return true;
-        };
-        const bool forPlayer = isPending(g.pendingPlayerUrl);   // asked for in the context menu, or a click on a video
-        const bool forSave = isPending(g.pendingSaveUrl);       // already asked
-        if (!forPlayer && !forSave && !g.closing && downloads::Unplayable(mime) && !downloads::Attachment(item->GetContentDisposition().ToWString())) {
-            // A video NeonNet cannot play: ask what to do (from the main window loop, not from this callback).
-            auto* ask = new MediaAsk{ callback, item->GetId(), url, suggested_name.ToWString(), mime };
-            if (PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) return true;
-            delete ask;
-        }
-        if (forPlayer) {
-            std::wstring tmp = TempMediaPath(suggested_name.ToWString(), mime);
-            if (!tmp.empty()) {
-                g.tempDl[item->GetId()] = tmp;
-                callback->Continue(tmp, false);
-                return true;
-            }
-        }
-        // listed on the downloads page from the moment the download starts
-        StartDownloadWithFastDl(item->GetId(), url, item->GetOriginalUrl().ToWString(),
-                                suggested_name.ToWString(), mime, item->GetTotalBytes(), callback);
+        dljobs::BeforeDownload req;
+        req.cefId = item->GetId();
+        req.url = item->GetURL().ToWString();
+        req.origUrl = item->GetOriginalUrl().ToWString();
+        req.suggestedName = suggested_name.ToWString();
+        req.mime = item->GetMimeType().ToWString();
+        req.contentDisposition = item->GetContentDisposition().ToWString();
+        req.knownTotal = item->GetTotalBytes();
+        req.closing = g.closing;
+        if (callback) req.callback = std::make_unique<BeforeCbAdapter>(std::move(callback));
+        DlJobs().OnBeforeDownload(std::move(req));
         return true;
     }
     void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) override {
-        if (cb) g.dlCallbacks[item->GetId()] = cb;
-        if (FastDlOwns(item->GetId(), item, cb)) return;
-        std::wstring path = item->GetFullPath().ToWString();
-        if (path.empty() && item->IsInProgress() && g.tempDl.find(item->GetId()) == g.tempDl.end()) return;
-        std::wstring name = path;
-        size_t slash = name.find_last_of(L"\\/");
-        if (slash != std::wstring::npos) name = name.substr(slash + 1);
-        auto temp = g.tempDl.find(item->GetId());
-        if (temp != g.tempDl.end()) {
-            // Copy for the system player: not listed as a download, opened when complete, removed later.
-            std::wstring tmpPath = temp->second;
-            if (item->IsComplete()) {
-                g.tempDl.erase(temp); g.download.clear();
-                OpenTempMedia(path.empty() ? tmpPath : path);
-            } else if (item->IsCanceled() || item->IsInterrupted()) {
-                g.tempDl.erase(temp); g.download.clear();
-                DeleteFileW(tmpPath.c_str());
-            } else {
-                g.download = L"PREPARING " + name + L" " + std::to_wstring(std::max(0, item->GetPercentComplete())) + L"%";
-            }
-            InvalidateStatus();
-            return;
-        }
-        int state = item->IsComplete() ? store::DL_COMPLETE : item->IsCanceled() ? store::DL_CANCELED :
-                    item->IsInterrupted() ? store::DL_INTERRUPTED : store::DL_ACTIVE;
-        unsigned id = item->GetId();
-        if (state == store::DL_ACTIVE) { if (cb) g.dlCallbacks[id] = cb; }
-        else g.dlCallbacks.erase(id);
-        // the state is saved when it changes, not on every progress report (that would keep
-        // postponing the save timer)
-        if (store::DownloadUpdate(id, item->GetURL().ToWString(), path, L"", item->GetTotalBytes(), item->GetReceivedBytes(),
-                                  item->GetCurrentSpeed(), state))
-            ScheduleSave();
-        if (item->IsComplete()) { g.download = L"DOWNLOADED " + name; g.dlActive = false; g.dlPct = 100; }
-        else if (item->IsCanceled() || item->IsInterrupted()) { g.download.clear(); g.dlActive = false; g.dlPct = 0; }
-        else if (item->IsInProgress() && !name.empty()) {
-            int pct = std::max(0, item->GetPercentComplete());
-            g.dlActive = true; g.dlPct = pct;
-            g.download = L"DOWNLOADING " + name + L" " + std::to_wstring(pct) + L"%";
-        }
-        g.dlSeq++;
-        SendState();
-        InvalidateStatus();
+        dljobs::DownloadUpdate upd;
+        upd.cefId = item->GetId();
+        upd.url = item->GetURL().ToWString();
+        upd.fullPath = item->GetFullPath().ToWString();
+        upd.totalBytes = item->GetTotalBytes();
+        upd.receivedBytes = item->GetReceivedBytes();
+        upd.currentSpeed = item->GetCurrentSpeed();
+        upd.percentComplete = item->GetPercentComplete();
+        upd.inProgress = item->IsInProgress();
+        upd.complete = item->IsComplete();
+        upd.canceled = item->IsCanceled();
+        upd.interrupted = item->IsInterrupted();
+        std::unique_ptr<dljobs::ItemCallback> cbAdapter;
+        if (cb) cbAdapter = std::make_unique<ItemCbAdapter>(std::move(cb));
+        DlJobs().OnDownloadUpdated(upd, std::move(cbAdapter));
     }
 
     // --- context menu ---
@@ -3147,13 +3106,8 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (kind == L"openplayer") {
             // the user clicked play on a video that failed: make a temporary copy for the system player
             std::wstring url = message->GetArgumentList()->GetString(1).ToWString();
-            static ULONGLONG lastOpen = 0;   // a double click must not start two downloads
-            ULONGLONG now = GetTickCount64();
-            if ((url.rfind(L"http://", 0) != 0 && url.rfind(L"https://", 0) != 0) || !g.tempDl.empty() || now - lastOpen < 5000)
-                return true;
-            lastOpen = now;
-            g.pendingPlayerUrl = url;
-            browser->GetHost()->StartDownload(url);
+            if (DlJobs().RequestPlayerCopy(url))
+                browser->GetHost()->StartDownload(url);
             return true;
         }
         if (kind == L"mediadoc") {
@@ -3205,7 +3159,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         }
         if (command_id == MENU_OPEN_PLAYER) {
             // Download a temporary copy (marked by its URL, see OnBeforeDownload) and hand it to the system player.
-            g.pendingPlayerUrl = params->GetSourceUrl().ToWString();
+            DlJobs().ExpectPlayerCopy(params->GetSourceUrl().ToWString());
             browser->GetHost()->StartDownload(params->GetSourceUrl());
             return true;
         }
@@ -3541,8 +3495,8 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         break;
 
     case Api::Downloads: a.body = store::DownloadsJson(); break;
-    case Api::DownloadRemove: if (store::DownloadRemove(id)) { g.dlSeq++; OnStoreChanged(); } break;
-    case Api::DownloadClear: store::DownloadsClear(); g.dlSeq++; OnStoreChanged(); break;
+    case Api::DownloadRemove: if (store::DownloadRemove(id)) { DlJobs().BumpSeq(); OnStoreChanged(); } break;
+    case Api::DownloadClear: store::DownloadsClear(); DlJobs().BumpSeq(); OnStoreChanged(); break;
     // The page sends only an id; what to open is looked up from it, never taken from the request. The
     // action is posted, so the page has its answer even when the action asks a question first.
     case Api::DownloadCancel:
@@ -6998,7 +6952,7 @@ static void Paint(HDC hdc) {
         if (!g.alert.empty()) { left = g.alert; lc = Accent(); }
         else if (!g.hoverText.empty()) { left = g.hoverText; lc = SecondaryAccent(); }
         else if (a && a->loading) { left = L"LOADING..."; lc = YellowCol(); }
-        else if (!g.download.empty()) { left = g.download; lc = YellowCol(); }
+        else if (const std::wstring dlText = DlJobs().CurrentStatus().text; !dlText.empty()) { left = dlText; lc = YellowCol(); }
         else if (!g.notice.empty()) { left = g.notice; lc = SecondaryAccent(); }
         else if (g.upd == U_DOWNLOADING) { left = L"DOWNLOADING UPDATE v" + g.updVersion + L"  " + std::to_wstring(g.updPercent) + L"%"; lc = YellowCol(); }
         else if (g.upd == U_READY) { left = L"UPDATE v" + g.updVersion + L" READY - INSTALLS WHEN NEONNET CLOSES"; lc = YellowCol(); }
@@ -7316,177 +7270,8 @@ static std::wstring PromptSaveDownload(HWND hwnd, const std::wstring& initialDir
     return result;
 }
 
-// A download NeonNet looks after from the question where to save it until it ends. A standard download
-// is handed back to Chromium at once; a fast one gets a transfer (downloads.h), and with it the network
-// and the file it writes to.
-struct FastDlJob;
+// Adapters connecting dljobs::Jobs to CEF, PartFile, and the main window.
 
-// The network of a transfer: one CEF request per part, in the context the pages use.
-class FastNetwork : public downloads::Network {
-public:
-    explicit FastNetwork(std::weak_ptr<FastDlJob> job) : job_(std::move(job)) {}
-    int Request(long long from, long long to) override;
-    void Cancel(int request) override {
-        auto it = open_.find(request);
-        if (it == open_.end()) return;
-        CefRefPtr<CefURLRequest> r = it->second;
-        open_.erase(it);
-        r->Cancel();
-    }
-    void Closed(int request) { open_.erase(request); }
-private:
-    std::weak_ptr<FastDlJob> job_;
-    std::map<int, CefRefPtr<CefURLRequest>> open_;   // each holds its client, and that one the job
-    int last_ = 0;
-};
-
-struct FastDlJob {
-    unsigned cefId = 0;
-    std::wstring url, origUrl, finalUrl, targetPath, name, mime, category;
-    long long knownTotal = 0;
-    int maxConns = 8;
-    CefRefPtr<CefBeforeDownloadCallback> callback;
-    CefRefPtr<CefDownloadItemCallback> cefItemCb;
-    CefRefPtr<CefURLRequest> probeReq;
-    std::unique_ptr<FastNetwork> network;
-    std::unique_ptr<downloads::PartFile> file;
-    std::unique_ptr<downloads::Transfer> transfer;   // declared after the two it uses
-    ULONGLONG lastUiTick = 0;
-    ULONGLONG lastSpeedTick = 0;
-    long long lastSpeedBytes = 0;
-    long long curSpeed = 0;
-    bool probeDone = false;
-    bool over = false;   // canceled, or handed back to Chromium
-};
-
-static std::map<unsigned, std::shared_ptr<FastDlJob>> g_fastDlJobs;
-static std::unordered_set<unsigned> g_fastDlOwned;
-
-static void ReportFastDlProgress(const std::shared_ptr<FastDlJob>& job, bool force) {
-    if (!job || job->over || !job->transfer || job->transfer->state() != downloads::State::Running) return;
-    ULONGLONG now = GetTickCount64();
-    if (!force && now - job->lastUiTick < 120) return;
-    job->lastUiTick = now;
-    const downloads::Transfer& transfer = *job->transfer;
-    const long long total = transfer.size(), received = transfer.received();
-
-    ULONGLONG dt = now - job->lastSpeedTick;
-    if (dt >= 400) {
-        long long db = received - job->lastSpeedBytes;
-        long long inst = (db > 0 && dt > 0) ? (db * 1000LL) / (long long)dt : 0;
-        job->curSpeed = job->curSpeed > 0 ? (job->curSpeed * 2 + inst * 3) / 5 : inst;
-        job->lastSpeedBytes = received;
-        job->lastSpeedTick = now;
-    }
-
-    const std::vector<int> segPct = transfer.PartPercents();
-    const int conns = transfer.connections();
-    store::DownloadUpdate(job->cefId, job->url, job->targetPath, job->name,
-                          total, received, job->curSpeed,
-                          store::DL_ACTIVE, conns, job->category, &segPct);
-    int pct = total > 0 ? (int)std::min(100LL, (received * 100) / total) : 0;
-    g.dlActive = true;
-    g.dlPct = pct;
-    g.download = (conns > 1 ? (L"TURBO [" + std::to_wstring(conns) + L"x] ") : L"DOWNLOADING ") +
-                 job->name + L" " + std::to_wstring(pct) + L"%";
-    g.dlSeq++;
-    SendState();
-    InvalidateStatus();
-}
-
-static void FinalizeFastDlState(const std::shared_ptr<FastDlJob>& job, int finalState) {
-    if (!job) return;
-    const downloads::Transfer* transfer = job->transfer.get();
-    const long long total = transfer ? transfer->size() : 0, received = transfer ? transfer->received() : 0;
-    store::DownloadUpdate(job->cefId, job->url, job->targetPath, job->name,
-                          total, finalState == store::DL_COMPLETE ? total : received, 0,
-                          finalState, transfer ? transfer->connections() : 1, job->category, nullptr);
-    g_fastDlJobs.erase(job->cefId);
-    if (finalState == store::DL_COMPLETE) {
-        g.dlActive = false;
-        g.dlPct = 100;
-        g.download = L"DOWNLOADED " + job->name;
-    } else {
-        g.dlActive = false;
-        g.dlPct = 0;
-        g.download.clear();
-    }
-    g.dlSeq++;
-    store::SaveIfDirty();
-    ScheduleSave();
-    SendState();
-    InvalidateStatus();
-}
-
-static bool FastDlOwns(unsigned cefId, CefRefPtr<CefDownloadItem> item, CefRefPtr<CefDownloadItemCallback> cb) {
-    if (g_fastDlOwned.count(cefId)) {
-        if (cb && item && !item->IsCanceled()) cb->Cancel();
-        g.dlCallbacks.erase(cefId);
-        return true;
-    }
-    auto it = g_fastDlJobs.find(cefId);
-    if (it != g_fastDlJobs.end() && it->second) {
-        if (cb) {
-            it->second->cefItemCb = cb;
-            if (it->second->transfer) {
-                if (item && !item->IsCanceled()) cb->Cancel();
-                g.dlCallbacks.erase(cefId);
-            }
-        }
-        return true;
-    }
-    return false;
-}
-
-static bool FastDlCancel(unsigned cefId) {
-    auto it = g_fastDlJobs.find(cefId);
-    if (it == g_fastDlJobs.end() || !it->second) return false;
-    std::shared_ptr<FastDlJob> job = it->second;
-    g_fastDlOwned.insert(cefId);
-    job->callback = nullptr;
-    if (job->cefItemCb) { job->cefItemCb->Cancel(); job->cefItemCb = nullptr; }
-    if (job->transfer) {
-        job->transfer->Cancel();   // ends it, unless everything has arrived already
-        return true;
-    }
-    job->over = true;
-    if (job->probeReq) { job->probeReq->Cancel(); job->probeReq = nullptr; }
-    FinalizeFastDlState(job, store::DL_CANCELED);
-    return true;
-}
-
-// NeonNet is closing: a download that has all its bytes is put in place, the others are canceled, and
-// each one's writing is waited for. The writing threads die with the process, and what they report would
-// come too late.
-static void FastDlCloseAll() {
-    auto copy = g_fastDlJobs;
-    for (auto& kv : copy) {
-        const std::shared_ptr<FastDlJob> job = kv.second;
-        if (!job) continue;
-        if (job->transfer && job->transfer->state() == downloads::State::Finishing) {
-            job->transfer->Written(job->file->Wait());   // lists it as it ended
-        } else {
-            FastDlCancel(kv.first);
-            if (job->file) job->file->Wait();   // until the unfinished file is gone
-        }
-    }
-}
-
-static void FallbackToCefDownload(const std::shared_ptr<FastDlJob>& job) {
-    if (!job || job->over || job->transfer) return;
-    job->over = true;
-    g_fastDlJobs.erase(job->cefId);
-    if (job->callback) {
-        job->callback->Continue(job->targetPath, false);
-        job->callback = nullptr;
-    }
-    if (job->cefItemCb) {
-        job->cefItemCb->Resume();
-        job->cefItemCb = nullptr;
-    }
-}
-
-// A request for the bytes from..to of a file.
 static CefRefPtr<CefRequest> FastRequest(const std::wstring& url, long long from, long long to) {
     CefRefPtr<CefRequest> req = CefRequest::Create();
     req->SetURL(url);
@@ -7501,23 +7286,75 @@ static CefRefPtr<CefRequest> FastRequest(const std::wstring& url, long long from
 
 static CefRefPtr<CefRequestContext> FastContext() { return g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext(); }
 
+class FastProbeClient : public CefURLRequestClient {
+public:
+    explicit FastProbeClient(unsigned cefId) : cefId_(cefId) {}
+    void CheckResponse(CefRefPtr<CefURLRequest> request, bool fromComplete) {
+        CefRefPtr<FastProbeClient> self(this);
+        CefRefPtr<CefResponse> resp = request->GetResponse();
+        int status = resp ? resp->GetStatus() : 0;
+        std::wstring cr = resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring();
+        std::wstring rurl = resp ? resp->GetURL().ToWString() : std::wstring();
+        DlJobs().OnProbeResponse(cefId_, status, cr, rurl, fromComplete);
+    }
+    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override { CheckResponse(request, true); }
+    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+    void OnDownloadProgress(CefRefPtr<CefURLRequest> request, int64_t, int64_t) override { CheckResponse(request, false); }
+    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void*, size_t) override { CheckResponse(request, false); }
+    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
+        return false;
+    }
+private:
+    unsigned cefId_;
+    IMPLEMENT_REFCOUNTING(FastProbeClient);
+};
+
+class CefProbeAdapter : public dljobs::Probe {
+public:
+    explicit CefProbeAdapter(CefRefPtr<CefURLRequest> req) : req_(std::move(req)) {}
+    void Cancel() override { if (req_) { req_->Cancel(); req_ = nullptr; } }
+private:
+    CefRefPtr<CefURLRequest> req_;
+};
+
+// The network of a transfer: one CEF request per part, in the context the pages use.
+class FastNetwork : public downloads::Network {
+public:
+    // The requests in flight, by number. A client sees them only as long as the network lives: CEF
+    // reports a canceled request later, when its download may be gone.
+    using Open = std::map<int, CefRefPtr<CefURLRequest>>;
+    FastNetwork(unsigned cefId, std::wstring url) : cefId_(cefId), url_(std::move(url)) {}
+    int Request(long long from, long long to) override;
+    void Cancel(int request) override {
+        auto it = open_->find(request);
+        if (it == open_->end()) return;
+        CefRefPtr<CefURLRequest> r = it->second;
+        open_->erase(it);
+        r->Cancel();
+    }
+private:
+    unsigned cefId_;
+    std::wstring url_;
+    std::shared_ptr<Open> open_ = std::make_shared<Open>();
+    int last_ = 0;
+};
+
 // Hands what one request of a transfer receives on to it.
 class FastPartClient : public CefURLRequestClient {
 public:
-    FastPartClient(std::shared_ptr<FastDlJob> job, int request) : job_(std::move(job)), request_(request) {}
+    FastPartClient(std::weak_ptr<FastNetwork::Open> open, unsigned cefId, int request)
+        : open_(std::move(open)), cefId_(cefId), request_(request) {}
     void OnRequestComplete(CefRefPtr<CefURLRequest>) override {
         CefRefPtr<FastPartClient> self(this);   // forgetting the request may drop the last reference
-        std::shared_ptr<FastDlJob> job = job_;
-        job->network->Closed(request_);
-        job->transfer->Done(request_);
+        if (auto open = open_.lock()) open->erase(request_);
+        DlJobs().OnPartDone(cefId_, request_);
     }
     void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
     void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
     void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
         CefRefPtr<FastPartClient> self(this);
-        std::shared_ptr<FastDlJob> job = job_;
         CefRefPtr<CefResponse> resp = request->GetResponse();
-        job->transfer->Data(request_, resp ? resp->GetStatus() : 0,
+        DlJobs().OnPartData(cefId_, request_, resp ? resp->GetStatus() : 0,
                             resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring(),
                             static_cast<const char*>(data), length);
     }
@@ -7525,188 +7362,139 @@ public:
         return false;
     }
 private:
-    std::shared_ptr<FastDlJob> job_;
+    std::weak_ptr<FastNetwork::Open> open_;
+    unsigned cefId_;
     int request_;
     IMPLEMENT_REFCOUNTING(FastPartClient);
 };
 
 int FastNetwork::Request(long long from, long long to) {
-    std::shared_ptr<FastDlJob> job = job_.lock();
-    if (!job) return 0;
     const int id = ++last_;
-    CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(job->finalUrl.empty() ? job->url : job->finalUrl, from, to),
-                                                       new FastPartClient(job, id), FastContext());
+    CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url_, from, to),
+                                                       new FastPartClient(open_, cefId_, id), FastContext());
     if (!r) return 0;
-    open_[id] = r;
+    (*open_)[id] = r;
     return id;
 }
 
-static void StartTurboSegments(const std::shared_ptr<FastDlJob>& job, long long total) {
-    if (!job || job->over || job->transfer) return;
-
-    // Take ownership from CEF and cancel CEF's initial stream
-    g_fastDlOwned.insert(job->cefId);
-    job->callback = nullptr;
-    if (job->cefItemCb) {
-        job->cefItemCb->Cancel();
-        job->cefItemCb = nullptr;
-    }
-    auto cbIt = g.dlCallbacks.find(job->cefId);
-    if (cbIt != g.dlCallbacks.end()) {
-        if (cbIt->second) cbIt->second->Cancel();
-        g.dlCallbacks.erase(cbIt);
-    }
-
-    // what the writing thread reports goes to the window thread (OnFastDlMsg)
-    const unsigned id = job->cefId;
-    auto tell = [id](WPARAM what) { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, what, (LPARAM)id); };
-    job->network = std::make_unique<FastNetwork>(job);
-    job->file = std::make_unique<downloads::PartFile>(job->targetPath, [tell] { tell(4); }, [tell](bool inPlace) { tell(inPlace ? 3 : 4); });
-    const std::weak_ptr<FastDlJob> weak = job;
-    job->transfer = std::make_unique<downloads::Transfer>(*job->network, *job->file, total, job->maxConns,
-        [weak](bool now) { if (auto j = weak.lock()) ReportFastDlProgress(j, now); },
-        [weak](downloads::State state) {
-            if (auto j = weak.lock())
-                FinalizeFastDlState(j, state == downloads::State::Complete ? store::DL_COMPLETE :
-                                       state == downloads::State::Canceled ? store::DL_CANCELED : store::DL_INTERRUPTED);
-        });
-    job->lastUiTick = job->lastSpeedTick = GetTickCount64();
-    job->transfer->Start();
-}
-
-class FastProbeClient : public CefURLRequestClient {
+class WinDiskHandle : public dljobs::DiskHandle {
 public:
-    explicit FastProbeClient(std::shared_ptr<FastDlJob> j) : job_(std::move(j)) {}
-    void CheckResponse(CefRefPtr<CefURLRequest> request, bool fromComplete) {
-        CefRefPtr<FastProbeClient> self(this);
-        std::shared_ptr<FastDlJob> job = job_;
-        if (!job || job->probeDone || job->over) return;
-        CefRefPtr<CefResponse> resp = request->GetResponse();
-        int status = resp ? resp->GetStatus() : 0;
-        if (!fromComplete && (status == 0 || (status >= 300 && status < 400))) return;
-        job->probeDone = true;
-        const long long total = resp ? downloads::SizeInParts(status, resp->GetHeaderByName("Content-Range").ToWString(), job->knownTotal) : 0;
-        std::wstring rurl = resp ? resp->GetURL().ToWString() : L"";
-        job->finalUrl = rurl.empty() ? job->url : rurl;
-        job->probeReq = nullptr;
-        if (!fromComplete) request->Cancel();
-
-        if (total >= downloads::SPLIT_FROM) {
-            StartTurboSegments(job, total);
-        } else {
-            FallbackToCefDownload(job);
-        }
-    }
-    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
-        CheckResponse(request, true);
-    }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest> request, int64_t, int64_t) override {
-        CheckResponse(request, false);
-    }
-    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void*, size_t) override {
-        CheckResponse(request, false);
-    }
-    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
-        return false;
-    }
+    WinDiskHandle(unsigned cefId, const std::wstring& targetPath)
+        : file_(targetPath,
+                [cefId] { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, 4, (LPARAM)cefId); },
+                [cefId](bool inPlace) { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, inPlace ? 3 : 4, (LPARAM)cefId); }) {}
+    void Write(long long offset, std::vector<char> data) override { file_.Write(offset, std::move(data)); }
+    void Finish() override { file_.Finish(); }
+    void Abort() override { file_.Abort(); }
+    bool Wait() override { return file_.Wait(); }
 private:
-    std::shared_ptr<FastDlJob> job_;
-    IMPLEMENT_REFCOUNTING(FastProbeClient);
+    downloads::PartFile file_;
 };
 
-static void StartFastOrCefDownload(std::shared_ptr<FastDlJob> job) {
-    if (!job || job->over) return;
-    if (store::DownloadUpdate(job->cefId, job->url, job->targetPath, job->name,
-                              job->knownTotal, 0, 0, store::DL_ACTIVE, 1, job->category, nullptr))
-        ScheduleSave();
-    g.dlActive = true; g.dlPct = 0; g.dlSeq++;
-    SendState();
-    InvalidateStatus();
+struct SavePromptReq {
+    unsigned cefId = 0;
+    std::wstring name, mime;
+};
 
-    bool fastEnabled = On(Setting::FastDownload);
-    int conns = settings::Number(Setting::FastConnections);
-    job->maxConns = conns;
+static std::wstring MediaDir(bool create);
+static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime);
+static bool OpenTempMedia(const std::wstring& path);
 
-    std::wstring lowUrl = job->url;
-    for (auto& c : lowUrl) c = (wchar_t)towlower(c);
-    bool isHttp = (lowUrl.rfind(L"https://", 0) == 0 || lowUrl.rfind(L"http://", 0) == 0) &&
-                  lowUrl.rfind(UI_HOST, 0) != 0 && lowUrl.rfind(CHROME_UI_HOST, 0) != 0;
-    bool tooSmall = (job->knownTotal > 0 && job->knownTotal < downloads::SPLIT_FROM);
-
-    if (!fastEnabled || conns <= 1 || !isHttp || tooSmall) {
-        FallbackToCefDownload(job);
-        return;
+class WinJobsHost : public dljobs::Host {
+public:
+    uint64_t NowMs() override { return GetTickCount64(); }
+    bool AskDownload() override { return On(Setting::AskDownload); }
+    void FastSettings(bool& enabled, int& connections) override {
+        enabled = On(Setting::FastDownload);
+        connections = settings::Number(Setting::FastConnections);
     }
-
-    job->probeReq = CefURLRequest::Create(FastRequest(job->url, 0, 0), new FastProbeClient(job), FastContext());
-    if (!job->probeReq) {
-        FallbackToCefDownload(job);
+    bool IsInternalUrl(const std::wstring& url) override {
+        std::wstring low = url;
+        for (auto& c : low) c = (wchar_t)towlower(c);
+        return low.rfind(UI_HOST, 0) == 0 || low.rfind(CHROME_UI_HOST, 0) == 0;
     }
-}
-
-static void StartDownloadWithFastDl(unsigned cefId, const std::wstring& url, const std::wstring& origUrl,
-                                    const std::wstring& suggestedName, const std::wstring& mime,
-                                    long long knownTotal, CefRefPtr<CefBeforeDownloadCallback> callback) {
-    const std::wstring cleanName = downloads::CleanName(suggestedName);
-
-    auto job = std::make_shared<FastDlJob>();
-    job->cefId = cefId;
-    job->url = url;
-    job->origUrl = origUrl;
-    job->name = cleanName;
-    job->mime = mime;
-    job->category = downloads::Category(cleanName, mime);
-    job->knownTotal = knownTotal;
-    job->callback = callback;
-    auto cbIt = g.dlCallbacks.find(cefId);
-    if (cbIt != g.dlCallbacks.end() && cbIt->second) {
-        job->cefItemCb = cbIt->second;
+    std::wstring DefaultSavePath(const std::wstring& cleanName, const std::wstring& mime) override {
+        return DownloadTarget(cleanName, mime);
     }
-    g_fastDlJobs[cefId] = job;
-
-    if (On(Setting::AskDownload)) {
-        auto* heapJob = new std::shared_ptr<FastDlJob>(job);
-        if (!g.hwnd || !PostMessageW(g.hwnd, WM_APP_FASTDL, 2, (LPARAM)heapJob)) {
-            delete heapJob;
-            job->targetPath = DownloadTarget(cleanName, mime);
-            StartFastOrCefDownload(job);
+    std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime) override {
+        return ::TempMediaPath(name, mime);
+    }
+    std::wstring MediaDir() override { return ::MediaDir(false); }
+    bool AskMedia(unsigned cefId, const std::wstring& url, const std::wstring& name,
+                  const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) override {
+        auto* ask = new MediaAsk{ std::move(callback), cefId, url, name, mime };
+        if (g.hwnd && PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) return true;
+        callback = std::move(ask->callback);
+        delete ask;
+        return false;
+    }
+    bool AskSavePath(unsigned cefId, const std::wstring& name, const std::wstring& mime) override {
+        auto* req = new SavePromptReq{ cefId, name, mime };
+        if (g.hwnd && PostMessageW(g.hwnd, WM_APP_FASTDL, 2, (LPARAM)req)) return true;
+        delete req;
+        return false;
+    }
+    std::unique_ptr<dljobs::Probe> StartProbe(unsigned cefId, const std::wstring& url) override {
+        CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url, 0, 0), new FastProbeClient(cefId), FastContext());
+        return r ? std::make_unique<CefProbeAdapter>(std::move(r)) : nullptr;
+    }
+    std::unique_ptr<downloads::Network> CreateNetwork(unsigned cefId, const std::wstring& url) override {
+        return std::make_unique<FastNetwork>(cefId, url);
+    }
+    std::unique_ptr<dljobs::DiskHandle> CreateDisk(unsigned cefId, const std::wstring& targetPath) override {
+        return std::make_unique<WinDiskHandle>(cefId, targetPath);
+    }
+    bool UpdateStore(unsigned cefId, const std::wstring& url, const std::wstring& path,
+                     const std::wstring& name, long long total, long long received,
+                     long long speed, dljobs::StoreState state, int connections,
+                     const std::wstring& category, const std::vector<int>* segs) override {
+        return store::DownloadUpdate(cefId, url, path, name, total, received, speed,
+                                     static_cast<int>(state), connections, category, segs);
+    }
+    void ScheduleSave() override { ::ScheduleSave(); }
+    void SaveNow() override { store::SaveIfDirty(); }
+    void NotifyUi(bool sendState) override {
+        if (sendState) SendState();
+        InvalidateStatus();
+    }
+    bool OpenMediaFile(const std::wstring& path) override { return OpenTempMedia(path); }
+    void DeleteTempFile(const std::wstring& path) override { DeleteFileW(path.c_str()); }
+    std::vector<std::wstring> ListTempFiles(const std::wstring& dir) override {
+        std::vector<std::wstring> out;
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                    out.push_back(dir + L"\\" + fd.cFileName);
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
         }
-        return;
+        return out;
     }
-    job->targetPath = DownloadTarget(cleanName, mime);
-    StartFastOrCefDownload(job);
-}
+    bool TryDeleteTempFile(const std::wstring& path) override { return DeleteFileW(path.c_str()) != 0; }
+    void SetTempTimer(bool on) override {
+        if (!g.hwnd) return;
+        if (on) SetTimer(g.hwnd, TIMER_TEMP, 20000, nullptr);
+        else KillTimer(g.hwnd, TIMER_TEMP);
+    }
+};
+
+static WinJobsHost g_dlHost;
+static dljobs::Jobs g_dlJobs(g_dlHost);
+static dljobs::Jobs& DlJobs() { return g_dlJobs; }
 
 static void OnFastDlMsg(WPARAM wp, LPARAM lp) {
     if (wp == 3 || wp == 4) {
-        unsigned cefId = (unsigned)lp;
-        auto it = g_fastDlJobs.find(cefId);
-        if (it == g_fastDlJobs.end() || !it->second) return;
-        std::shared_ptr<FastDlJob> job = it->second;   // the transfer's end takes it off the map
-        if (!job->transfer) return;
-        if (wp == 3) job->transfer->Written(true);
-        else job->transfer->DiskFailed();
+        g_dlJobs.OnDiskWritten((unsigned)lp, wp == 3);
         return;
     }
     if (wp == 2) {
-        std::unique_ptr<std::shared_ptr<FastDlJob>> holder((std::shared_ptr<FastDlJob>*)lp);
-        std::shared_ptr<FastDlJob> job = holder ? *holder : nullptr;
-        if (!job || g.closing) return;
-        std::wstring catDir = DownloadCategoryDir(job->name, job->mime, true);
-        std::wstring chosen = PromptSaveDownload(g.hwnd, catDir, job->name);
-        if (chosen.empty() || g.closing) {
-            g_fastDlOwned.insert(job->cefId);
-            g_fastDlJobs.erase(job->cefId);
-            job->callback = nullptr;
-            if (job->cefItemCb) { job->cefItemCb->Cancel(); job->cefItemCb = nullptr; }
-            return;
-        }
-        job->targetPath = chosen;
-        size_t sl = chosen.find_last_of(L"\\/");
-        if (sl != std::wstring::npos) job->name = chosen.substr(sl + 1);
-        job->category = downloads::Category(job->name, job->mime);
-        StartFastOrCefDownload(job);
+        std::unique_ptr<SavePromptReq> req((SavePromptReq*)lp);
+        if (!req || g.closing) return;
+        std::wstring catDir = DownloadCategoryDir(req->name, req->mime, true);
+        std::wstring chosen = PromptSaveDownload(g.hwnd, catDir, req->name);
+        g_dlJobs.SavePathChosen(req->cefId, chosen, g.closing);
     }
 }
 
@@ -7747,46 +7535,20 @@ static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& 
     return dir + L"\\" + tag + file;
 }
 
-// Delete the copies nobody holds open any more. Called by a timer while the folder has files.
-static void SweepTemp() {
-    std::wstring dir = MediaDir(false);
-    if (dir.empty() || !g.tempDl.empty()) return;   // nothing to do, or a copy is still downloading
-    ULONGLONG now = GetTickCount64();
-    int left = 0;
-    WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-            std::wstring p = dir + L"\\" + fd.cFileName;
-            auto it = g.tempOpened.find(p);
-            if (it != g.tempOpened.end() && now - it->second < 120000) { left++; continue; }
-            if (DeleteFileW(p.c_str())) { if (it != g.tempOpened.end()) g.tempOpened.erase(it); }
-            else left++;   // still open in a player
-        } while (FindNextFileW(h, &fd));
-        FindClose(h);
-    }
-    if (!g.hwnd) return;
-    if (left) SetTimer(g.hwnd, TIMER_TEMP, 20000, nullptr);
-    else KillTimer(g.hwnd, TIMER_TEMP);
-}
-
-static void OpenTempMedia(const std::wstring& path) {
-    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
-    g.tempOpened[path] = GetTickCount64();
-    if (g.hwnd) SetTimer(g.hwnd, TIMER_TEMP, 20000, nullptr);
+static bool OpenTempMedia(const std::wstring& path) {
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return false;
     HINSTANCE r = ShellExecuteW(g.hwnd, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    if ((INT_PTR)r > 32) return;
+    if ((INT_PTR)r > 32) return true;
     // No program is registered for this type: keep the file by moving it to Downloads.
     std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
     size_t us = name.find(L'_');
     if (us != std::wstring::npos) name = name.substr(us + 1);   // drop the temp-name tag
     std::wstring dest = DownloadTarget(name);
-    g.tempOpened.erase(path);
     if (!dest.empty() && MoveFileExW(path.c_str(), dest.c_str(), 0))
         ShowAlert(L"NO MEDIA PLAYER FOUND - SAVED TO YOUR DOWNLOADS FOLDER INSTEAD");
     else
         ShowAlert(L"NO MEDIA PLAYER FOUND FOR THIS FILE");
+    return false;
 }
 
 // A direct link to a video NeonNet cannot play: open it in the system player, save it, or drop it.
@@ -7801,18 +7563,12 @@ static void AskMedia(std::unique_ptr<MediaAsk> m) {
     if (!m->callback) {
         // the video is shown as a page: start the download now, the answer is remembered by its URL
         if (!m->browser || (r != IDYES && r != IDNO)) return;
-        if (r == IDYES && TempMediaPath(m->name, m->mime).empty()) r = IDNO;   // type unknown: save instead
-        (r == IDYES ? g.pendingPlayerUrl : g.pendingSaveUrl) = m->url;
+        g_dlJobs.PrepareMediaDoc(m->url, m->name, m->mime, r == IDYES);
         m->browser->GetHost()->StartDownload(m->url);
         return;
     }
-    if (r == IDYES) {
-        std::wstring tmp = TempMediaPath(m->name, m->mime);
-        if (!tmp.empty()) { g.tempDl[m->id] = tmp; m->callback->Continue(tmp, false); return; }
-        r = IDNO;
-    }
-    if (r != IDNO) return;   // Cancel: releasing the callback cancels the download
-    StartDownloadWithFastDl(m->id, m->url, m->url, m->name, m->mime, 0, m->callback);
+    if (r != IDYES && r != IDNO) return;   // Cancel: releasing the callback cancels the download
+    g_dlJobs.MediaChoice(m->id, m->url, m->name, m->mime, r == IDYES, std::move(m->callback));
 }
 
 // Cancel, open, show, retry or open root folder for the downloads page. Only the id comes from the page;
@@ -7826,12 +7582,7 @@ static void DoDownloadAction(int act, long long id) {
     std::wstring path, url; int state = 0; unsigned cefId = 0;
     if (!store::DownloadGet(id, path, state, cefId, &url)) return;
     if (act == DLA_CANCEL) {
-        if (state == store::DL_ACTIVE) {
-            if (!FastDlCancel(cefId)) {
-                auto it = g.dlCallbacks.find(cefId);
-                if (it != g.dlCallbacks.end()) it->second->Cancel();
-            }
-        }
+        if (state == store::DL_ACTIVE) g_dlJobs.Cancel(cefId);
         return;
     }
     if (act == DLA_RETRY) {
@@ -7840,7 +7591,7 @@ static void DoDownloadAction(int act, long long id) {
             Tab* t = Active();
             CefRefPtr<CefBrowser> b = (t && t->browser) ? t->browser : g.chrome;
             if (b) b->GetHost()->StartDownload(url);
-            g.dlSeq++;
+            g_dlJobs.BumpSeq();
             ScheduleSave();
             SendState();
         }
@@ -7868,11 +7619,11 @@ static void BeginClose() {
     if (g.closing) return;
     SavePlacement();
     ShowWindow(g.hwnd, SW_HIDE);   // at once: waiting for a slow disk below must not leave the window hanging
-    FastDlCloseAll();
+    g_dlJobs.CloseAll();
     store::SaveIfDirty();
     SaveWorkspaces();
     SaveSession();   // before the browsers start closing and take the tabs with them
-    SweepTemp();
+    g_dlJobs.SweepTemp();
     g.closing = true;
     for (Tab* t : AllTabs()) if (t->browser) t->browser->GetHost()->CloseDevTools();
     std::vector<CefRefPtr<CefBrowser>> all = g_all;
@@ -7976,7 +7727,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_NOTICE) { KillTimer(hwnd, TIMER_NOTICE); g.notice.clear(); InvalidateStatus(); }
         else if (wp == TIMER_ALERT) { KillTimer(hwnd, TIMER_ALERT); g.alert.clear(); InvalidateStatus(); }
         else if (wp == TIMER_CLOCK) InvalidateStatus();
-        else if (wp == TIMER_TEMP) SweepTemp();
+        else if (wp == TIMER_TEMP) g_dlJobs.SweepTemp();
         else if (wp == TIMER_PERF) OnPerfTimer();
         else if (wp == TIMER_AUDIO) OnAudioTimer();
         else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); SamplePerf(); PushPerf(); InvalidateStatus(); }
