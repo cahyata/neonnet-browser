@@ -254,9 +254,9 @@ void FieldsAreCleaned() {
     l = session::CleanLook(L"x", L"", L"  #abc");
     CHECK(l.color == L"#abc");
 
-    // a surrogate pair cut in two leaves its first half
-    l = session::CleanLook(L"", L"abc🎉", L"");
-    CHECK(l.icon == std::wstring(L"abc") + wchar_t(0xD83C));
+    // cutting never splits a surrogate pair
+    l = session::CleanLook(std::wstring(23, L'n') + L"🎉", L"abc🎉", std::wstring(L"#") + std::wstring(14, L'a') + L"🎉");
+    CHECK(l.name == std::wstring(23, L'n') && l.icon == L"abc" && l.color == std::wstring(L"#") + std::wstring(14, L'a'));
 }
 
 // ---- session.txt: what is written
@@ -318,9 +318,9 @@ void SessionWritten() {
     // no tabs: the header only
     SAME(session::SessionText({}), "NEONNET-SESSION 1\n");
 
-    // a surrogate pair cut in two by the 200-character cut leaves a broken character
+    // cutting at 200 units never splits a surrogate pair
     SAME(session::SessionText({ Tab(L"https://x.example/", (std::wstring(199, L'x') + L"🎉").c_str()) }),
-         "NEONNET-SESSION 1\n-\t" + std::string(199, 'x') + "\xEF\xBF\xBD\thttps://x.example/\n");
+         "NEONNET-SESSION 1\n-\t" + std::string(199, 'x') + "\thttps://x.example/\n");
 
     // 200 tabs with 8000-character multi-byte addresses: stays below SESSION_FILE_LIMIT, keeps pinned/active in strip order
     const std::wstring bigUrl = L"https://e.example/" + std::wstring(7982, L'\u4e2d');

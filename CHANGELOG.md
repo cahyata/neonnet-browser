@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ## [Unreleased]
 
 ### Fixes
+- Cutting long tab titles or workspace names and icons no longer splits emoji into broken characters.
 - Tabs open to network `file://` addresses (such as `file://server/share/a.txt`) are now saved and restored in `session.txt`.
 - Saving many tabs with very long addresses no longer produces an unreadable `session.txt` over the size limit, and keeps pinned and active tabs first.
 - A `workspaces.txt` file missing its counts line no longer drops its first workspace on the next save, and keeps a `.bad` backup.

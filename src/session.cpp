@@ -39,12 +39,19 @@ std::wstring Wide(const std::string& s) {
 // The number at the start of `s`, as the files have always been read (atoi: 0 when there is none).
 int ToInt(const std::string& s) { return atoi(s.c_str()); }
 
+// Cuts `s` to at most `maxLen` UTF-16 units without ending on a high surrogate.
+void CutUtf16(std::wstring& s, size_t maxLen) {
+    if (s.size() <= maxLen) return;
+    s.resize(maxLen);
+    if (!s.empty() && s.back() >= 0xD800 && s.back() <= 0xDBFF) s.pop_back();
+}
+
 // Control characters and tabs become spaces, spaces at both ends go, and the text is cut to `maxLen`.
 std::wstring CleanField(std::wstring s, size_t maxLen) {
     for (auto& c : s) if (c < 0x20 || c == L'\t') c = L' ';
     while (!s.empty() && s.front() == L' ') s.erase(s.begin());
     while (!s.empty() && s.back() == L' ') s.pop_back();
-    if (s.size() > maxLen) s.resize(maxLen);
+    CutUtf16(s, maxLen);
     return s;
 }
 
@@ -140,7 +147,7 @@ std::string SessionText(const std::vector<SavedTab>& tabs) {
         if (!UrlOk(t.url)) continue;
         std::wstring title = t.title;
         for (auto& c : title) if (c < 0x20) c = L' ';
-        if (title.size() > TITLE_MAX) title.resize(TITLE_MAX);
+        CutUtf16(title, TITLE_MAX);
         std::string flags;
         if (t.pinned) flags += 'P';
         if (t.active) flags += 'A';
