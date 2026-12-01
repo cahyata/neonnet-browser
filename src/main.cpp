@@ -69,6 +69,7 @@
 #include "tabs.h"
 #include "sleep.h"
 #include "pageeffects.h"
+#include "session.h"
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
@@ -857,75 +858,32 @@ static std::wstring WorkspacesPath() {
     return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\workspaces.txt";
 }
 
-static files::Saved& WorkspacesFile() { static files::Saved file(WorkspacesPath(), 256 * 1024); return file; }
+static files::Saved& WorkspacesFile() { static files::Saved file(WorkspacesPath(), session::WORKSPACES_FILE_LIMIT); return file; }
 
-static std::wstring SanitizeWsField(std::wstring s, size_t maxLen) {
-    for (auto& c : s) if (c < 0x20 || c == L'\t') c = L' ';
-    while (!s.empty() && s.front() == L' ') s.erase(s.begin());
-    while (!s.empty() && s.back() == L' ') s.pop_back();
-    if (s.size() > maxLen) s.resize(maxLen);
-    return s;
+// The workspaces the strip has now.
+static session::WorkspaceList StripWorkspaces() {
+    return { g.strip.Workspaces(), g.strip.ActiveWorkspace(), g.strip.NextWorkspaceId() };
 }
 
 static void SaveWorkspaces() {
     if (g.incognito) return;
-    std::string out = "NEONNET-WORKSPACES 1\n" + std::to_string(g.strip.ActiveWorkspace()) + "\t" + std::to_string(g.strip.NextWorkspaceId()) + "\n";
-    for (const auto& w : g.strip.Workspaces()) {
-        out += std::to_string(w.id) + "\t" + Utf8(w.icon) + "\t" + Utf8(w.color) + "\t" + Utf8(w.name) + "\n";
-    }
+    const std::string out = session::WorkspacesText(StripWorkspaces());
     if (out == g.lastWorkspaces) return;
     if (WorkspacesFile().Save(out)) g.lastWorkspaces = out;
 }
 
-static void LoadWorkspaces() {
-    std::vector<tabs::Workspace> list;
-    int active = 1, next = 2;
-    auto listed = [&](int id) { for (const auto& w : list) if (w.id == id) return true; return false; };
+// Reads workspaces.txt (unless incognito) and gives the strip its workspaces. Returns them.
+static session::WorkspaceList LoadWorkspaces() {
+    session::WorkspaceList ws;
     std::string data;
     if (!g.incognito && WorkspacesFile().Load(data) == files::Saved::State::Read) {
-        bool understood = false;
-        size_t pos = data.find('\n');
-        if (pos != std::string::npos && data.compare(0, pos, "NEONNET-WORKSPACES 1") == 0) {
-            g.lastWorkspaces = data;
-            size_t nl2 = data.find('\n', ++pos);
-            if (nl2 != std::string::npos) {
-                std::string hdr = data.substr(pos, nl2 - pos);
-                size_t tb = hdr.find('\t');
-                if (tb != std::string::npos) {
-                    int aw = atoi(hdr.substr(0, tb).c_str());
-                    int nw = atoi(hdr.substr(tb + 1).c_str());
-                    if (aw > 0) active = aw;
-                    if (nw > 1) next = nw;
-                    understood = true;
-                }
-                pos = nl2 + 1;
-            }
-            for (; pos < data.size() && list.size() < tabs::MAX_WORKSPACES;) {
-                size_t e = data.find('\n', pos);
-                if (e == std::string::npos) e = data.size();
-                std::string line = data.substr(pos, e - pos);
-                pos = e + 1;
-                while (!line.empty() && line.back() == '\r') line.pop_back();
-                if (line.empty()) continue;
-                size_t t1 = line.find('\t');
-                size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-                size_t t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
-                if (t3 == std::string::npos) { understood = false; continue; }
-                tabs::Workspace w;
-                w.id = atoi(line.substr(0, t1).c_str());
-                w.icon = SanitizeWsField(Wide(line.substr(t1 + 1, t2 - t1 - 1)), 4);
-                w.color = SanitizeWsField(Wide(line.substr(t2 + 1, t3 - t2 - 1)), 16);
-                w.name = SanitizeWsField(Wide(line.substr(t3 + 1)), 24);
-                if (w.id <= 0 || w.name.empty() || listed(w.id)) { understood = false; continue; }
-                if (w.icon.empty()) w.icon = L"\u25C6";
-                if (w.color.empty() || w.color[0] != L'#') w.color = L"#00e5ff";
-                list.push_back(std::move(w));
-            }
-            if (pos < data.size()) understood = false;   // more than there is room for
-        }
-        if (!understood) WorkspacesFile().Unrecognised();
+        const session::WorkspacesRead r = session::ReadWorkspaces(data);
+        if (r.header) g.lastWorkspaces = data;
+        if (!r.understood) WorkspacesFile().Unrecognised();
+        ws = r.ws;
     }
-    g.strip.SetWorkspaces(std::move(list), active, next);
+    g.strip.SetWorkspaces(ws.list, ws.active, ws.next);
+    return ws;
 }
 
 static std::wstring ProxyStateJson();
@@ -2020,28 +1978,19 @@ static void SwitchWorkspace(int wsId) {
 // moveTabId: a tab that goes to the new workspace (0: none). The new one is switched to.
 static void CreateWorkspace(std::wstring name, std::wstring icon, std::wstring color, int moveTabId = 0) {
     if (!g.strip.CanAddWorkspace()) return;
-    name = SanitizeWsField(std::move(name), 24);
-    if (name.empty()) name = L"WS " + std::to_wstring(g.strip.NextWorkspaceId());
-    icon = SanitizeWsField(std::move(icon), 4);
-    if (icon.empty()) icon = L"\u25C6";
-    color = SanitizeWsField(std::move(color), 16);
-    if (color.empty() || color[0] != L'#') color = L"#00e5ff";
-
-    tabs::Workspace w;
-    w.name = std::move(name);
-    w.icon = std::move(icon);
-    w.color = std::move(color);
+    const session::Look look = session::CleanLook(std::move(name), std::move(icon), std::move(color));
+    tabs::Workspace w;   // an empty icon or colour keeps the default look
+    w.name = look.name.empty() ? L"WS " + std::to_wstring(g.strip.NextWorkspaceId()) : look.name;
+    if (!look.icon.empty()) w.icon = look.icon;
+    if (!look.color.empty()) w.color = look.color;
     const tabs::Change c = g.strip.AddWorkspace(std::move(w), moveTabId);
     SaveWorkspaces();
     Follow(c);
 }
 
 static void UpdateWorkspace(int wsId, std::wstring name, std::wstring icon, std::wstring color) {
-    name = SanitizeWsField(std::move(name), 24);
-    icon = SanitizeWsField(std::move(icon), 4);
-    color = SanitizeWsField(std::move(color), 16);
-    if (!color.empty() && color[0] != L'#') color.clear();
-    if (!g.strip.UpdateWorkspace(wsId, std::move(name), std::move(icon), std::move(color))) return;
+    const session::Look look = session::CleanLook(std::move(name), std::move(icon), std::move(color));
+    if (!g.strip.UpdateWorkspace(wsId, look.name, look.icon, look.color)) return;
     SaveWorkspaces();
     SendState();
 }
@@ -3849,42 +3798,20 @@ static std::wstring HomeUrl() {
 // Tabs of the last session
 //
 // NeonNet writes the open tabs to %LOCALAPPDATA%\NeonNet\session.txt itself (Chromium's own
-// session restore needs persistent session cookies, which stay off, see ARCHITECTURE.md). One
-// line per tab: flags (P pinned, A active, - none), title, address, separated by tabs. Pinned
-// tabs always come back; the others only when "continue where you left off" is on. Restored
-// tabs start asleep (no page loaded), so thirty tabs do not mean thirty pages loading at once.
-// An incognito window neither writes nor reads the file.
-
-struct SavedTab { std::wstring url, title; bool pinned = false, active = false; int wsId = 1; };
-
-static bool SessionUrlOk(const std::wstring& u) {
-    if (u.empty() || u.size() > 8000) return false;
-    for (wchar_t c : u) if (c < 0x20) return false;
-    return u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0 || u.rfind(L"file:///", 0) == 0;
-}
+// session restore needs persistent session cookies, which stay off, see ARCHITECTURE.md). What the
+// file says, and which saved tabs come back at start-up, is decided in session.h; this part reads and
+// writes the text and creates the tabs. Restored tabs start asleep (no page loaded), so thirty tabs
+// do not mean thirty pages loading at once. An incognito window neither writes nor reads the file.
 
 static std::wstring SessionPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\session.txt"; }
 
-static files::Saved& SessionFile() { static files::Saved file(SessionPath(), 4 * 1024 * 1024); return file; }
+static files::Saved& SessionFile() { static files::Saved file(SessionPath(), session::SESSION_FILE_LIMIT); return file; }
 
-static std::string SessionText() {
-    std::string o = "NEONNET-SESSION 1\n";
-    int n = 0;
-    for (Tab* t : AllTabs()) {
-        std::wstring u = DisplayUrl(t);
-        if (!SessionUrlOk(u) || n >= 200) continue;
-        n++;
-        std::wstring ti = t->title;
-        for (auto& c : ti) if (c < 0x20) c = L' ';
-        if (ti.size() > 200) ti.resize(200);
-        std::string flags;
-        if (t->pinned()) flags += 'P';
-        if (t->id() == g.strip.Active()) flags += 'A';
-        if (t->workspace() > 1) flags += "W" + std::to_string(t->workspace());
-        if (flags.empty()) flags = "-";
-        o += flags + "\t" + Utf8(ti) + "\t" + Utf8(u) + "\n";
-    }
-    return o;
+// The open tabs, in strip order, as session.txt keeps them.
+static std::vector<session::SavedTab> OpenTabsForFile() {
+    std::vector<session::SavedTab> tabs;
+    for (Tab* t : AllTabs()) tabs.push_back({ DisplayUrl(t), t->title, t->pinned(), t->id() == g.strip.Active(), t->workspace() });
+    return tabs;
 }
 
 // Writes session.txt now.
@@ -3892,72 +3819,44 @@ static void SaveSession() {
     g.sessionPending = false;
     if (g.hwnd) KillTimer(g.hwnd, TIMER_SESSION);
     if (g.incognito || g.strip.All().empty()) return;
-    std::string s = SessionText();
+    const std::string s = session::SessionText(OpenTabsForFile());
     if (s == g.lastSession) return;
     if (SessionFile().Save(s)) g.lastSession = s;
 }
 
-static std::vector<SavedTab> LoadSession() {
-    std::vector<SavedTab> v;
+// The tabs saved in session.txt (none when the file cannot be read).
+static std::vector<session::SavedTab> LoadSession() {
     std::string data;
-    if (SessionFile().Load(data) != files::Saved::State::Read) return v;
-    size_t pos = data.find('\n');
-    if (pos == std::string::npos || data.compare(0, pos, "NEONNET-SESSION 1") != 0) { SessionFile().Unrecognised(); return v; }
-    g.lastSession = data;
-    for (++pos; pos < data.size() && v.size() < 200;) {
-        size_t e = data.find('\n', pos);
-        if (e == std::string::npos) e = data.size();
-        std::string line = data.substr(pos, e - pos);
-        pos = e + 1;
-        if (line.empty()) continue;
-        size_t t1 = line.find('\t');
-        size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
-        if (t2 == std::string::npos) { SessionFile().Unrecognised(); continue; }
-        SavedTab s;
-        std::string fl = line.substr(0, t1);
-        s.pinned = fl.find('P') != std::string::npos;
-        s.active = fl.find('A') != std::string::npos;
-        size_t wp = fl.find('W');
-        if (wp != std::string::npos) {
-            int wv = atoi(fl.substr(wp + 1).c_str());
-            if (wv > 0) s.wsId = wv;
-        }
-        s.title = Wide(line.substr(t1 + 1, t2 - t1 - 1));
-        s.url = Wide(line.substr(t2 + 1));
-        if (SessionUrlOk(s.url)) v.push_back(std::move(s));
-        else SessionFile().Unrecognised();
-    }
-    if (pos < data.size()) SessionFile().Unrecognised();
-    return v;
+    if (SessionFile().Load(data) != files::Saved::State::Read) return {};
+    const session::SessionRead r = session::ReadSession(data);
+    if (r.header) g.lastSession = data;
+    if (!r.understood) SessionFile().Unrecognised();
+    return r.tabs;
 }
 
-// The first tabs of a new window: the saved ones that come back, then (or instead) the
-// address NeonNet was started with, or the home page.
+// The first tabs of a new window: the saved ones that come back, then (or instead) the address
+// NeonNet was started with, or the home page.
 static void OpenStartTabs() {
-    LoadWorkspaces();
-    std::vector<SavedTab> saved;
+    const session::WorkspaceList ws = LoadWorkspaces();
+    std::vector<session::SavedTab> saved;
     bool all = false;
     if (!g.incognito) {
         saved = LoadSession();
         all = On(Setting::RestoreSession);
-        // A lone empty new tab is not worth bringing back: the home page is better.
-        if (all && saved.size() == 1 && !saved[0].pinned && saved[0].url.rfind(NEWTAB, 0) == 0) saved.clear();
-        if (!all) saved.erase(std::remove_if(saved.begin(), saved.end(), [](const SavedTab& s) { return !s.pinned; }), saved.end());
     }
-    int activeId = 0;
-    for (auto& s : saved) {
+    const session::StartPlan plan = session::PlanStart(ws, saved, all, !g.startUrl.empty(), NEWTAB);
+    std::vector<int> ids;   // the id of each restored tab, in the order of plan.restore
+    for (const session::SavedTab& s : plan.restore) {
         auto tab = std::make_unique<Tab>();
         tab->url = s.url;
         if (!s.title.empty()) tab->title = s.title;
         tab->discarded = true;   // asleep until selected, see RestoreTab
         tab->loading = false;
         tab->lastActive = GetTickCount64();
-        const int id = g.strip.Restore(std::move(tab), s.wsId, s.pinned);
-        if (s.active) activeId = id;
+        ids.push_back(g.strip.Restore(std::move(tab), s.workspace, s.pinned));
     }
-    bool openNew = saved.empty() || !all || !g.startUrl.empty() || g.strip.In(g.strip.ActiveWorkspace()).empty();
-    if (openNew) CreateTab(g.startUrl.empty() ? HomeUrl() : g.startUrl, true);
-    else Follow(g.strip.Resume(activeId));
+    if (plan.openNew) CreateTab(g.startUrl.empty() ? HomeUrl() : g.startUrl, true);
+    else Follow(g.strip.Resume(plan.active >= 0 ? ids[plan.active] : 0));
 }
 
 static void PostUpdate(const UpdateMsg& m) {

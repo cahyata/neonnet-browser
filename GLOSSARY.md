@@ -46,6 +46,10 @@ _Avoid_: locked tab, sticky tab
 A named group of tabs. Every tab belongs to exactly one, and one workspace is active, whose tabs are shown. There is always at least one.
 _Avoid_: tab group, profile, space
 
+**Session**:
+The tabs and workspaces NeonNet keeps when it closes, which the setting "Continue where you left off" brings back at the next start. An **Incognito window** keeps none.
+_Avoid_: saved tabs, restore data
+
 **Split view**:
 Two tabs shown side by side in one window. Each of the two is a **Pane**.
 _Avoid_: dual view, tiling
