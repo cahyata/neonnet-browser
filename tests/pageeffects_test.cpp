@@ -37,9 +37,18 @@ Page SleepingTab() {
     return p;
 }
 
-// The toolbar, the performance panel or a dock app: a browser that is not a tab.
+// The toolbar or the performance panel: a browser that is not a tab or a dock app.
 Page OtherBrowser(const std::wstring& url = L"https://chrome.neonnet.ui/chrome.html") {
     Page p;
+    p.hasBrowser = true;
+    p.url = url;
+    return p;
+}
+
+// A dock app (side panel web app) with its browser open.
+Page DockApp(const std::wstring& url = WEB) {
+    Page p;
+    p.dock = true;
     p.hasBrowser = true;
     p.url = url;
     return p;
@@ -170,10 +179,18 @@ void SettingsReachTheTabsTheyConcern() {
     CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, SleepingTab(), s).reducedMotion);
     CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, SleepingTab(), s).smooth);
     CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, OtherBrowser(), s).reducedMotion);
+    // dock apps get reduced motion and smooth scrolling, but not scanlines
+    Effects dockRm = pageeffects::OnSettingChanged(settings::Id::ReducedMotion, DockApp(), s);
+    CHECK(IsSet(dockRm.reducedMotion, true));
+    CHECK(!dockRm.scanlines);
+    CHECK(dockRm.smooth.has_value() && !dockRm.smooth->on);
     s.reducedMotion = false;
     rm = pageeffects::OnSettingChanged(settings::Id::ReducedMotion, OpenTab(), s);
     CHECK(IsSet(rm.reducedMotion, false));
     CHECK(rm.smooth.has_value() && rm.smooth->on);
+    dockRm = pageeffects::OnSettingChanged(settings::Id::ReducedMotion, DockApp(), s);
+    CHECK(IsSet(dockRm.reducedMotion, false));
+    CHECK(dockRm.smooth.has_value() && dockRm.smooth->on);
     // high contrast: awake tabs
     s.highContrast = true;
     CHECK(IsSet(pageeffects::OnSettingChanged(settings::Id::HighContrast, OpenTab(), s).scanlines, false));
@@ -183,6 +200,7 @@ void SettingsReachTheTabsTheyConcern() {
     for (settings::Id id : { settings::Id::SmoothScroll, settings::Id::SmoothStep, settings::Id::SmoothTime,
                              settings::Id::BatterySaver, settings::Id::BatteryAuto }) {
         CHECK(pageeffects::OnSettingChanged(id, OpenTab(), s).smooth.has_value());
+        CHECK(pageeffects::OnSettingChanged(id, DockApp(), s).smooth.has_value());
         CHECK(!pageeffects::OnSettingChanged(id, SleepingTab(), s).smooth);
         CHECK(!pageeffects::OnSettingChanged(id, OtherBrowser(), s).smooth);
     }

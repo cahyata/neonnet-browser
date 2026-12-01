@@ -5,6 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ## [Unreleased]
 
 ### Fixes
+- Side-panel dock apps now pick up changes to **Reduced motion** and **Smooth scrolling** immediately without needing to reload.
 - Turning **Scanlines** off (or **High contrast** / **Reduced motion** on) now hides the scanline overlay on NeonNet's own pages, including pages that are already open.
 - Turning on **Reduced motion** now turns off smooth scrolling on web pages immediately, as documented.
 - Cutting long tab titles or workspace names and icons no longer splits emoji into broken characters.

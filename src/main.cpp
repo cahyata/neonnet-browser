@@ -6929,10 +6929,18 @@ static void BroadcastThemeAccent() {
     }
 }
 
-// A changed setting, on the tabs it reaches (see pageeffects::OnSettingChanged), tab by tab.
+// A changed setting, on the tabs and dock apps it reaches (see pageeffects::OnSettingChanged).
 static void ApplySettingToTabs(Setting id) {
     const pageeffects::Snapshot now = PageEffectsNow();
     for (Tab* t : AllTabs()) ApplyEffects(t->browser, pageeffects::OnSettingChanged(id, PageOf(t, MainUrl(t->browser)), now));
+    for (int i = 0; i < 3; i++) {
+        if (!g.dockBrowsers[i]) continue;
+        pageeffects::Page dock;
+        dock.dock = true;
+        dock.hasBrowser = true;
+        dock.url = MainUrl(g.dockBrowsers[i]);
+        ApplyEffects(g.dockBrowsers[i], pageeffects::OnSettingChanged(id, dock, now));
+    }
 }
 
 // A changed list of site exceptions, on the tabs it reaches (see pageeffects::OnExceptionsChanged).

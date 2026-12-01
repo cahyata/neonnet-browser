@@ -34,6 +34,7 @@ struct Snapshot {
 // A browser NeonNet owns, as the effects see it.
 struct Page {
     bool tab = false;         // a tab of the strip: not the toolbar, the performance panel or a dock app
+    bool dock = false;        // a dock app (side panel web app)
     bool hasBrowser = false;  // its browser is open
     bool asleep = false;      // a tab put to sleep: it has no browser until it is selected again
     std::wstring url;         // the address the decision is for: its main frame's, empty when there is none

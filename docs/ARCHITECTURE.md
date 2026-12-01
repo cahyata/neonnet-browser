@@ -238,12 +238,12 @@ The panel is a second UI browser, `g.panel`, showing `performance.html` on `chro
 |---|---|---|
 | `A11yTree` | accessibility | every browser, the toolbar, the performance panel and the dock apps included |
 | `Scanlines` | scanlines | tabs with a browser |
-| `ReducedMotion` | reduced motion, scanlines, smooth scrolling | awake tabs (smooth scrolling: tabs with a browser) |
+| `ReducedMotion` | reduced motion, scanlines, smooth scrolling | awake tabs (scanlines), tabs and dock apps with a browser (reduced motion, smooth scrolling) |
 | `HighContrast` | scanlines | awake tabs |
-| `SmoothScroll`, `SmoothStep`, `SmoothTime`, `BatterySaver`, `BatteryAuto` | smooth scrolling | tabs with a browser |
+| `SmoothScroll`, `SmoothStep`, `SmoothTime`, `BatterySaver`, `BatteryAuto` | smooth scrolling | tabs and dock apps with a browser |
 | `ForceDark` | Force Dark | awake tabs |
 
-A tab is **awake** when it has a browser and is not asleep. The toolbar, the performance panel and the dock apps are not tabs. They get accessibility, reduced motion when they are created, and smooth scrolling from `nn.pid`, but no scanlines and no Force Dark. Scanlines are on when the setting is on and neither reduced motion nor high contrast is (`ScanlinesOn()`; the window's own scanline paint asks the same question). Force Dark is on for a web page with no exception: NeonNet's own pages and the toolbar are never darkened. Where the override is set, it is set on or off, so a page that is excepted, or has Force Dark switched off, gets it cleared. A new tab with Force Dark off is left alone. The battery saver settings also send the smooth scrolling settings, although those do not depend on them.
+A tab is **awake** when it has a browser and is not asleep. The toolbar and the performance panel are not tabs or dock apps. They get accessibility, reduced motion when they are created, and smooth scrolling from `nn.pid`, but no scanlines and no Force Dark. Dock apps also get reduced motion and smooth scrolling when those settings change. Scanlines are on when the setting is on and neither reduced motion nor high contrast is (`ScanlinesOn()`; the window's own scanline paint asks the same question). Force Dark is on for a web page with no exception: NeonNet's own pages and the toolbar are never darkened. Where the override is set, it is set on or off, so a page that is excepted, or has Force Dark switched off, gets it cleared. A new tab with Force Dark off is left alone. The battery saver settings also send the smooth scrolling settings, although those do not depend on them.
 
 The theme's CSS for NeonNet's own pages (`ThemeRuleCss()`) hides their scanline overlay (`body::after` and `#scan`) when `ScanlinesOn()` is false (including for high contrast and reduced motion), and hides animations for reduced motion. That is theme, not a page effect, and stays in `main.cpp`.
 

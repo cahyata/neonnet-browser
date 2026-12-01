@@ -8,8 +8,11 @@ namespace pageeffects {
 
 namespace {
 
-// A tab with its browser open: what scanlines and the smooth scrolling settings reach. A tab put to sleep has none.
+// A tab with its browser open: what scanlines reach. A tab put to sleep has none.
 bool TabWithBrowser(const Page& p) { return p.tab && p.hasBrowser; }
+
+// A tab or dock app with its browser open: what smooth scrolling (and reduced motion on dock apps) reaches.
+bool WebWithBrowser(const Page& p) { return (p.tab || p.dock) && p.hasBrowser; }
 
 // A tab with its browser open and not put to sleep: what reduced motion, high contrast and Force Dark reach.
 bool AwakeTab(const Page& p) { return TabWithBrowser(p) && !p.asleep; }
@@ -83,9 +86,10 @@ Effects OnRendererStart(const Snapshot& now) {
 // Which effects a setting reaches, and on which pages:
 //   accessibility    every browser: the toolbar, the performance panel and the dock apps included
 //   scanlines        tabs with a browser (a tab asleep has none)
-//   reduced motion   awake tabs, which get their scanlines again too, as those depend on it; and tabs with a browser for smooth scrolling
+//   reduced motion   awake tabs (scanlines and reduced motion), dock apps with a browser (reduced motion),
+//                    and tabs and dock apps with a browser (smooth scrolling)
 //   high contrast    awake tabs, for their scanlines
-//   smooth scroll    tabs with a browser; the battery saver re-sends them too, though they do not depend on it
+//   smooth scroll    tabs and dock apps with a browser; the battery saver re-sends them too, though they do not depend on it
 //   Force Dark       awake tabs, each for its own address
 Effects OnSettingChanged(settings::Id id, const Page& page, const Snapshot& now) {
     Effects e;
@@ -98,18 +102,16 @@ Effects OnSettingChanged(settings::Id id, const Page& page, const Snapshot& now)
         if (TabWithBrowser(page)) e.scanlines = ScanlinesOn(now);
         break;
     case settings::Id::ReducedMotion:
-        if (AwakeTab(page)) {
-            e.reducedMotion = now.reducedMotion;
-            e.scanlines = ScanlinesOn(now);
-        }
-        if (TabWithBrowser(page)) e.smooth = SmoothOf(now);
+        if (AwakeTab(page) || (page.dock && page.hasBrowser)) e.reducedMotion = now.reducedMotion;
+        if (AwakeTab(page)) e.scanlines = ScanlinesOn(now);
+        if (WebWithBrowser(page)) e.smooth = SmoothOf(now);
         break;
     case settings::Id::HighContrast:
         if (AwakeTab(page)) e.scanlines = ScanlinesOn(now);
         break;
     case settings::Id::SmoothScroll: case settings::Id::SmoothStep: case settings::Id::SmoothTime:
     case settings::Id::BatterySaver: case settings::Id::BatteryAuto:
-        if (TabWithBrowser(page)) e.smooth = SmoothOf(now);
+        if (WebWithBrowser(page)) e.smooth = SmoothOf(now);
         break;
     case settings::Id::ForceDark:
         if (AwakeTab(page)) e.forceDark = ForceDarkOn(page, now);
