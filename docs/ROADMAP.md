@@ -35,7 +35,7 @@ Done without being planned here first (the planned ones are ticked in the lists 
 - [x] **Downloads page** (M, 1.2.0). Today a download only shows a status-bar line. Needs a list with progress, "open", "show in folder" and cancel, plus Ctrl+J.
 - [x] **Choose the search engine** (S, 1.2.0). Plain text typed in the address bar goes to one fixed engine. Add a setting (for example Google, DuckDuckGo, Bing, Brave).
 - [x] **Settings page** (M, 1.2.0). One place for home page, search engine, start-up behaviour, default download folder, scanlines and auto-update. Several of these are only in the menu or the registry now.
-- [x] **Open unplayable videos in the system player, and warn about DRM** (M, 1.3.0). NeonNet has no H.264 or AAC (patent licences), so such videos are opened in the user's own player from a temporary copy that is deleted afterwards. The status bar warns when a site asks for DRM.
+- [x] **Open unplayable videos in the system player, and warn about DRM** (M, 1.3.0). A video NeonNet cannot play is opened in the user's own player from a temporary copy that is deleted afterwards. The status bar warns when a site asks for DRM. Since 1.11.2 the engine includes H.264 and AAC, so this concerns other formats.
 - [x] **Clear browsing data** (S, 1.4.0). Cookies, site data, cache and history, each for a chosen period.
 - [x] **Permission prompts** (M, 1.6.0). Camera, microphone, location, notifications and similar requests show a NeonNet-themed prompt with allow and block. The choice is remembered per site and can be changed from the lock icon or `neonnet://permissions`. Page alerts and the leave-site question use the same themed window.
 - [ ] **HTTP sign-in dialog** (M). Sites that ask for a user name and password (HTTP Basic) cannot be signed in to: only their 401 page is shown. `GetAuthCredentials` receives these requests (it answers proxy servers only), so what is missing is the dialog and its answer.
@@ -70,7 +70,7 @@ Done without being planned here first (the planned ones are ticked in the lists 
 - [x] **Set as default browser** (S, 1.7.0). NeonNet registers its URL and file handlers and opens Windows' Default apps page; the choice itself stays with the user (Windows does not allow a program to choose itself).
 - [x] **Installer: choose install folder and per-machine install** (M, 1.7.0). Not done: updating an install for all users by itself (it needs administrator rights each time).
 - [ ] **Signed installer and executables** (M). Removes the SmartScreen warning. Needs a code-signing certificate.
-- [ ] **Widevine DRM** (L). Needed for Netflix, Disney+ and similar; depends on a licence from the CDM vendor, and on H.264 and AAC, which are not built in because of patent licences. Not planned. NeonNet only warns in the status bar when a site asks for DRM, and opens videos it cannot play in the system player.
+- [ ] **Widevine DRM** (L). Needed for Netflix, Disney+ and similar; depends on a licence from the CDM vendor. Not planned. NeonNet only warns in the status bar when a site asks for DRM, and opens videos it cannot play in the system player.
 - [x] **Extensions (Userscripts)** (L, 1.7.0). Chrome Web Store `.crx` extensions remain disabled (`disable-extensions`) because NeonNet uses its own custom Alloy UI instead of Chrome's toolbar and windows; instead, `neonnet://extensions` adds a built-in `.user.js` userscript manager (`@match`, `@include`, `@exclude`, `@run-at`, `GM_*` APIs).
 
 ## Quality and maintenance

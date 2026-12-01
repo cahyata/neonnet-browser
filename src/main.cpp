@@ -2464,8 +2464,6 @@ static void AppendMenuModel(CefRefPtr<CefMenuModel> m, std::vector<MenuItem>& ou
     }
 }
 
-// Containers and codecs this build of Chromium cannot play (H.264, AAC and friends are left out
-// of the build for licensing reasons). Chromium turns a direct link to one of these into a download.
 static std::vector<CefRefPtr<CefBrowser>> g_all;   // every live browser we own (for shutdown)
 static size_t OpenBrowsers() { return g_all.size(); }
 
@@ -8126,7 +8124,7 @@ static void OpenTempMedia(const std::wstring& path) {
 static void AskMedia(std::unique_ptr<MediaAsk> m) {
     if (g.closing) return;
     std::wstring text = L"NeonNet cannot play this file:\n\n" + (m->name.empty() ? std::wstring(L"(no name)") : m->name) +
-        L"\n\nIts format (H.264 / AAC) is not built into NeonNet for licensing reasons.\n\n"
+        L"\n\nThis build of NeonNet does not support its format.\n\n"
         L"Yes: open it in your media player. A temporary copy is made and deleted afterwards.\n"
         L"No: save it to your computer.\nCancel: do nothing.";
     int r = MessageBoxW(g.hwnd, text.c_str(), L"NeonNet - format not supported", MB_YESNOCANCEL | MB_ICONQUESTION);

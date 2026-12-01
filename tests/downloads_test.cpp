@@ -63,8 +63,10 @@ void Names() {
     CHECK(free(L"noext", { L"noext" }) == L"C:\\D\\noext (1)");
     CHECK(free(L".hidden", { L".hidden" }) == L"C:\\D\\.hidden (1)");
 
-    CHECK(Unplayable(L"video/mp4"));
-    CHECK(Unplayable(L"Audio/AAC; codecs=x"));
+    CHECK(Unplayable(L"video/x-msvideo"));
+    CHECK(Unplayable(L"Video/X-MS-WMV; codecs=x"));
+    for (const wchar_t* mime : { L"video/mp4", L"video/x-m4v", L"audio/mp4", L"audio/x-m4a", L"Audio/AAC; codecs=x" })
+        CHECK(!Unplayable(mime));   // H.264 and AAC are built into the engine
     CHECK(!Unplayable(L"video/webm"));
     CHECK(!Unplayable(L""));
     CHECK(Attachment(L"attachment; filename=a.mp4"));

@@ -20,7 +20,28 @@ Steps:
 
    `fetch_cef.ps1` downloads the new version and verifies its SHA-1. `build.ps1` discards the old wrapper automatically.
 4. If the compile fails, the CEF API changed. Check the headers in `third_party/cef/include` and adjust `src/main.cpp`. Handler signatures do change between versions; for example, `OnBeforePopup` now takes a `popup_id` parameter.
-5. Test (see the checklist below), bump NeonNet's patch version, and release.
+5. Bring the documents up to date: the Chromium badge in `README.md` and the `ENGINE` line in `docs/index.html` (both show the major version), and an entry under **Security** in `CHANGELOG.md`.
+6. Test (see the checklist below), bump NeonNet's patch version, and release. A release needs the codec build described next.
+
+### CEF with H.264 and AAC
+
+The official CEF download plays no H.264 or AAC. Releases use a CEF compiled from source with both:
+
+```bash
+powershell -ExecutionPolicy Bypass -File tools\build_cef_proprietary.ps1 -WorkDir D:\cef-build -InstallLocal
+```
+
+- The requirements are listed at the top of the script. The compile takes hours.
+- Moving an existing checkout in `-WorkDir` to another version needs `automate-git.py --force-update`, which deletes `chromium\src`. The script does not pass it.
+- Chromium's PGO profiles for Windows x64 and V8 must be in the checkout. The script does not download them; run these in `chromium\src`, with `depot_tools` on `PATH`:
+
+  ```bash
+  python3 tools/update_pgo_profiles.py --target=win64 update --gs-url-base=chromium-optimization-profiles/pgo_profiles
+  python3 v8/tools/builtins-pgo/download_profiles.py download --depot-tools third_party/depot_tools --check-v8-revision
+  ```
+
+- `-InstallLocal` puts the result in `third_party/cef`. `build.ps1` keeps it as long as its version equals `cef_version.txt`. After a change of that file, or `fetch_cef.ps1 -Force`, the official download replaces it.
+- Keep the archive from `chromium\src\cef\binary_distrib`, so that a lost `third_party/cef` does not need a new compile.
 
 ## Bumping the NeonNet version
 
@@ -45,6 +66,7 @@ Suggested scheme:
 
 - [ ] `build.ps1 -Test` passes
 - [ ] `build.ps1 -Clean` finishes without errors
+- [ ] An MP4 (H.264 / AAC) video plays in the app, which shows that the codec build of CEF was used
 - [ ] `build/app/NeonNet.exe` opens and the new tab page looks right
 - [ ] Heavy sites (YouTube, GitHub, Google Maps) work smoothly
 - [ ] Tabs: create, switch, close, Ctrl+Tab, middle-click to close
@@ -110,4 +132,4 @@ The updater checks the repository named by `UPDATE_REPO` in `src/resource.h` (`c
 NeonNet distributes Chromium and CEF binaries, so their license notices must ship with it. `build.ps1` already copies `CREDITS.html` (licenses of every Chromium component), `LICENSE-CEF.txt`, `THIRD_PARTY_NOTICES.md` and NeonNet's own `LICENSE.txt` into the app folder. Do not remove them from `build/app`.
 
 - **Trademarks:** "Chrome" and "Google Chrome" are Google trademarks. Do not use that name or logo for NeonNet. Saying "built on Chromium" is fine.
-- **Codecs:** if you ever build CEF yourself with proprietary codecs (such as H.264 or AAC), check the codec licensing before distributing it.
+- **Codecs:** releases include H.264 and AAC, which are covered by patents. Check the codec licensing before distributing a release.

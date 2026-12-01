@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Extra safeguards: the performance panel can send only its own commands, and NeonNet believes a page about its process only when that process is one NeonNet started.
 
 ### Changes
+- **MP4 video and AAC sound play in NeonNet.** The browser engine is now built with the H.264 and AAC codecs, so most `.mp4` and `.m4a` files no longer need your own media player.
 - **Bahasa Indonesia** now covers the text of the history, bookmarks, downloads, passwords, permissions, extensions and settings pages, including messages, confirmations, permission names and dates. Before, much of it stayed in English. Menus, dialogs and the text the app itself sends (such as shortcut names and error messages) are still in English.
 - The properties of `NeonNet.exe` and of the installer show the copyright line (**Details** tab).
 

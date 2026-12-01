@@ -124,9 +124,9 @@ bool Unplayable(std::wstring mime) {
     if (semi != std::wstring::npos) mime.resize(semi);
     while (!mime.empty() && mime.back() == L' ') mime.pop_back();
     static const wchar_t* const list[] = {
-        L"video/mp4", L"video/x-m4v", L"video/quicktime", L"video/3gpp", L"video/3gpp2", L"video/mp2t",
+        L"video/quicktime", L"video/3gpp", L"video/3gpp2", L"video/mp2t",
         L"video/x-matroska", L"video/x-msvideo", L"video/avi", L"video/x-ms-wmv", L"video/x-flv", L"video/mpeg",
-        L"audio/mp4", L"audio/x-m4a", L"audio/m4a", L"audio/aac", L"audio/x-aac", L"audio/aacp", L"audio/x-ms-wma",
+        L"audio/m4a", L"audio/x-aac", L"audio/aacp", L"audio/x-ms-wma",
     };
     return OneOf(mime, list);
 }

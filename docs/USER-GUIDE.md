@@ -143,7 +143,7 @@ The menu is drawn in the NeonNet theme, like the `≡` menu: arrows and Enter, o
 
 ## Videos NeonNet cannot play
 
-NeonNet does not include the H.264 and AAC codecs, because they need patent licences. Most `.mp4`, `.mov` and `.m4a` files use them. VP9, AV1, Opus and MP3 work, so YouTube and most streaming sites are fine.
+MP4 video and audio (H.264 and AAC), WebM (VP9, AV1, Opus) and MP3 play in NeonNet. Other formats, such as AVI, WMV and FLV, do not.
 
 - **A link straight to a video file:** NeonNet asks what to do. **Yes** opens it in your media player (VLC, mpv, Windows' own player, whatever is set for that file type), **No** saves it, **Cancel** does nothing.
 - **A video inside a page that fails:** the status bar shows `VIDEO FORMAT NOT SUPPORTED`. Click play on the video and it opens in your media player (a right-click and **Open in system player** does the same).
@@ -403,7 +403,7 @@ Open **Settings > Apps > Installed apps > NeonNet Browser > Uninstall**. For an 
 NeonNet carries a complete Chromium, so it does not depend on any other browser on the PC.
 
 **Why doesn't Netflix play?**
-Paid streaming services need the Widevine DRM module, which requires a separate license from Google. It is not included, and NeonNet shows a warning in the status bar when a site asks for it. They also use H.264 and AAC, which NeonNet leaves out for licensing reasons.
+Paid streaming services need the Widevine DRM module, which requires a separate license from Google. NeonNet does not have it, and shows a warning in the status bar when a site asks for it.
 
 **Does NeonNet update itself?**
 Yes, unless you turn off **Automatic updates** in the `≡` menu. See [Updates](#updates).
