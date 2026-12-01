@@ -1455,7 +1455,7 @@ static std::string ThemeRuleCss() {
                "*,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;"
                "transition-duration:0.001ms!important;scroll-behavior:auto!important;}";
     }
-    if (!pageeffects::ScanlinesOn(PageEffectsNow())) css += "body::after,#scan{display:none!important;}";
+    if (!pageeffects::ScanlinesOn(PageEffectsNow())) css += "body::after,div#scan{display:none!important;}";   // div: the settings page has a button#scan
     return css;
 }
 
