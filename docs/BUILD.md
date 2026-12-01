@@ -80,7 +80,7 @@ The downloaded CEF is cached until `cef_version.txt` or `tools/fetch_cef.ps1` ch
 | New tab page (sun, grid, quick links) | `ui/newtab.html` |
 | Frame and status bar colors, row heights | Constants at the top of `src/main.cpp` (`C_BG`, `C_PINK`, `CHROME_DIP`, `STATUS_DIP`, ...) |
 | Error page | `ErrorPageUrl` in `src/main.cpp` |
-| Scanline effect on web pages | `ScanScript` in `src/main.cpp` |
+| Scanline effect on web pages | `ScanScript` in `src/pageeffects.cpp` |
 | Icon | `tools/make_icon.ps1`, then delete `src/neonnet.ico` and rebuild |
 | Installer look | `Paint` in `installer/setup.cpp` |
 | Version number | Several files, listed in [MAINTENANCE](MAINTENANCE.md#bumping-the-neonnet-version) |

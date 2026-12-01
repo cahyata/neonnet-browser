@@ -68,6 +68,7 @@
 #include "commands.h"
 #include "tabs.h"
 #include "sleep.h"
+#include "pageeffects.h"
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
@@ -1016,9 +1017,10 @@ static void SendState() {
     RunInChrome(L"window.__nn&&window.__nn(" + j + L")");
 }
 
-static void ApplyAccessibility(CefRefPtr<CefBrowser> b) {
+// The page effects are decided in pageeffects.h. The functions below carry them out, with the CEF and DevTools calls.
+static void ApplyAccessibility(CefRefPtr<CefBrowser> b, bool on) {
     if (!b || !b->GetHost()) return;
-    b->GetHost()->SetAccessibilityState(On(Setting::A11yTree) ? STATE_ENABLED : STATE_DEFAULT);
+    b->GetHost()->SetAccessibilityState(on ? STATE_ENABLED : STATE_DEFAULT);
 }
 
 static bool SystemReducedMotion() {
@@ -1026,13 +1028,13 @@ static bool SystemReducedMotion() {
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &anim, 0) && !anim;
 }
 
-static void ApplyReducedMotion(CefRefPtr<CefBrowser> b) {
+static void ApplyReducedMotion(CefRefPtr<CefBrowser> b, bool on) {
     if (!b || !b->GetHost()) return;
     CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
     CefRefPtr<CefListValue> feats = CefListValue::Create();
     CefRefPtr<CefDictionaryValue> f = CefDictionaryValue::Create();
     f->SetString("name", "prefers-reduced-motion");
-    f->SetString("value", On(Setting::ReducedMotion) ? "reduce" : "");
+    f->SetString("value", on ? "reduce" : "");
     feats->SetDictionary(0, f);
     p->SetList("features", feats);
     b->GetHost()->ExecuteDevToolsMethod(0, "Emulation.setEmulatedMedia", p);
@@ -1110,23 +1112,9 @@ static void CloseFind() {
 // ---------------------------------------------------------------------------
 // Scanlines and error page
 
-static std::wstring ScanScript(bool on) {
-    std::wstring s = L"(()=>{try{if(window.top!==window)return;const ID='__neonnet_scan';const on=";
-    s += on ? L"true" : L"false";
-    s += L";function ap(){const e=document.getElementById(ID);"
-         L"if(!on){if(e)e.remove();return;}if(e)return;"
-         L"const d=document.createElement('div');d.id=ID;const st=d.style;"
-         L"st.position='fixed';st.left='0';st.top='0';st.right='0';st.bottom='0';"
-         L"st.pointerEvents='none';st.zIndex='2147483647';st.willChange='transform';st.contain='strict';"
-         L"st.background='repeating-linear-gradient(0deg,rgba(0,0,0,0) 0px,rgba(0,0,0,0) 2px,rgba(0,0,0,.09) 2px,rgba(0,0,0,.09) 3px)';"
-         L"(document.documentElement||document.body).appendChild(d);}"
-         L"if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ap);else ap();"
-         L"}catch(e){}})();";
-    return s;
-}
-
-static void ApplyScan(CefRefPtr<CefBrowser> b) {
-    if (b) b->GetMainFrame()->ExecuteJavaScript(ScanScript(On(Setting::Scanlines) && !On(Setting::ReducedMotion) && !On(Setting::HighContrast)), b->GetMainFrame()->GetURL(), 0);
+// The script itself is pageeffects::ScanScript(); this runs it in the main frame of a tab.
+static void ApplyScan(CefRefPtr<CefBrowser> b, bool on) {
+    if (b) b->GetMainFrame()->ExecuteJavaScript(pageeffects::ScanScript(on), b->GetMainFrame()->GetURL(), 0);
 }
 
 // The host of a web page, which can have site exceptions. Empty for anything else, NeonNet's own
@@ -1138,14 +1126,41 @@ static std::string WebHost(const std::wstring& url) {
     return host == "neonnet.ui" || host == "www.neonnet.ui" ? std::string() : host;
 }
 
-static void ApplyForceDark(CefRefPtr<CefBrowser> b, const std::wstring& knownUrl = L"") {
+static void ApplyForceDark(CefRefPtr<CefBrowser> b, bool enabled) {
     if (!b) return;
-    std::wstring url = !knownUrl.empty() ? knownUrl : (b->GetMainFrame() ? b->GetMainFrame()->GetURL().ToWString() : L"");
-    bool isUi = url.rfind(UI_HOST, 0) == 0 || url.rfind(L"https://chrome.neonnet.ui/", 0) == 0;
-    bool exempt = sites::Excepted(sites::List::ForceDark, WebHost(url));
     CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
-    if (On(Setting::ForceDark) && !isUi && !exempt) p->SetBool("enabled", true);
+    if (enabled) p->SetBool("enabled", true);
     b->GetHost()->ExecuteDevToolsMethod(0, "Emulation.setAutoDarkModeOverride", p);
+}
+
+// The address of a browser's main frame, empty when there is none.
+static std::wstring MainUrl(CefRefPtr<CefBrowser> b) {
+    return b && b->GetMainFrame() ? b->GetMainFrame()->GetURL().ToWString() : std::wstring();
+}
+
+// What the page effects need to know about a tab. `url` is the address the decision is for.
+static pageeffects::Page PageOf(const Tab* t, const std::wstring& url) {
+    pageeffects::Page p;
+    p.tab = true;
+    p.hasBrowser = t->browser.get() != nullptr;
+    p.asleep = t->discarded;
+    p.url = url;
+    p.darkExempt = sites::Excepted(sites::List::ForceDark, WebHost(url));
+    return p;
+}
+
+// The settings the page effects depend on, as they are now.
+static pageeffects::Snapshot PageEffectsNow() {
+    pageeffects::Snapshot s;
+    s.accessibility = On(Setting::A11yTree);
+    s.reducedMotion = On(Setting::ReducedMotion);
+    s.highContrast = On(Setting::HighContrast);
+    s.scanlines = On(Setting::Scanlines);
+    s.forceDark = On(Setting::ForceDark);
+    s.smooth = On(Setting::SmoothScroll);
+    s.smoothStep = settings::Number(Setting::SmoothStep);
+    s.smoothTime = settings::Number(Setting::SmoothTime);
+    return s;
 }
 
 static void RunUserscripts(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> frame, userscripts::RunAt phase) {
@@ -1742,15 +1757,22 @@ static std::wstring SiteJson(const std::wstring& url) {
 // far and how long to scroll (message nn.cfg), when the page starts and when the setting changes.
 static bool IsBatterySaverActive();
 
-static void SendSmooth(CefRefPtr<CefFrame> f) {
+static void SendSmooth(CefRefPtr<CefFrame> f, const pageeffects::SmoothConfig& cfg) {
     if (!f) return;
     CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("nn.cfg");
     CefRefPtr<CefListValue> l = m->GetArgumentList();
-    l->SetInt(0, On(Setting::SmoothScroll) ? 1 : 0); l->SetInt(1, settings::Number(Setting::SmoothStep)); l->SetInt(2, settings::Number(Setting::SmoothTime));
+    l->SetInt(0, cfg.on ? 1 : 0); l->SetInt(1, cfg.step); l->SetInt(2, cfg.time);
     f->SendProcessMessage(PID_RENDERER, m);
 }
-static void BroadcastSmooth() {
-    for (Tab* t : AllTabs()) if (t->browser) SendSmooth(t->browser->GetMainFrame());
+
+// The page effects of one browser, in the order pageeffects.h lists them. Nothing for a browser that is not open.
+static void ApplyEffects(CefRefPtr<CefBrowser> b, const pageeffects::Effects& fx) {
+    if (!b) return;
+    if (fx.accessibility) ApplyAccessibility(b, *fx.accessibility);
+    if (fx.reducedMotion) ApplyReducedMotion(b, *fx.reducedMotion);
+    if (fx.scanlines) ApplyScan(b, *fx.scanlines);
+    if (fx.forceDark) ApplyForceDark(b, *fx.forceDark);
+    if (fx.smooth) SendSmooth(b->GetMainFrame(), *fx.smooth);
 }
 
 
@@ -2629,8 +2651,7 @@ public:
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
         g_all.push_back(browser);
-        if (On(Setting::A11yTree)) ApplyAccessibility(browser);
-        if (On(Setting::ReducedMotion)) ApplyReducedMotion(browser);
+        ApplyEffects(browser, pageeffects::OnBrowserCreated(PageEffectsNow()));
         DarkenBrowserWindow(browser->GetHost()->GetWindowHandle());
         if (g.creatingChrome) { g.chrome = browser; g.chromeId = browser->GetIdentifier(); return; }
         if (g.creatingPanel) {
@@ -2651,7 +2672,7 @@ public:
         Tab* t = nullptr;
         if (g.creatingTab) t = FindTab(g.creatingTab);
         else if (!g.pendingPopups.empty()) { t = FindTab(g.pendingPopups.front()); g.pendingPopups.pop_front(); }
-        if (t) { t->browser = browser; t->netEnabled = false; t->netLimitKB = -1; if (t->muted) browser->GetHost()->SetAudioMuted(true); ApplyNetworkLimit(); if (On(Setting::ForceDark)) ApplyForceDark(browser); }
+        if (t) { t->browser = browser; t->netEnabled = false; t->netLimitKB = -1; if (t->muted) browser->GetHost()->SetAudioMuted(true); ApplyNetworkLimit(); ApplyEffects(browser, pageeffects::OnTabCreated(PageOf(t, MainUrl(browser)), PageEffectsNow())); }
         else browser->GetHost()->CloseBrowser(true);   // unknown window: refuse it
         Layout();
         SendState();
@@ -2752,7 +2773,7 @@ public:
             t->loading = isLoading;
             t->canBack = canGoBack;
             t->canFwd = canGoForward;
-            if (!isLoading) ApplyScan(browser);
+            if (!isLoading) ApplyEffects(browser, pageeffects::OnLoadFinished(PageOf(t, MainUrl(browser)), PageEffectsNow()));
             SendState();
             if (t->id() == g.strip.Active()) InvalidateStatus();
         } else if (IsChrome(browser) && !isLoading) {
@@ -2771,8 +2792,8 @@ public:
             if (Tab* t = TabOf(browser)) {
                 t->dirty = false;
                 t->readerMode = false;
-                ApplyScan(browser);
-                ApplyForceDark(browser, frame->GetURL().ToWString());
+                const std::wstring url = frame->GetURL().ToWString();
+                ApplyEffects(browser, pageeffects::OnLoadStart(PageOf(t, url.empty() ? MainUrl(browser) : url), PageEffectsNow()));
                 RunUserscripts(browser, frame, userscripts::RUN_START);
             }
         }   // a new page: nothing typed yet
@@ -3079,7 +3100,10 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             *known = rpid;
             if (limited) ApplyBackgroundLimit();
         }
-        if (frame && frame->IsMain()) SendSmooth(frame);   // a new page: tell it the smooth scrolling settings
+        if (frame && frame->IsMain()) {   // a new page: tell it the smooth scrolling settings
+            const pageeffects::Effects fx = pageeffects::OnRendererStart(PageEffectsNow());
+            if (fx.smooth) SendSmooth(frame, *fx.smooth);
+        }
         return true;
     }
         if (message->GetName() == "nn.pw") { OnPw(browser, frame, message->GetArgumentList()); return true; }
@@ -4998,7 +5022,7 @@ static int MenuHit(const MenuState& st, POINT p) {
 
 // Thin dark lines over the window, like the CRT effect of the rest of the UI.
 static void PaintScanlines(HDC mem, int w, int h) {
-    if (On(Setting::Scanlines) && !On(Setting::ReducedMotion) && !On(Setting::HighContrast)) {
+    if (pageeffects::ScanlinesOn(PageEffectsNow())) {
         BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), 1, 1, 1, 32, BI_RGB };
         void* bits = nullptr;
         HBITMAP dot = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
@@ -7004,14 +7028,33 @@ static void BroadcastThemeAccent() {
     }
 }
 
+// A changed setting, on the tabs it reaches (see pageeffects::OnSettingChanged), tab by tab.
+static void ApplySettingToTabs(Setting id) {
+    const pageeffects::Snapshot now = PageEffectsNow();
+    for (Tab* t : AllTabs()) ApplyEffects(t->browser, pageeffects::OnSettingChanged(id, PageOf(t, MainUrl(t->browser)), now));
+}
+
+// A changed list of site exceptions, on the tabs it reaches (see pageeffects::OnExceptionsChanged).
+static void ApplyExceptionsToTabs(sites::List list) {
+    const pageeffects::Snapshot now = PageEffectsNow();
+    for (Tab* t : AllTabs()) ApplyEffects(t->browser, pageeffects::OnExceptionsChanged(list, PageOf(t, MainUrl(t->browser)), now));
+}
+
+// The accessibility state reaches every browser NeonNet owns: the tabs, the toolbar, the performance panel and the dock apps.
+static void ApplyAccessibilityToBrowsers() {
+    const pageeffects::Snapshot now = PageEffectsNow();
+    pageeffects::Page open;
+    open.hasBrowser = true;
+    for (auto& b : g_all) ApplyEffects(b, pageeffects::OnSettingChanged(Setting::A11yTree, open, now));
+}
+
 // What follows from a changed setting, whoever changed it (settings page, menu, shortcut,
 // toolbar, performance panel or developer tools). Called by the settings module on the UI thread.
 static void OnSettingChanged(Setting id) {
     const bool on = settings::Flag(id);
-    auto eachPage = [](auto fn) { for (Tab* t : AllTabs()) if (t->browser && !t->discarded) fn(t->browser); };
     switch (id) {
     case Setting::Scanlines:
-        for (Tab* t : AllTabs()) ApplyScan(t->browser);
+        ApplySettingToTabs(id);
         SendState();
         InvalidateStatus();
         if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
@@ -7037,23 +7080,23 @@ static void OnSettingChanged(Setting id) {
         break;
     case Setting::StrictReferrer: ShowNotice(on ? L"STRICT CROSS-SITE REFERRER ON" : L"STRICT CROSS-SITE REFERRER OFF"); break;
     case Setting::A11yTree:
-        for (auto& b : g_all) ApplyAccessibility(b);
+        ApplyAccessibilityToBrowsers();
         ShowNotice(on ? L"SCREEN READER ACCESSIBILITY ON" : L"SCREEN READER ACCESSIBILITY OFF");
         break;
     case Setting::ReducedMotion:
         BroadcastThemeAccent();
-        eachPage([](CefRefPtr<CefBrowser> b) { ApplyReducedMotion(b); ApplyScan(b); });
+        ApplySettingToTabs(id);
         ShowNotice(on ? L"REDUCED MOTION ON" : L"REDUCED MOTION OFF");
         break;
     case Setting::HighContrast:
         BroadcastThemeAccent();
-        eachPage([](CefRefPtr<CefBrowser> b) { ApplyScan(b); });
+        ApplySettingToTabs(id);
         ShowNotice(on ? L"HIGH CONTRAST THEME ON" : L"HIGH CONTRAST THEME OFF");
         break;
-    case Setting::SmoothScroll: case Setting::SmoothStep: case Setting::SmoothTime: BroadcastSmooth(); break;
+    case Setting::SmoothScroll: case Setting::SmoothStep: case Setting::SmoothTime: ApplySettingToTabs(id); break;
     case Setting::NetSpeed: SetNetSpeed(on); break;
     case Setting::ForceDark:
-        eachPage([](CefRefPtr<CefBrowser> b) { ApplyForceDark(b); });
+        ApplySettingToTabs(id);
         SendState();
         ShowNotice(on ? L"FORCE DARK MODE ON" : L"FORCE DARK MODE OFF");
         break;
@@ -7063,7 +7106,7 @@ static void OnSettingChanged(Setting id) {
         break;
     case Setting::BgLimit: case Setting::BatterySaver: case Setting::BatteryAuto:
         ApplyBackgroundLimit();
-        if (id != Setting::BgLimit) BroadcastSmooth();
+        if (id != Setting::BgLimit) ApplySettingToTabs(id);
         UpdatePerfTimer();
         if (id == Setting::BatterySaver) ShowNotice(IsBatterySaverActive() ? L"BATTERY SAVER ON" : L"BATTERY SAVER OFF");
         PushPerf();
@@ -7101,7 +7144,7 @@ static bool SystemHighContrast() {
 // What follows from a changed list of site exceptions, whoever changed it.
 static void OnSitesChanged(sites::List list, const std::vector<std::string>& entries, bool added) {
     if (list == sites::List::ThirdPartyCookies) for (const auto& e : entries) ApplyCookie3pException(e, added);
-    if (list == sites::List::ForceDark) for (Tab* t : AllTabs()) if (t->browser && !t->discarded) ApplyForceDark(t->browser);
+    ApplyExceptionsToTabs(list);
     g.lastStateJson.clear();
     SendState();
 }

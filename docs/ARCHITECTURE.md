@@ -220,11 +220,38 @@ The panel is a second UI browser, `g.panel`, showing `performance.html` on `chro
 
 **Sleeping tabs:** `UnloadTab()` sets `Tab::discarding` and calls `CloseBrowser(true)`; `OnBeforeClose()` then keeps the tab, sets `discarded` and clears the browser, instead of `CloseTab()`. `SelectTab()` calls `RestoreTab()`, which creates a new browser for the tab's address, like `CreateTab()`. The selected tab is never unloaded, and closing is forced, so a page cannot ask "leave this page?". `ApplyRamLimit()` runs every time `TIMER_PERF` fires and sleeps at most one tab per 5 seconds, so the figures can catch up. The battery saver sleeps the first background tab, in strip order, that has been idle for 3 minutes; the RAM limit sleeps the background tab with the oldest `lastActive` while the total is over the limit. A tab on screen (selected or in split view) is never slept by these. The CPU limiter (`ApplyBackgroundLimit()`) lowers the priority of the renderer of every background tab, and of the hidden dock apps, and remembers what it set per process. The rules behind these are in `src/sleep.h` / `sleep.cpp`, a module with no CEF and no window code, and `tests/sleep_test.cpp` checks them: `SleepFacts()` in `main.cpp` gathers each tab's facts, the module decides, and `main.cpp` carries the answer out (`UnloadTab()`, `perf::SetBackground()`, the notices). The network limiter (`ApplyNetworkLimit()`) caps the download speed of all tabs or background tabs via DevTools `Network.enable` and `Network.emulateNetworkConditions` (`NetLimitKB`, `NetLimitAll`). These settings are stored in the registry (`RamLimitMB`, `BgLimit`, `NetLimitKB`, `NetLimitAll`).
 
+## Page effects
+
+`src/pageeffects.h` / `pageeffects.cpp` decide which **page effects** (see [GLOSSARY](../GLOSSARY.md)) a browser gets, when, and with what value: the accessibility tree, reduced motion, high contrast, scanlines, Force Dark and smooth scrolling. The module has no CEF and no window code. `main.cpp` gathers the settings (`PageEffectsNow()`) and the facts about a tab (`PageOf()`: its browser, whether it is asleep, its address, and whether its host has a Force Dark exception), asks the module, and carries the answer out with the CEF and DevTools calls (`ApplyEffects()` and the `Apply...` functions). Within one page the effects are set in this order: accessibility, reduced motion, scanlines, Force Dark, smooth scrolling. `tests/pageeffects_test.cpp` checks the decisions. `pageeffects::ScanScript()` is the scanlines script text.
+
+| When | Asked | Effects | Pages |
+|---|---|---|---|
+| A browser is created (`OnAfterCreated`) | `OnBrowserCreated()` | accessibility and reduced motion, when they are on | every browser |
+| A tab's browser is created | `OnTabCreated()` | Force Dark, when it is on, before the first load | tabs |
+| A tab's main frame starts loading (`OnLoadStart`) | `OnLoadStart()` | scanlines and Force Dark, always, so a setting changed since is taken over | tabs |
+| A tab stops loading (`OnLoadingStateChange`) | `OnLoadFinished()` | scanlines | tabs |
+| A renderer's main frame starts (`nn.pid`) | `OnRendererStart()` | smooth scrolling (`nn.cfg`), always | every main frame |
+| A setting changes | `OnSettingChanged()` | see the table below | see the table below |
+| The Force Dark site exceptions change | `OnExceptionsChanged()` | Force Dark | awake tabs |
+
+| Setting | Effects | Pages |
+|---|---|---|
+| `A11yTree` | accessibility | every browser, the toolbar, the performance panel and the dock apps included |
+| `Scanlines` | scanlines | tabs with a browser |
+| `ReducedMotion` | reduced motion, scanlines | awake tabs |
+| `HighContrast` | scanlines | awake tabs |
+| `SmoothScroll`, `SmoothStep`, `SmoothTime`, `BatterySaver`, `BatteryAuto` | smooth scrolling | tabs with a browser |
+| `ForceDark` | Force Dark | awake tabs |
+
+A tab is **awake** when it has a browser and is not asleep. The toolbar, the performance panel and the dock apps are not tabs. They get accessibility, reduced motion when they are created, and smooth scrolling from `nn.pid`, but no scanlines and no Force Dark. Scanlines are on when the setting is on and neither reduced motion nor high contrast is (`ScanlinesOn()`; the window's own scanline paint asks the same question). Force Dark is on for a web page with no exception: NeonNet's own pages and the toolbar are never darkened. Where the override is set, it is set on or off, so a page that is excepted, or has Force Dark switched off, gets it cleared. A new tab with Force Dark off is left alone. The battery saver settings also send the smooth scrolling settings, although those do not depend on them.
+
+The theme's CSS for NeonNet's own pages (`ThemeRuleCss()`) still hides their overlay and animations for high contrast and reduced motion. That is theme, not a page effect, and stays in `main.cpp`.
+
 ## Smooth scrolling
 
 `SMOOTH_JS` is evaluated in the main frame of every http(s) page next to the other hooks. It listens for `wheel` and `keydown` on the window in the bubbling phase (so the page's own handlers run first and a handled event is left alone, `defaultPrevented`), finds the element that can scroll in that direction (`targetFor()`, falling back to the document), and animates it with `requestAnimationFrame` and `scrollTo({behavior: 'instant'})` (so a page's CSS `scroll-behavior` does not smooth twice). A new wheel step extends the target of a running animation and restarts the easing from the current position. Precision touchpad gestures are not touched, because they are smooth already and have their own momentum: an event is theirs when its `deltaY` is small (under 40) or fractional, when its `wheelDeltaY` is not a multiple of 120 (one wheel notch; a fast swipe sends big steps that are not), or when it comes within 500 ms of such an event. A touchpad event also stops a running animation.
 
-The script learns its settings from the browser process: the renderer's `nn.pid` message (sent for every new page) is answered with `nn.cfg` (on, step, time), and `OnSettingChanged()` sends `nn.cfg` to the main frame of every tab when a smooth scrolling setting changes. The renderer keeps the script's receiving function in C++ (`g_cfgRecv`, by frame; registered through `__nnpc`, which the script removes from the global object), as for the password manager. Registry values: `SmoothScroll`, `SmoothStep` (70, 120 or 200: 120 means a 100 px wheel step moves 120 px) and `SmoothTime` (250, 400 or 700 ms).
+The script learns its settings from the browser process: the renderer's `nn.pid` message (sent for every new page) is answered with `nn.cfg` (on, step, time), and a changed smooth scrolling setting sends `nn.cfg` to the main frame of every tab. Both are decided in `pageeffects` (see [Page effects](#page-effects)). The renderer keeps the script's receiving function in C++ (`g_cfgRecv`, by frame; registered through `__nnpc`, which the script removes from the global object), as for the password manager. Registry values: `SmoothScroll`, `SmoothStep` (70, 120 or 200: 120 means a 100 px wheel step moves 120 px) and `SmoothTime` (250, 400 or 700 ms).
 
 ## Docked developer tools
 
@@ -280,7 +307,7 @@ HTTPS-only mode (setting `HttpsOnly`): `OnBeforeBrowse()` asks `webrules::CheckN
 | `ThirdPartyCookies` | exactly the host that was entered | `Cookie3pExemptHosts` |
 | `ForceDark`, `KeepAwake` | one host, `www.` ignored | `ForceDarkExempt`, `KeepAwakeHosts` |
 
-Callers ask `Excepted(list, host)`; they never match entries themselves. Reading is safe on any thread (request handlers ask on the IO thread). Lists change through `Toggle()`, `Add()`, `Remove()` and `Clear()` on the UI thread, which save the list (not in an incognito window) and call `OnSitesChanged()` in `main.cpp`: it applies cookie exceptions and Force Dark and refreshes the toolbar. Reloading a page is left to the shield button. `main.cpp` decides only which pages can have exceptions (`WebHost()`: http and https, not NeonNet's own pages). Values are stored as text, entries separated by `;`, through the same `settings::Storage` as the settings. Saved passwords and site permissions belong to one origin and keep their own lists; they use the address functions only.
+Callers ask `Excepted(list, host)`; they never match entries themselves. Reading is safe on any thread (request handlers ask on the IO thread). Lists change through `Toggle()`, `Add()`, `Remove()` and `Clear()` on the UI thread, which save the list (not in an incognito window) and call `OnSitesChanged()` in `main.cpp`: it applies cookie exceptions, sends Force Dark to the tabs (`pageeffects::OnExceptionsChanged()`) and refreshes the toolbar. Reloading a page is left to the shield button. `main.cpp` decides only which pages can have exceptions (`WebHost()`: http and https, not NeonNet's own pages), and `PageOf()` passes the answer on to the page effects. Values are stored as text, entries separated by `;`, through the same `settings::Storage` as the settings. Saved passwords and site permissions belong to one origin and keep their own lists; they use the address functions only.
 
 ## Helper scripts in web pages
 
@@ -387,7 +414,7 @@ A copy for the player goes to `%LOCALAPPDATA%\NeonNet\Temp\media` (`TempMediaPat
 
 - **Reading** (`Flag()`, `Number()`, `Text()`) is safe on any thread. Flags and numbers are atomics, because request handlers on the IO thread read them for every request.
 - **Changing** goes through `Set()` on the UI thread only, from the settings page, the menu, shortcuts, the toolbar, the performance panel and the developer tools alike. A value that is not allowed is rejected. A stored value that is not allowed counts as not stored.
-- **Effects:** `Set()` calls `OnSettingChanged()` in `main.cpp` when a value differs from before. That is the one place that repaints, restarts timers, shows the status notice and so on.
+- **Effects:** `Set()` calls `OnSettingChanged()` in `main.cpp` when a value differs from before. That is the one place that repaints, restarts timers, shows the status notice and so on. The page effects of a changed setting are decided in `pageeffects` (see [Page effects](#page-effects)).
 - **JSON:** `AppendJson()` writes every setting into `api/settings`, so the page cannot miss one.
 
 **Adding a setting:** an `Id` and a table row in the settings module, a sample value in `tests/settings_test.cpp`, a case in `OnSettingChanged()` if it has an effect, and the control in `ui/settings.html`.
@@ -441,7 +468,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 ## Other features
 
-- **Scanlines:** `ScanScript()` inserts one `position:fixed` `div` with `pointer-events:none` and a line gradient. It runs on `OnLoadStart` and when loading finishes. The script is idempotent: it never stacks overlays, and removes the overlay when scanlines are off.
+- **Scanlines:** `pageeffects::ScanScript()` is the script that inserts one `position:fixed` `div` with `pointer-events:none` and a line gradient; `ApplyScan()` runs it. It runs on `OnLoadStart` and when loading finishes (see [Page effects](#page-effects)). The script is idempotent: it never stacks overlays, and removes the overlay when scanlines are off.
 - **`≡` menu:** a native menu cannot be recolored, so `RunMenu()` shows a `WS_POPUP` window (class `NeonNetMenu`) painted with GDI: clipped-corner region, pink outline, cyan highlight and scanlines drawn with `GdiAlphaBlend`. It runs its own message loop until an item is chosen, Esc is pressed or the popup loses activation, and returns the command like `TrackPopupMenu` does. A `menu` request that arrives within 250 ms of the menu closing is ignored, so a second click on `≡` closes the menu instead of reopening it.
 - **Shortcuts:** `OnPreKeyEvent` catches keys before the page does, for every browser (chrome and tabs); see [Commands and shortcuts](#commands-and-shortcuts).
 - **Fullscreen:** combines two sources: `fsUser` from F11, and `fsElement` from the page (for example a video) through `OnFullscreenModeChange`. In fullscreen the window covers the whole monitor and the chrome and status bar are hidden.

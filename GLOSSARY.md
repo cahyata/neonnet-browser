@@ -71,3 +71,7 @@ _Avoid_: site (when one origin is meant)
 **Site exception**:
 A choice that one protection or behaviour does not apply to a **Site** or a **Host**, remembered until the user removes it.
 _Avoid_: whitelist, exempt list
+
+**Page effect**:
+An effect NeonNet has on a page, or on its own pages, because of a **Setting** or a **Site exception**: the accessibility tree, reduced motion, high contrast, scanlines, Force Dark and smooth scrolling. It is set when the browser is created, when the page loads, and again when the setting changes.
+_Avoid_: page style, page option

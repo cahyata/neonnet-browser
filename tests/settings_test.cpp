@@ -235,6 +235,7 @@ void TabsTests();   // tabs_test.cpp
 void WebRulesTests();   // webrules_test.cpp
 void DlJobsTests();   // dljobs_test.cpp
 void SleepTests();   // sleep_test.cpp
+void PageEffectsTests();   // pageeffects_test.cpp
 void UpdStateTests();   // updstate_test.cpp
 
 int main() {
@@ -264,6 +265,7 @@ int main() {
     WebRulesTests();
     DlJobsTests();
     SleepTests();
+    PageEffectsTests();
     UpdStateTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
