@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-11-29
+
 ### Security
 - The browser engine moved from Chromium 156.0.8078.88 to 158.0.8127.89 (Chromium Embedded Framework 158.0.6). This brings Chrome's security fixes since that version, among them one for CVE-2026-125350, which Google reported as being exploited.
 - A web page could read the password saved for its own site without anyone clicking anything, so any script running on that site could take it. A page can no longer reach the list of saved passwords or click it itself.

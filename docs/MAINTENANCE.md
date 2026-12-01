@@ -45,13 +45,14 @@ powershell -ExecutionPolicy Bypass -File tools\build_cef_proprietary.ps1 -WorkDi
 
 ## Bumping the NeonNet version
 
-The version number lives in three places. Change all of them:
+The version number lives in four places. Change all of them:
 
 | File | What to change |
 |---|---|
 | `src/resource.h` | `APP_VERSION` |
 | `src/app.rc` | `FILEVERSION`, `PRODUCTVERSION`, `FileVersion`, `ProductVersion` |
 | `installer/setup.rc` | Same as above |
+| `docs/index.html` | The version badge next to the logo |
 
 Then add an entry to `CHANGELOG.md`.
 

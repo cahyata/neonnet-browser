@@ -21,7 +21,7 @@
 #define IDR_COMMON_CSS 215
 #define IDR_COMMON_JS  216
 
-#define APP_VERSION    L"1.11.1"
+#define APP_VERSION    L"1.11.2"
 #define APP_PUBLISHER  L"NeonNet"
 
 // GitHub repository (owner/name) whose latest release the auto-updater checks.
