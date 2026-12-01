@@ -471,19 +471,38 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 ## Auto update
 
-Code: `src/updater.cpp` (network, parsing, hashing; no CEF code) and the "Auto update" section of `src/main.cpp` (state, UI, timers). The repository it checks is `UPDATE_REPO` in `src/resource.h`.
+Code: `src/updstate.h` and `src/updstate.cpp` (the state machine: states, transitions, notices, status bar and menu text, and the 24-hour gate; no Win32, CEF or threads, tested by `tests/updstate_test.cpp`), `src/updater.cpp` (network, parsing, hashing; no CEF code), and the "Auto update" section of `src/main.cpp` (threads, timers, messages and `ApplyUpdate()`). The repository it checks is `UPDATE_REPO` in `src/resource.h`.
 
 ```
-start ──10 s──► MaybeAutoCheck ──(installed copy, enabled, last check > 24 h)──► updater thread
+start ──10 s──► MaybeAutoCheck ──(AutoCheckDue: installed copy, enabled, last check > 24 h ago)──► updater thread
                      ▲ hourly                                                     │
                                          GET api.github.com/repos/<repo>/releases/latest
                                                          │ newer tag?
                                          GET NeonNet-Setup.exe.sha256
                                          GET NeonNet-Setup.exe → Updates\NeonNet-Setup-<ver>.exe.part
                                                          │ SHA-256 matches, NEONPAK1 footer present
-                                         rename to .exe, post U_READY to the UI thread
+                                         rename to .exe, post a Ready event to the UI thread
 close ──► CefShutdown ──► UpdateShutdown: run "<installer> --silent --wait-pid=<pid> [--relaunch]"
 ```
+
+The state is `updstate::Machine` (`g.upd`), used only on the window thread. Each event is a method that returns an `updstate::Effects`: whether the state changed (so `ApplyUpdate()` copies `Snap()` for the settings page under `g_updMu`), what the status bar notice does, and whether to start the worker thread. The methods are `[[nodiscard]]`, so no transition is dropped by accident. The worker reports through `WM_APP_UPDATE`, and `OnUpdateMsg()` makes one call per report.
+
+| Event | From | Result | Status bar notice |
+|---|---|---|---|
+| `StartCheck` (timer, menu, settings page) | Idle, Available | Checking; the worker thread starts | a manual check: "CHECKING FOR UPDATES..." until the check ends |
+| `StartCheck` while closing or in incognito | any | nothing | none |
+| `StartCheck` while checking or downloading | Checking, Downloading | nothing | none |
+| `StartCheck` while an update waits | Ready | nothing | a manual check: "UPDATE vX IS READY - USE THE MENU TO RESTART" |
+| `OnProgress` | Checking, Downloading | Downloading, with the percent | unchanged |
+| `OnReady` | Checking, Downloading | Ready | cleared |
+| `OnAvailable` | Checking | Available (report only) | cleared |
+| `OnUpToDate` | Checking | Idle, last result `uptodate` | a manual check: "NEONNET vX IS UP TO DATE" |
+| `OnFailed`, or `StartFailed` when the thread cannot start | Checking, Downloading | Idle, last result `failed` with the error | a manual check: "UPDATE CHECK FAILED: ..." |
+
+- The last result (`updResult` and `updError` on the settings page) is cleared when a check starts.
+- While Downloading, Ready or Available, the status bar shows that line (after any notice). The menu offers "Restart to update to vX" when Ready and "Download vX" when Available. Incognito gets no update items.
+- While a check runs, the menu does not offer an update that was Available. A check that fails leaves the offer off until a later check finds the update again.
+- `updstate::AutoCheckDue()` is the hourly gate: only the installed copy, only with automatic updates on, and only when the last successful check (`LastUpdateCheck`) is 24 hours old or more.
 
 Rules the updater follows:
 - **HTTPS only.** Redirects to the GitHub CDN are followed; a downgrade to HTTP is refused (`WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP`).

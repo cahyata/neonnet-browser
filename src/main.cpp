@@ -72,6 +72,7 @@
 #include "downloads.h"
 #include "dljobs.h"
 #include "updater.h"
+#include "updstate.h"
 #include "store.h"
 #include "perf.h"
 #include "crash.h"
@@ -141,16 +142,14 @@ static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection dow
 static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_NOTICE = 4, TIMER_SAVE = 5,
                       TIMER_ALERT = 6, TIMER_TEMP = 7, TIMER_PERF = 8, TIMER_TRIM = 9, TIMER_AUDIO = 10,
                       TIMER_SESSION = 11, TIMER_NET = 12;
-static const ULONGLONG UPDATE_INTERVAL_MS = 24ull * 60 * 60 * 1000;   // check at most once a day
 
 enum DlAction { DLA_CANCEL = 1, DLA_OPEN, DLA_SHOW, DLA_RETRY, DLA_ROOT_FOLDER };
 
-// Updater states (see "Auto update" below)
-enum UpdState { U_IDLE, U_CHECKING, U_DOWNLOADING, U_READY, U_AVAILABLE, U_UPTODATE, U_FAILED };
+// What the updater thread reports (see "Auto update" below). The state itself is g.upd.
+enum class UpdEvent { Progress, Ready, Available, UpToDate, Failed };
 struct UpdateMsg {
-    UpdState state = U_IDLE;
+    UpdEvent event = UpdEvent::Failed;
     int percent = 0;
-    bool manual = false;
     std::wstring version, path, page, error;
 };
 enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
@@ -276,10 +275,9 @@ struct App {
     bool incognito = false;
     CefRefPtr<CefRequestContext> reqCtx;   // incognito: the in-memory context every tab uses (null = normal profile)
     int devtools = 0;
-    // auto update
-    UpdState upd = U_IDLE;
-    int updPercent = 0;
-    std::wstring updVersion, updPath, updPage, notice;
+    std::wstring notice;   // the status bar notice
+    // auto update (its state is in upd, see updstate.h)
+    updstate::Machine upd{ APP_VERSION };
     HWND toastHwnd = nullptr;
     std::wstring toastText;
     ULONGLONG toastShownAt = 0;
@@ -311,19 +309,7 @@ static bool IsOwnPageAddress(const std::wstring& url) {
 static bool On(Setting id) { return settings::Flag(id); }
 static bool Indonesian() { return settings::Text(Setting::Lang) == L"id"; }
 static std::mutex g_updMu;
-struct UpdSnap {
-    UpdState state = U_IDLE;
-    int percent = 0;
-    std::wstring version, result, error;
-};
-static UpdSnap g_updSnap;
-static void SyncUpdSnap(const wchar_t* result = nullptr, const std::wstring& err = L"") {
-    std::lock_guard<std::mutex> lk(g_updMu);
-    g_updSnap.state = g.upd;
-    g_updSnap.percent = g.updPercent;
-    g_updSnap.version = g.updVersion;
-    if (result) { g_updSnap.result = result; g_updSnap.error = err; }
-}
+static updstate::Snapshot g_updSnap;   // g.upd as the IO thread may read it, copied by ApplyUpdate()
 static std::atomic<DWORD> g_accentCol{ C_PINK };
 static std::atomic<DWORD> g_cyanCol{ C_CYAN };
 static bool g_kbCapturing = false;   // the settings page is recording a shortcut
@@ -3378,16 +3364,11 @@ static std::string SettingsJson() {
                             std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
     size_t scriptTotal = 0, scriptEnabled = 0;
     userscripts::Counts(scriptTotal, scriptEnabled);
-    UpdSnap us;
+    updstate::Snapshot us;
     { std::lock_guard<std::mutex> lk(g_updMu); us = g_updSnap; }
-    const char* updState = "idle";
-    if (us.state == U_CHECKING) updState = "checking";
-    else if (us.state == U_DOWNLOADING) updState = "downloading";
-    else if (us.state == U_AVAILABLE) updState = "available";
-    else if (us.state == U_READY) updState = "ready";
     o += std::string(",\"incognito\":") + b(g.incognito) + ",\"installed\":" + b(IsInstalledCopy()) +
-         ",\"updState\":\"" + updState + "\",\"updPercent\":" + std::to_string(us.percent) + ",\"updVersion\":" + JsonUtf8(us.version) +
-         ",\"updResult\":" + JsonUtf8(us.result) + ",\"updError\":" + JsonUtf8(us.error) +
+         ",\"updState\":\"" + updstate::StateName(us.state) + "\",\"updPercent\":" + std::to_string(us.percent) + ",\"updVersion\":" + JsonUtf8(us.version) +
+         ",\"updResult\":" + JsonUtf8(updstate::ResultName(us.result)) + ",\"updError\":" + JsonUtf8(us.error) +
          ",\"defaultBrowser\":" + b(browserreg::IsDefault()) + ",\"strippedCount\":" + std::to_string(g.strippedCount.load()) +
          ",\"passwordCount\":" + std::to_string(passwords::Count()) + ",\"blocked\":" + std::to_string(g.blockedCount.load()) +
          ",\"scriptTotal\":" + std::to_string(scriptTotal) + ",\"scriptEnabled\":" + std::to_string(scriptEnabled) +
@@ -3972,10 +3953,10 @@ static bool HasPayloadFooter(const std::wstring& path) {
 }
 
 // Runs on the updater thread: talks to the network and the disk, reports back with PostUpdate().
-static void UpdateWorker(bool manual, bool download) {
+static void UpdateWorker(bool download) {
     std::atomic<bool>* cancel = &g.updCancel;
-    UpdateMsg m; m.manual = manual;
-    auto fail = [&](const std::wstring& why) { m.state = U_FAILED; m.error = why; PostUpdate(m); };
+    UpdateMsg m;
+    auto fail = [&](const std::wstring& why) { m.event = UpdEvent::Failed; m.error = why; PostUpdate(m); };
 
     std::string json; DWORD status = 0;
     if (!upd::HttpGet(L"https://api.github.com/repos/" UPDATE_REPO L"/releases/latest", &json, nullptr,
@@ -3988,8 +3969,8 @@ static void UpdateWorker(bool manual, bool download) {
     upd::Release rel; std::wstring err;
     if (!upd::ParseLatest(json, UPDATE_REPO, rel, err)) return fail(err);
     m.version = rel.version; m.page = rel.pageUrl;
-    if (upd::CompareVersions(rel.version, APP_VERSION) <= 0) { m.state = U_UPTODATE; PostUpdate(m); return; }
-    if (!download) { m.state = U_AVAILABLE; PostUpdate(m); return; }
+    if (upd::CompareVersions(rel.version, APP_VERSION) <= 0) { m.event = UpdEvent::UpToDate; PostUpdate(m); return; }
+    if (!download) { m.event = UpdEvent::Available; PostUpdate(m); return; }
 
     std::string shaText;
     if (!upd::HttpGet(rel.shaUrl, &shaText, nullptr, 4096, nullptr, cancel, &status)) return fail(L"checksum download failed");
@@ -4010,7 +3991,7 @@ static void UpdateWorker(bool manual, bool download) {
             int pct = total ? (int)(got * 100 / total) : 0;
             if (pct != last) {
                 last = pct;
-                UpdateMsg p; p.state = U_DOWNLOADING; p.percent = pct; p.version = ver; p.manual = manual;
+                UpdateMsg p; p.event = UpdEvent::Progress; p.percent = pct; p.version = ver;
                 PostUpdate(p);
             }
         }, cancel, &status);
@@ -4022,13 +4003,12 @@ static void UpdateWorker(bool manual, bool download) {
         DeleteFileW(dest.c_str());
         if (!MoveFileExW(part.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING)) return fail(L"cannot store the update");
     }
-    m.state = U_READY; m.path = dest;
+    m.event = UpdEvent::Ready; m.path = dest;
     PostUpdate(m);
 }
 
 static DWORD WINAPI UpdateThread(LPVOID arg) {
-    int flags = (int)(INT_PTR)arg;
-    UpdateWorker((flags & 1) != 0, (flags & 2) != 0);
+    UpdateWorker((INT_PTR)arg == 1);   // 1: the installed copy downloads the update
     return 0;
 }
 
@@ -4041,16 +4021,31 @@ static void ShowNotice(const std::wstring& text) {
     ShowToast(text);
 }
 
+// Carries out what the update state machine asks of the window: the copy the settings page reads,
+// and the status bar notice. Runs on the window thread.
+static void ApplyUpdate(const updstate::Effects& e) {
+    if (e.publish) {
+        const updstate::Snapshot snap = g.upd.Snap();
+        std::lock_guard<std::mutex> lk(g_updMu);
+        g_updSnap = snap;
+    }
+    switch (e.notice) {
+    case updstate::Notice::Keep: break;
+    case updstate::Notice::Clear: g.notice.clear(); break;
+    case updstate::Notice::Checking: g.notice = e.text; KillTimer(g.hwnd, TIMER_NOTICE); break;
+    case updstate::Notice::Show: ShowNotice(e.text); break;
+    }
+    if (e.publish || e.notice != updstate::Notice::Keep) InvalidateStatus();
+}
+
 static void StartUpdateCheck(bool manual) {
-    if (g.closing || g.incognito || g.upd == U_CHECKING || g.upd == U_DOWNLOADING) return;
-    if (g.upd == U_READY) { if (manual) ShowNotice(L"UPDATE v" + g.updVersion + L" IS READY - USE THE MENU TO RESTART"); return; }
+    const updstate::Effects started = g.upd.StartCheck(manual, g.closing, g.incognito);
+    ApplyUpdate(started);
+    if (!started.startWorker) return;
     if (g.updThread) { WaitForSingleObject(g.updThread, 0); CloseHandle(g.updThread); g.updThread = nullptr; }
-    g.upd = U_CHECKING;
-    SyncUpdSnap(L"");
-    if (manual) { g.notice = L"CHECKING FOR UPDATES..."; KillTimer(g.hwnd, TIMER_NOTICE); InvalidateStatus(); }
-    int flags = (manual ? 1 : 0) | (IsInstalledCopy() ? 2 : 0);
-    g.updThread = CreateThread(nullptr, 0, UpdateThread, (LPVOID)(INT_PTR)flags, 0, nullptr);
-    if (!g.updThread) { g.upd = U_IDLE; SyncUpdSnap(L"failed", L"Could not start update check."); }
+    // the installed copy downloads the update; any other copy only reports it
+    g.updThread = CreateThread(nullptr, 0, UpdateThread, (LPVOID)(INT_PTR)(IsInstalledCopy() ? 1 : 0), 0, nullptr);
+    if (!g.updThread) ApplyUpdate(g.upd.StartFailed(L"Could not start update check."));
 }
 
 static std::wstring Upper(std::wstring s) { for (auto& c : s) c = towupper(c); return s; }
@@ -4066,31 +4061,20 @@ static void WarnAboutUnreadableFiles() {
 }
 
 static void OnUpdateMsg(const UpdateMsg& m) {
-    switch (m.state) {
-    case U_DOWNLOADING: g.upd = U_DOWNLOADING; g.updPercent = m.percent; g.updVersion = m.version; SyncUpdSnap(); break;
-    case U_READY: g.upd = U_READY; g.updVersion = m.version; g.updPath = m.path; g.notice.clear(); SyncUpdSnap(L""); break;
-    case U_AVAILABLE: g.upd = U_AVAILABLE; g.updVersion = m.version; g.updPage = m.page; g.notice.clear(); SyncUpdSnap(L""); break;
-    case U_UPTODATE:
-        g.upd = U_IDLE;
-        SyncUpdSnap(L"uptodate");
-        if (m.manual) ShowNotice(L"NEONNET " APP_VERSION L" IS UP TO DATE");
-        break;
-    case U_FAILED:
-        g.upd = U_IDLE;
-        SyncUpdSnap(L"failed", m.error);
-        if (m.manual) ShowNotice(L"UPDATE CHECK FAILED: " + Upper(m.error));
-        break;
-    default: break;
+    switch (m.event) {
+    case UpdEvent::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
+    case UpdEvent::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
+    case UpdEvent::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
+    case UpdEvent::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
+    case UpdEvent::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
     }
-    InvalidateStatus();
 }
 
-// Hourly timer: starts a background check when automatic updates are on and the last
-// successful check is more than a day old.
+// Hourly timer: starts a background check when automatic updates are on and the last successful
+// check is a day old (the rule is updstate::AutoCheckDue).
 static void MaybeAutoCheck() {
     SetTimer(g.hwnd, TIMER_UPDATE, 60 * 60 * 1000, nullptr);
-    if (!IsInstalledCopy() || !AutoUpdateEnabled()) return;
-    if (NowMs() - RegGetQword(L"LastUpdateCheck") < UPDATE_INTERVAL_MS) return;
+    if (!updstate::AutoCheckDue(IsInstalledCopy(), AutoUpdateEnabled(), NowMs(), RegGetQword(L"LastUpdateCheck"))) return;
     StartUpdateCheck(false);
 }
 
@@ -4122,12 +4106,12 @@ static void UpdateStartup() {
 static void UpdateShutdown() {
     g.updCancel = true;
     if (g.updThread) { WaitForSingleObject(g.updThread, 5000); CloseHandle(g.updThread); g.updThread = nullptr; }
-    if (g.upd != U_READY || g.updPath.empty()) return;
-    std::wstring cmd = L"\"" + g.updPath + L"\" --silent --wait-pid=" + std::to_wstring(GetCurrentProcessId());
+    if (g.upd.state() != updstate::State::Ready || g.upd.path().empty()) return;
+    std::wstring cmd = L"\"" + g.upd.path() + L"\" --silent --wait-pid=" + std::to_wstring(GetCurrentProcessId());
     if (g.updRelaunch) cmd += L" --relaunch";
     STARTUPINFOW si{ sizeof(si) };
     PROCESS_INFORMATION pi{};
-    if (CreateProcessW(g.updPath.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+    if (CreateProcessW(g.upd.path().c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
     }
@@ -4917,7 +4901,7 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::UpdateCheck: StartUpdateCheck(true); break;
     case Cmd::UpdateAuto: Toggle(Setting::AutoUpdate); break;
     case Cmd::UpdateRestart: g.updRelaunch = true; PostMessageW(g.hwnd, WM_CLOSE, 0, 0); break;
-    case Cmd::UpdatePage: if (!g.updPage.empty()) CreateTab(g.updPage, true); break;
+    case Cmd::UpdatePage: if (!g.upd.page().empty()) CreateTab(g.upd.page(), true); break;
     case Cmd::Find: OpenFind(); break;
     case Cmd::FindNext: case Cmd::FindPrev:
         if (!g.findOpen) OpenFind();
@@ -5816,10 +5800,10 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     add(Cmd::DevTools, L"Developer tools", commands::Shortcut(Cmd::DevTools));
     sep();
     add(Cmd::Settings, L"Settings", commands::Shortcut(Cmd::Settings));
-    if (!g.incognito) {   // surface update action only when an update is ready or available
-        if (g.upd == U_READY) add(Cmd::UpdateRestart, L"Restart to update to v" + g.updVersion);
-        else if (g.upd == U_AVAILABLE) add(Cmd::UpdatePage, L"Download v" + g.updVersion);
-    }
+    // The update action is listed only when an update is ready (restart) or available (download).
+    const updstate::MenuItem updItem = g.upd.MenuOffer(g.incognito);
+    if (updItem.kind == updstate::MenuItem::Kind::Restart) add(Cmd::UpdateRestart, updItem.label);
+    else if (updItem.kind == updstate::MenuItem::Kind::Download) add(Cmd::UpdatePage, updItem.label);
     add(Cmd::Help, L"User guide", commands::Shortcut(Cmd::Help));
     add(Cmd::About, L"About NeonNet");
 
@@ -6950,9 +6934,7 @@ static void Paint(HDC hdc) {
         else if (a && a->loading) { left = L"LOADING..."; lc = YellowCol(); }
         else if (const std::wstring dlText = DlJobs().CurrentStatus().text; !dlText.empty()) { left = dlText; lc = YellowCol(); }
         else if (!g.notice.empty()) { left = g.notice; lc = SecondaryAccent(); }
-        else if (g.upd == U_DOWNLOADING) { left = L"DOWNLOADING UPDATE v" + g.updVersion + L"  " + std::to_wstring(g.updPercent) + L"%"; lc = YellowCol(); }
-        else if (g.upd == U_READY) { left = L"UPDATE v" + g.updVersion + L" READY - INSTALLS WHEN NEONNET CLOSES"; lc = YellowCol(); }
-        else if (g.upd == U_AVAILABLE) { left = L"NEONNET v" + g.updVersion + L" IS AVAILABLE - SEE THE MENU"; lc = YellowCol(); }
+        else if (const std::wstring updText = g.upd.StatusText(); !updText.empty()) { left = updText; lc = YellowCol(); }
         else if (a && !a->errorUrl.empty()) { left = L"SIGNAL LOST"; lc = Accent(); }
         else if (!g.chrome) { left = L"INITIALIZING..."; lc = YellowCol(); }
         else if (g.incognito) { left = L"INCOGNITO - HISTORY AND COOKIES ARE NOT SAVED"; lc = GreenCol(); }
