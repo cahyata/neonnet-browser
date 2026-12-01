@@ -16,5 +16,4 @@ third_party/cef-extract/
 *.lib
 
 # local notes for coding agents
-AGENTS.md
 CLAUDE.md
