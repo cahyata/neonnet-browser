@@ -136,6 +136,10 @@ void RendererStartSendsTheSmoothSettingsAlways() {
     s.smoothTime = 700;
     Effects e = pageeffects::OnRendererStart(s);
     CHECK(e.smooth.has_value() && e.smooth->on && e.smooth->step == 200 && e.smooth->time == 700);
+    s.reducedMotion = true;   // reduced motion turns smooth scrolling off
+    e = pageeffects::OnRendererStart(s);
+    CHECK(e.smooth.has_value() && !e.smooth->on);
+    s.reducedMotion = false;
     s.smooth = false;   // sent off as well: the page must learn that it is off
     e = pageeffects::OnRendererStart(s);
     CHECK(e.smooth.has_value() && !e.smooth->on && e.smooth->step == 200 && e.smooth->time == 700);
@@ -156,13 +160,20 @@ void SettingsReachTheTabsTheyConcern() {
     CHECK(!pageeffects::OnSettingChanged(settings::Id::A11yTree, SleepingTab(), s).accessibility);
     s.accessibility = false;
     CHECK(IsSet(pageeffects::OnSettingChanged(settings::Id::A11yTree, OtherBrowser(), s).accessibility, false));
-    // reduced motion: awake tabs, with their scanlines
+    // reduced motion: awake tabs, with their scanlines and smooth scrolling
+    s.smooth = true;
     s.reducedMotion = true;
     Effects rm = pageeffects::OnSettingChanged(settings::Id::ReducedMotion, OpenTab(), s);
     CHECK(IsSet(rm.reducedMotion, true));
     CHECK(IsSet(rm.scanlines, false));
+    CHECK(rm.smooth.has_value() && !rm.smooth->on);
     CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, SleepingTab(), s).reducedMotion);
+    CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, SleepingTab(), s).smooth);
     CHECK(!pageeffects::OnSettingChanged(settings::Id::ReducedMotion, OtherBrowser(), s).reducedMotion);
+    s.reducedMotion = false;
+    rm = pageeffects::OnSettingChanged(settings::Id::ReducedMotion, OpenTab(), s);
+    CHECK(IsSet(rm.reducedMotion, false));
+    CHECK(rm.smooth.has_value() && rm.smooth->on);
     // high contrast: awake tabs
     s.highContrast = true;
     CHECK(IsSet(pageeffects::OnSettingChanged(settings::Id::HighContrast, OpenTab(), s).scanlines, false));

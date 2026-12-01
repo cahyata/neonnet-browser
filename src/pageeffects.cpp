@@ -25,7 +25,7 @@ bool ForceDarkOn(const Page& page, const Snapshot& now) {
     return now.forceDark && !IsNeonNetPage(page.url) && !page.darkExempt;
 }
 
-SmoothConfig SmoothOf(const Snapshot& now) { return { now.smooth, now.smoothStep, now.smoothTime }; }
+SmoothConfig SmoothOf(const Snapshot& now) { return { now.smooth && !now.reducedMotion, now.smoothStep, now.smoothTime }; }
 
 }  // namespace
 
@@ -83,7 +83,7 @@ Effects OnRendererStart(const Snapshot& now) {
 // Which effects a setting reaches, and on which pages:
 //   accessibility    every browser: the toolbar, the performance panel and the dock apps included
 //   scanlines        tabs with a browser (a tab asleep has none)
-//   reduced motion   awake tabs, which get their scanlines again too, as those depend on it
+//   reduced motion   awake tabs, which get their scanlines again too, as those depend on it; and tabs with a browser for smooth scrolling
 //   high contrast    awake tabs, for their scanlines
 //   smooth scroll    tabs with a browser; the battery saver re-sends them too, though they do not depend on it
 //   Force Dark       awake tabs, each for its own address
@@ -102,6 +102,7 @@ Effects OnSettingChanged(settings::Id id, const Page& page, const Snapshot& now)
             e.reducedMotion = now.reducedMotion;
             e.scanlines = ScanlinesOn(now);
         }
+        if (TabWithBrowser(page)) e.smooth = SmoothOf(now);
         break;
     case settings::Id::HighContrast:
         if (AwakeTab(page)) e.scanlines = ScanlinesOn(now);

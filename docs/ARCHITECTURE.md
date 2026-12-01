@@ -238,7 +238,7 @@ The panel is a second UI browser, `g.panel`, showing `performance.html` on `chro
 |---|---|---|
 | `A11yTree` | accessibility | every browser, the toolbar, the performance panel and the dock apps included |
 | `Scanlines` | scanlines | tabs with a browser |
-| `ReducedMotion` | reduced motion, scanlines | awake tabs |
+| `ReducedMotion` | reduced motion, scanlines, smooth scrolling | awake tabs (smooth scrolling: tabs with a browser) |
 | `HighContrast` | scanlines | awake tabs |
 | `SmoothScroll`, `SmoothStep`, `SmoothTime`, `BatterySaver`, `BatteryAuto` | smooth scrolling | tabs with a browser |
 | `ForceDark` | Force Dark | awake tabs |
