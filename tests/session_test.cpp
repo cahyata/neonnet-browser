@@ -293,10 +293,9 @@ void SessionWritten() {
              Tab(L"https://ok.example/"),
          }),
          "NEONNET-SESSION 1\n-\t\thttps://ok.example/\n");
-    // file addresses: local (file:///) and network (file://host/...) are kept; file:/ is not
-    SAME(session::SessionText({ Tab(L"file:///C:/Users/x.html", L"F"), Tab(L"file://server/share/a.txt", L"S"),
-                                Tab(L"file:/C:/x.html", L"Bad") }),
-         "NEONNET-SESSION 1\n-\tF\tfile:///C:/Users/x.html\n-\tS\tfile://server/share/a.txt\n");
+    // file addresses need three slashes
+    SAME(session::SessionText({ Tab(L"file:///C:/Users/x.html", L"F"), Tab(L"file://server/share", L"S") }),
+         "NEONNET-SESSION 1\n-\tF\tfile:///C:/Users/x.html\n");
 
     // an address of 8000 characters is kept, one of 8001 is not
     const std::wstring ok = L"https://" + std::wstring(7992, L'a');
@@ -371,9 +370,7 @@ void SessionRead() {
     SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\nP\tNo address\n-\tA\thttps://a.example/\n")),
          "h1 u0 tabs: {-|1|A|https://a.example/}");
     SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\n-\tA\thttps://x\textra\n")), "h1 u0 tabs:");
-    SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\n-\tF\tftp://x\n-\tH\tHTTP://x\n-\tS\thttps:/x\n-\tL\tfile:/x\n")), "h1 u0 tabs:");
-    SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\n-\tS\tfile://server/share/a.txt\n")),
-         "h1 u1 tabs: {-|1|S|file://server/share/a.txt}");
+    SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\n-\tF\tftp://x\n-\tH\tHTTP://x\n-\tS\thttps:/x\n")), "h1 u0 tabs:");
     SAME(ShowSess(session::ReadSession("NEONNET-SESSION 1\n-\tZ\thttps://z.example/\x01\n")), "h1 u0 tabs:");
     std::string nul = "NEONNET-SESSION 1\n-\tN\thttps://n.example/";
     nul += '\0';

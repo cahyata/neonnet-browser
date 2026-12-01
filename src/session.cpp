@@ -55,11 +55,11 @@ std::wstring CleanField(std::wstring s, size_t maxLen) {
     return s;
 }
 
-// The addresses session.txt keeps: http, https and file:// addresses, without control characters and at most URL_MAX long.
+// The addresses session.txt keeps: http, https and file:/// addresses, without control characters and at most URL_MAX long.
 bool UrlOk(const std::wstring& u) {
     if (u.empty() || u.size() > URL_MAX) return false;
     for (wchar_t c : u) if (c < 0x20) return false;
-    return u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0 || u.rfind(L"file://", 0) == 0;
+    return u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0 || u.rfind(L"file:///", 0) == 0;
 }
 
 }  // namespace

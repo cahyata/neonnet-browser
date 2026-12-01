@@ -9,7 +9,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Turning **Scanlines** off (or **High contrast** / **Reduced motion** on) now hides the scanline overlay on NeonNet's own pages, including pages that are already open.
 - Turning on **Reduced motion** now turns off smooth scrolling on web pages immediately, as documented.
 - Cutting long tab titles or workspace names and icons no longer splits emoji into broken characters.
-- Tabs open to network `file://` addresses (such as `file://server/share/a.txt`) are now saved and restored in `session.txt`.
 - Saving many tabs with very long addresses no longer produces an unreadable `session.txt` over the size limit, and keeps pinned and active tabs first.
 - A `workspaces.txt` file missing its counts line no longer drops its first workspace on the next save, and keeps a `.bad` backup.
 - A pop-up that a web page opened (a link that asks for a new window, or `window.open`) always landed in workspace 1, even while you were in another one: it appeared on screen but not in the tab strip. It opens in the workspace you are in now.
