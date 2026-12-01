@@ -10,7 +10,7 @@ Recommended schedule:
 
 Steps:
 
-1. Open https://cef-builds.spotifycdn.com/index.html, choose **Windows 64-bit**, and find the newest build in the **Stable** channel.
+1. Open https://cef-builds.spotifycdn.com/index.html, choose **Windows 64-bit**, and find the newest build in the **Stable** channel. Check its Chromium version against the [Chrome Releases blog](https://chromereleases.googleblog.com/) too: the newest CEF build of a branch can still lack that branch's latest security fix.
 2. Copy its full version string, for example `157.0.12+gabcdef0+chromium-157.0.8100.55`, into `cef_version.txt`.
 3. Rebuild from scratch:
 
@@ -88,7 +88,7 @@ The repository is `neonnet-browser`. The app itself is still called NeonNet.
 
 ### What goes into the repository
 
-Everything not listed in `.gitignore`: `.github/`, `src/`, `tests/`, `ui/`, `design/`, `installer/`, `tools/`, `docs/`, `build.ps1`, `cef_version.txt`, `README.md`, `CHANGELOG.md`, `GLOSSARY.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `LICENSE` and `.gitignore`.
+Everything not listed in `.gitignore`: `.github/`, `src/`, `tests/`, `ui/`, `design/`, `installer/`, `tools/`, `docs/`, `build.ps1`, `cef_version.txt`, `README.md`, `CHANGELOG.md`, `GLOSSARY.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `AGENTS.md`, `LICENSE` and `.gitignore`.
 
 Keep out of the repository:
 

@@ -83,7 +83,7 @@ The downloaded CEF is cached until `cef_version.txt` or `tools/fetch_cef.ps1` ch
 | Scanline effect on web pages | `ScanScript` in `src/main.cpp` |
 | Icon | `tools/make_icon.ps1`, then delete `src/neonnet.ico` and rebuild |
 | Installer look | `Paint` in `installer/setup.cpp` |
-| Version number | `APP_VERSION` in `src/resource.h`, and the VERSIONINFO blocks in `src/app.rc` and `installer/setup.rc` |
+| Version number | Several files, listed in [MAINTENANCE](MAINTENANCE.md#bumping-the-neonnet-version) |
 
 The HTML files are embedded in `NeonNet.dll`, so every change needs a rebuild (`-NoInstaller` is enough for testing).
 
