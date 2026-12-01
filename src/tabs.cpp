@@ -44,7 +44,10 @@ int Strip::Open(std::unique_ptr<Entry> tab, bool activate, int at) {
     int pos = at >= 0 ? std::min(at, size) : (cur < 0 ? size : cur + 1);
     pos = std::max(pos, PinnedCount());   // a new tab opened next to a pinned one must not end up among the pinned tabs
     tabs_.insert(tabs_.begin() + pos, std::move(tab));
-    if (activate) active_ = id;
+    if (activate) {
+        active_ = id;
+        split_ = {};
+    }
     return id;
 }
 

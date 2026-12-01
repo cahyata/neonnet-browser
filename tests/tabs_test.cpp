@@ -254,10 +254,12 @@ void SplitViewPair() {
     s.Split(3, 1);
     CHECK(s.EndSplit() && !s.SplitView() && !s.EndSplit() && s.Active() == 3);
 
-    // a tab opened meanwhile is active but no pane: on screen are the panes only
+    // opening and activating a tab leaves split view so the new tab is shown; a background tab keeps it
     s.Split(3, 1);
+    const int bg = Open(s, false);
+    CHECK(s.SplitView() && s.Active() == 3 && !s.Shown(bg) && s.Shown(3) && s.Shown(1));
     const int t = Open(s);
-    CHECK(s.SplitView() && s.Active() == t && !s.Shown(t) && s.InUse(t) && s.InUse(1) && s.Shown(3));
+    CHECK(!s.SplitView() && s.Active() == t && s.Shown(t) && !s.Shown(3) && !s.Shown(1));
 }
 
 void ClosingAPane() {

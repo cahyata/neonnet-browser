@@ -76,7 +76,7 @@ public:
     int Active() const { return active_; }          // 0: none
 
     // A new tab in the active workspace, at `at` or (-1) right after the active tab. With
-    // `activate` it becomes the active tab. Returns its id.
+    // `activate` it becomes the active tab and ends split view. Returns its id.
     int Open(std::unique_ptr<Entry> tab, bool activate, int at = -1);
     // A saved tab brought back, at the end of its group. A workspace that is gone means the active
     // one. Returns its id.
