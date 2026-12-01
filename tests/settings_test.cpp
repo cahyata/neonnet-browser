@@ -231,6 +231,7 @@ void PasswordsTests();   // passwords_test.cpp
 void PermissionsTests();   // permissions_test.cpp
 void NewTabTests();   // newtab_test.cpp
 void EnginesTests();   // engines_test.cpp
+void TabsTests();   // tabs_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -255,6 +256,7 @@ int main() {
     PermissionsTests();
     NewTabTests();
     EnginesTests();
+    TabsTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

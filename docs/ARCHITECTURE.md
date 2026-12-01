@@ -158,7 +158,7 @@ Each list has a module with its own lock and file, none with CEF or window code,
 | `store` | `history.txt`, `bookmarks.txt`, `downloads.txt` | history, bookmarks and the downloads list |
 | `userscripts` | `userscripts\` | userscripts |
 
-The workspaces and the session of tabs belong to the window and stay in `main.cpp`.
+The files of the workspaces and of the session of tabs (`workspaces.txt`, `session.txt`) belong to the window: `main.cpp` reads and writes them, and hands what it read to the `tabs` module (see [Tabs, workspaces and split view](#tabs-workspaces-and-split-view)).
 
 ## History and bookmarks
 
@@ -286,9 +286,27 @@ The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page
 
 **Logins asked for by a server** reach `GetAuthCredentials()` only because of the `disable-chrome-login-prompt` switch (see [Chromium settings and why](#chromium-settings-and-why)). `ProxyAuthLookup()` answers the proxy server that is in use (`proxies::IsServer()`) with its saved login, and nobody else; after two tries for the same server within three seconds it gives up, so a wrong password ends the request. Chromium keeps a login that worked and asks again only when it is turned down. A website's own request (HTTP sign-in) is not answered: its page for status 401 is shown, and the password manager does not cover it. SOCKS5 logins are not possible: Chromium offers a SOCKS5 server no way to log in. Fast download requests have no login handler of their own and rely on the login Chromium already keeps.
 
+## Tabs, workspaces and split view
+
+`src/tabs.h` / `tabs.cpp` own the **tab strip** (see [GLOSSARY](../GLOSSARY.md)): the order of the tabs, the **workspace** each one belongs to, the active workspace and the tab each one had last, the active tab, and the **split view** pair. The module has no CEF and no window code, and `tests/tabs_test.cpp` checks its rules. `main.cpp` keeps one `tabs::Strip` (`g.strip`) and no copy of any of this. Its `Tab` (the browser and everything about the page) derives from `tabs::Entry`; the strip owns the tabs and alone sets their id, workspace and pinned flag.
+
+| What | Rule |
+|---|---|
+| Order | Pinned tabs always form the left end of the strip. A new tab or pop-up goes to the place asked for, or right after the active tab, but never among the pinned ones. A restored tab goes to the end of its group |
+| Membership | A new tab or pop-up joins the active workspace. There is always a workspace, 12 at most |
+| Selecting | Switches to the tab's workspace, which remembers it. Leaving a workspace remembers its active tab too |
+| Closing the active tab | The other pane of split view takes over, else the tab now at its place in the workspace. A workspace on screen that is left without tabs gets a new one |
+| Moving a tab to a workspace | That workspace remembers it. When it was active, the first tab left behind takes over |
+| Switching workspaces | The tab it had last, else its first, else a new one |
+| Deleting a workspace | Its tabs join the first of the others, which is switched to if the deleted one was active |
+| A pop-up that never opened | When it was active, the first tab of the strip takes over |
+| Split view | Two tabs, shown side by side. It ends when the user leaves it, another tab is selected, a pane is closed or moved, or a workspace is switched to or added. A tab opened meanwhile becomes active, but only the panes are on screen |
+
+An operation that can change the active tab is complete when it returns, and answers with a `tabs::Change`: the same tab stays (`Keep`), show the one the strip selected (`Show`), or open one because the active workspace has none (`Open`). `Follow()` in `main.cpp` carries that out: `ShowActiveTab()` (find bar, sleeping tab, fullscreen, layout, toolbar, limiters, focus), `CreateTab()`, or a redraw. Browsers, `Layout()`, focus, menus, the divider of split view (`g.splitRatio`), the list of closed tabs and both files stay in `main.cpp`.
+
 ## Tab order, pinned tabs and session restore
 
-**Order:** `g.tabs` is the strip, left to right. `Tab::pinned` tabs always form the left end: `KeepPinsFirst()` (a `stable_partition`) runs after every insert (`CreateTab`, popups), `SetPinned()` puts a tab at the end of the pinned group or first after it, and `MoveTab()` clamps the target into the tab's own group. `chrome.html` sends `move`, `pin` and `tabmenu` commands (arguments separated by newlines: the tab id, then the new index, or the click position and `devicePixelRatio`); `ShowTabMenu()` opens the themed `RunMenu()` at the click and runs the choice itself (`T_PIN`, `T_DUP`, ...). `SendState()` carries `pinned` for each tab.
+**Order:** the strip's order is the order on screen, left to right, and `SendState()` sends the tabs of the active workspace in it, with `pinned` for each tab. `chrome.html` sends `move`, `pin` and `tabmenu` commands (arguments separated by newlines: the tab id, then the new index among the tabs shown, or the click position and `devicePixelRatio`); `MoveTab()` passes the index to `Strip::Move()`, which keeps the tab in its own group (pinned or not). `ShowTabMenu()` opens the themed `RunMenu()` at the click and runs the choice itself (`T_PIN`, `T_DUP`, ...).
 
 **Drag:** done in JavaScript with mouse events, not HTML5 drag and drop. A press selects the tab at once and records `drag`; after 5 px of movement the tab is lifted: it gets a `translateX` so it follows the pointer, and `insertBefore()` swaps it with a neighbour whenever its centre passes the neighbour's centre (only within the same pinned/unpinned group). `render()` returns early while a tab is dragged (a state push would rebuild the strip and lose the element), and the tab is found again by `data-id`, because the `select` answer of the press may already have rebuilt it. On release the final index is sent with `move`; the host answers with `SendState()` even when nothing moved, so the strip snaps back to the real order. A `mousemove` with no button down, or a window blur, ends a drag whose release was missed.
 
@@ -296,7 +314,7 @@ The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page
 
 **Session file:** `%LOCALAPPDATA%\NeonNet\session.txt`, written by NeonNet itself because Chromium's restore needs `persist_session_cookies`, which stays off (see the table below). First line `NEONNET-SESSION 1`, then one line per tab: flags (`P` pinned, `A` active, `-`), title, address, separated by tabs. Only `http://`, `https://` and `file:///` addresses are saved, at most 200 tabs; a tab on an error page saves the address it failed to load (`DisplayUrl()`). `SendState()` calls `ScheduleSession()`, which starts `TIMER_SESSION` (3 s) unless it is already running, so the timer is not pushed back by a stream of changes; `SaveSession()` skips the write when the text is unchanged, and writes to `session.txt.tmp` and swaps it in with `MoveFileEx`. `BeginClose()` calls `SaveSession()` before anything is closed, because `OnBeforeClose()` removes tabs. After `g.closing` nothing is written, and an incognito process never reads or writes the file.
 
-**Restore:** `OpenStartTabs()` (from `OnContextInitialized()`) reads the file. Without the registry value `RestoreSession` only the pinned tabs are kept, and the start address or home page is opened as a new tab after them; with it, all tabs are kept and the start address, if there is one, is added as a new tab. A lone empty new tab is not restored (the home page is better). Restored tabs are `Tab`s with `discarded = true` and no browser, the same state as a tab put to sleep, so only the selected one gets a browser, through `SelectTab()` and `RestoreTab()`. Sleeping tabs show their saved title until they load.
+**Restore:** `OpenStartTabs()` (from `OnContextInitialized()`) reads the file. Without the registry value `RestoreSession` only the pinned tabs are kept, and the start address or home page is opened as a new tab after them; with it, all tabs are kept and the start address, if there is one, is added as a new tab. A lone empty new tab is not restored (the home page is better). Restored tabs are `Tab`s with `discarded = true` and no browser, the same state as a tab put to sleep, added with `Strip::Restore()` (a workspace that no longer exists means the active one). Only the selected one gets a browser, through `Strip::Resume()`, `ShowActiveTab()` and `RestoreTab()`; when a new tab is opened instead, none of them does. Sleeping tabs show their saved title until they load.
 
 ## Sound, mute and sleep protection
 
@@ -394,14 +412,14 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 | Event | What happens |
 |---|---|
-| New tab | `CreateTab()` adds a `Tab` entry, then calls `CefBrowserHost::CreateBrowserSync` with `SetAsChild(main window, ContentRect)`. `OnAfterCreated` matches the browser to the tab through `g.creatingTab`. |
-| Popup (`window.open`, `target=_blank`) | `OnBeforePopup` adds a `Tab` entry and allows the popup as a child window in the content area. `window.opener` keeps working, so OAuth sign-ins work. The popup browser is matched through the `g.pendingPopups` queue. |
+| New tab | `CreateTab()` opens a `Tab` in the strip, then calls `CefBrowserHost::CreateBrowserSync` with `SetAsChild(main window, ContentRect)`. `OnAfterCreated` matches the browser to the tab through `g.creatingTab`. |
+| Popup (`window.open`, `target=_blank`) | `OnBeforePopup` opens a `Tab` in the strip and allows the popup as a child window in the content area. `window.opener` keeps working, so OAuth sign-ins work. The popup browser is matched through the `g.pendingPopups` queue. A popup that is aborted is taken out again (`Strip::Withdraw()`). |
 | Title, URL, loading, back/forward | `OnTitleChange`, `OnAddressChange`, `OnLoadingStateChange` → `SendState()` |
 | Load failure | `OnLoadError` (except `ERR_ABORTED`) loads the "SIGNAL LOST" page as a `data:` URL. The failed URL is kept in `errorUrl`, so the address bar keeps showing it and reload retries it. |
 | Renderer crash | `OnRenderProcessTerminated` shows the same page |
 | Closing a tab | `CloseTab()` hides the browser, then calls `CloseBrowser(false)`, so the page's `onbeforeunload` still runs |
 | The page calls `window.close()` | `OnBeforeClose` removes the tab |
-| The last tab is closed | A new tab is created right away, so the window is never empty |
+| The last tab of the workspace on screen is closed | A new tab is created right away, so the window is never empty |
 
 ## Other features
 

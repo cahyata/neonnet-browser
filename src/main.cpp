@@ -65,6 +65,7 @@
 #include "settings.h"
 #include "sites.h"
 #include "commands.h"
+#include "tabs.h"
 #include "requests.h"
 #include "downloads.h"
 #include "updater.h"
@@ -155,8 +156,9 @@ enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
 // A login the user just sent, waiting to see whether it worked before NeonNet offers to save it.
 struct PwPending { std::wstring origin, user, pass; ULONGLONG at = 0; };
 
-struct Tab {
-    int id = 0;
+// A tab's page and everything about it. Its id, its workspace and whether it is pinned are the
+// strip's to say (tabs::Entry, see tabs.h).
+struct Tab : tabs::Entry {
     CefRefPtr<CefBrowser> browser;
     CefRefPtr<CefBrowser> dev;   // its developer tools (null = closed)
     int devDock = 0;             // where they are: 0 bottom, 1 right, 2 left, 3 own window
@@ -187,20 +189,10 @@ struct Tab {
     PwPending pw;
     std::wstring upgradedFrom, upgradedTo;   // HTTPS-only mode: the http address asked for, and the https address tried instead
     std::wstring icon;             // address of the page's favicon (http/https), shown in the tab strip
-    bool pinned = false;           // pinned tabs sit at the left, are narrow and come back at the next start
     bool readerMode = false;       // reader mode overlay active on this tab
-    int wsId = 1;                  // workspace this tab belongs to
 };
 
 struct ClosedTab { std::wstring url; int index; bool pinned = false; int wsId = 1; };
-
-struct Workspace {
-    int id = 1;
-    std::wstring name = L"MAIN";
-    std::wstring icon = L"\u25C6";
-    std::wstring color = L"#00e5ff";
-    int activeTabId = 0;
-};
 
 // Something Chromium would ask the user in a window of its own: a page's alert, confirm or prompt,
 // the "leave this site?" question, or a permission prompt (camera, location ...). The
@@ -246,16 +238,12 @@ struct App {
     int autoUnloaded = 0;          // tabs unloaded by the RAM limiter since NeonNet started
     ULONGLONG lastLimitAct = 0;
     int lastTrimCount = 0;
-    std::vector<std::unique_ptr<Tab>> tabs;
-    std::vector<Workspace> workspaces;
-    int activeWs = 1, nextWsId = 2;
+    tabs::Strip strip;   // the tabs, workspaces and split view; every tab in it is a Tab
     std::string lastWorkspaces;
     std::deque<int> pendingPopups;  // tab ids waiting for their popup browser
     int creatingTab = 0;            // tab id while CreateBrowserSync runs
     bool creatingChrome = false;
-    int active = 0, nextId = 1;
-    int splitLeft = 0, splitRight = 0;   // split view: 0 = off, >0 = left & right tab IDs
-    double splitRatio = 0.5;
+    double splitRatio = 0.5;        // split view: the left pane's share of the width
     bool splitDragging = false;
     int dropX0 = 0, dropX1 = 0, dropY0 = 0;       // extent of dropdown/palette, CSS px (0 = default)
     int dropNeed = 0;               // address bar suggestions open: toolbar height needed, CSS px (0 = closed)
@@ -573,11 +561,18 @@ static void ScheduleSession() {
     SetTimer(g.hwnd, TIMER_SESSION, 3000, nullptr);
 }
 
-static Tab* FindTab(int id) { for (auto& t : g.tabs) if (t->id == id) return t.get(); return nullptr; }
+static Tab* FindTab(int id) { return static_cast<Tab*>(g.strip.Find(id)); }
+// The strip's tabs as NeonNet's own: all of them, or those of one workspace.
+static std::vector<Tab*> AsTabs(const std::vector<tabs::Entry*>& entries) {
+    std::vector<Tab*> v;
+    for (tabs::Entry* e : entries) v.push_back(static_cast<Tab*>(e));
+    return v;
+}
+static std::vector<Tab*> AllTabs() { return AsTabs(g.strip.All()); }
 static Tab* TabOf(CefRefPtr<CefBrowser> b) {
     if (!b) return nullptr;
     int bid = b->GetIdentifier();
-    for (auto& t : g.tabs) if (t->browser && t->browser->GetIdentifier() == bid) return t.get();
+    for (Tab* t : AllTabs()) if (t->browser && t->browser->GetIdentifier() == bid) return t;
     return nullptr;
 }
 static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && b->GetIdentifier() == g.chromeId.load(); }
@@ -607,25 +602,11 @@ static int DockIndexOf(CefRefPtr<CefBrowser> b) {
 static bool IsWaPanel(CefRefPtr<CefBrowser> b) { return DockIndexOf(b) >= 0; }
 static int TotalDockUnread() { return g.dockUnread[0] + g.dockUnread[1] + g.dockUnread[2]; }
 static bool IsUiBrowser(CefRefPtr<CefBrowser> b) { return IsChrome(b) || IsPanel(b); }   // NeonNet's own UI, never a page
-static Tab* Active() { return FindTab(g.active); }
-static int IndexOf(int id) { for (size_t i = 0; i < g.tabs.size(); i++) if (g.tabs[i]->id == id) return (int)i; return -1; }
-static bool IsSplitActive() {
-    return g.splitLeft > 0 && g.splitRight > 0 && g.splitLeft != g.splitRight &&
-           FindTab(g.splitLeft) != nullptr && FindTab(g.splitRight) != nullptr;
-}
-static bool IsVisibleTab(int id) {
-    return id == g.active || (IsSplitActive() && (id == g.splitLeft || id == g.splitRight));
-}
+static Tab* Active() { return FindTab(g.strip.Active()); }
 static bool CanReaderUrl(const std::wstring& u) {
     if (u.empty()) return false;
     if (u.rfind(UI_HOST, 0) == 0 || u.rfind(CHROME_UI_HOST, 0) == 0) return false;
     return u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0 || u.rfind(L"file://", 0) == 0;
-}
-
-// Pinned tabs always form the left end of the strip.
-static int PinnedCount() { int n = 0; for (auto& t : g.tabs) if (t->pinned) n++; return n; }
-static void KeepPinsFirst() {
-    std::stable_partition(g.tabs.begin(), g.tabs.end(), [](const std::unique_ptr<Tab>& t) { return t->pinned; });
 }
 
 static bool LoadUi(int id, std::string& out) {
@@ -824,12 +805,12 @@ static void Layout() {
         }
     }
     RECT content = ContentRect();
-    bool split = IsSplitActive();
+    const tabs::Panes split = g.strip.SplitView();
     RECT leftR = content, rightR = content, divR{};
     if (split) SplitRects(content, leftR, rightR, divR);
-    for (auto& t : g.tabs) {
-        bool vis = split ? (t->id == g.splitLeft || t->id == g.splitRight) : (t->id == g.active);
-        RECT base = (split && t->id == g.splitRight) ? rightR : leftR;
+    for (Tab* t : AllTabs()) {
+        bool vis = g.strip.Shown(t->id());
+        RECT base = (split && t->id() == split.right) ? rightR : leftR;
         RECT pr = base;
         if (t->dev && t->devDock != 3 && !g.fullscreen) {
             // Developer tools docked in the window: they fill the whole area, underneath the page, and draw a hole where
@@ -895,21 +876,6 @@ static void RunInChrome(const std::wstring& js) {
 static std::wstring SiteJson(const std::wstring& url);   // the site panel's data, below with the site permissions
 static std::wstring ShieldJsonForTab(Tab* a);
 
-static Workspace* FindWs(int id) {
-    for (auto& w : g.workspaces) if (w.id == id) return &w;
-    return nullptr;
-}
-
-static void EnsureDefaultWorkspaces() {
-    if (g.workspaces.empty()) {
-        Workspace w; w.id = 1; w.name = L"MAIN"; w.icon = L"\u25C6"; w.color = L"#00e5ff";
-        g.workspaces.push_back(std::move(w));
-        g.activeWs = 1;
-        if (g.nextWsId < 2) g.nextWsId = 2;
-    }
-    if (!FindWs(g.activeWs)) g.activeWs = g.workspaces.front().id;
-}
-
 // %LOCALAPPDATA%\NeonNet, where the saved files are.
 static std::wstring DataFolder() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME; }
 
@@ -929,9 +895,8 @@ static std::wstring SanitizeWsField(std::wstring s, size_t maxLen) {
 
 static void SaveWorkspaces() {
     if (g.incognito) return;
-    EnsureDefaultWorkspaces();
-    std::string out = "NEONNET-WORKSPACES 1\n" + std::to_string(g.activeWs) + "\t" + std::to_string(g.nextWsId) + "\n";
-    for (auto& w : g.workspaces) {
+    std::string out = "NEONNET-WORKSPACES 1\n" + std::to_string(g.strip.ActiveWorkspace()) + "\t" + std::to_string(g.strip.NextWorkspaceId()) + "\n";
+    for (const auto& w : g.strip.Workspaces()) {
         out += std::to_string(w.id) + "\t" + Utf8(w.icon) + "\t" + Utf8(w.color) + "\t" + Utf8(w.name) + "\n";
     }
     if (out == g.lastWorkspaces) return;
@@ -939,9 +904,9 @@ static void SaveWorkspaces() {
 }
 
 static void LoadWorkspaces() {
-    g.workspaces.clear();
-    g.activeWs = 1;
-    g.nextWsId = 2;
+    std::vector<tabs::Workspace> list;
+    int active = 1, next = 2;
+    auto listed = [&](int id) { for (const auto& w : list) if (w.id == id) return true; return false; };
     std::string data;
     if (!g.incognito && WorkspacesFile().Load(data) == files::Saved::State::Read) {
         bool understood = false;
@@ -955,13 +920,13 @@ static void LoadWorkspaces() {
                 if (tb != std::string::npos) {
                     int aw = atoi(hdr.substr(0, tb).c_str());
                     int nw = atoi(hdr.substr(tb + 1).c_str());
-                    if (aw > 0) g.activeWs = aw;
-                    if (nw > 1) g.nextWsId = nw;
+                    if (aw > 0) active = aw;
+                    if (nw > 1) next = nw;
                     understood = true;
                 }
                 pos = nl2 + 1;
             }
-            for (; pos < data.size() && g.workspaces.size() < 12;) {
+            for (; pos < data.size() && list.size() < tabs::MAX_WORKSPACES;) {
                 size_t e = data.find('\n', pos);
                 if (e == std::string::npos) e = data.size();
                 std::string line = data.substr(pos, e - pos);
@@ -972,22 +937,21 @@ static void LoadWorkspaces() {
                 size_t t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
                 size_t t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
                 if (t3 == std::string::npos) { understood = false; continue; }
-                Workspace w;
+                tabs::Workspace w;
                 w.id = atoi(line.substr(0, t1).c_str());
                 w.icon = SanitizeWsField(Wide(line.substr(t1 + 1, t2 - t1 - 1)), 4);
                 w.color = SanitizeWsField(Wide(line.substr(t2 + 1, t3 - t2 - 1)), 16);
                 w.name = SanitizeWsField(Wide(line.substr(t3 + 1)), 24);
-                if (w.id <= 0 || w.name.empty() || FindWs(w.id)) { understood = false; continue; }
+                if (w.id <= 0 || w.name.empty() || listed(w.id)) { understood = false; continue; }
                 if (w.icon.empty()) w.icon = L"\u25C6";
                 if (w.color.empty() || w.color[0] != L'#') w.color = L"#00e5ff";
-                if (w.id >= g.nextWsId) g.nextWsId = w.id + 1;
-                g.workspaces.push_back(std::move(w));
+                list.push_back(std::move(w));
             }
             if (pos < data.size()) understood = false;   // more than there is room for
         }
         if (!understood) WorkspacesFile().Unrecognised();
     }
-    EnsureDefaultWorkspaces();
+    g.strip.SetWorkspaces(std::move(list), active, next);
 }
 
 static std::wstring ProxyStateJson();
@@ -995,35 +959,30 @@ static std::wstring ProxyStateJson();
 static std::wstring ThemeStateJson();
 static std::wstring SearchUrlFor(const std::wstring& query);
 static void SendState() {
-    EnsureDefaultWorkspaces();
     Tab* a = Active();
     if (a) SetWindowTextW(g.hwnd, ((a->title.empty() ? std::wstring(L"New tab") : a->title) +
                                    (g.incognito ? L" - NeonNet (Incognito)" : L" - NeonNet")).c_str());
     if (!g.chrome) return;
     std::wstring j = L"{\"type\":\"state\",\"tabs\":[";
     bool firstTab = true;
-    for (size_t i = 0; i < g.tabs.size(); i++) {
-        Tab* t = g.tabs[i].get();
-        if (t->wsId != g.activeWs) continue;
+    for (Tab* t : AsTabs(g.strip.In(g.strip.ActiveWorkspace()))) {
         if (!firstTab) j += L",";
         firstTab = false;
-        j += L"{\"id\":" + std::to_wstring(t->id) + L",\"title\":" + JsonStr(t->title) +
+        j += L"{\"id\":" + std::to_wstring(t->id()) + L",\"title\":" + JsonStr(t->title) +
              L",\"url\":" + JsonStr(DisplayUrl(t)) +
              L",\"loading\":" + (t->loading ? L"true" : L"false") + L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
              L",\"audible\":" + (t->audible ? L"true" : L"false") + L",\"muted\":" + (t->muted ? L"true" : L"false") +
-             L",\"pinned\":" + (t->pinned ? L"true" : L"false") +
+             L",\"pinned\":" + (t->pinned() ? L"true" : L"false") +
              (On(Setting::Favicons) && !t->icon.empty() ? L",\"icon\":" + JsonStr(t->icon) : L"") + L"}";
     }
-    j += L"],\"active\":" + std::to_wstring(g.active);
-    j += L",\"activeWs\":" + std::to_wstring(g.activeWs) + L",\"workspaces\":[";
-    for (size_t i = 0; i < g.workspaces.size(); i++) {
-        const auto& w = g.workspaces[i];
-        int cnt = 0;
-        for (auto& t : g.tabs) if (t->wsId == w.id) cnt++;
+    j += L"],\"active\":" + std::to_wstring(g.strip.Active());
+    j += L",\"activeWs\":" + std::to_wstring(g.strip.ActiveWorkspace()) + L",\"workspaces\":[";
+    for (size_t i = 0; i < g.strip.Workspaces().size(); i++) {
+        const auto& w = g.strip.Workspaces()[i];
         if (i) j += L",";
         j += L"{\"id\":" + std::to_wstring(w.id) + L",\"name\":" + JsonStr(w.name) +
              L",\"icon\":" + JsonStr(w.icon) + L",\"color\":" + JsonStr(w.color) +
-             L",\"count\":" + std::to_wstring(cnt) + L"}";
+             L",\"count\":" + std::to_wstring(g.strip.In(w.id).size()) + L"}";
     }
     j += L"]";
     ScheduleSession();   // every change of the tab strip (and of titles and addresses) ends up here
@@ -1056,9 +1015,10 @@ static void SendState() {
         j += L",\"engines\":" + Wide(engines::Json(false));
     }
     j += L",\"site\":" + SiteJson(cur);
-    j += L",\"splitActive\":" + std::wstring(IsSplitActive() ? L"true" : L"false");
-    j += L",\"splitLeft\":" + std::to_wstring(IsSplitActive() ? g.splitLeft : 0);
-    j += L",\"splitRight\":" + std::to_wstring(IsSplitActive() ? g.splitRight : 0);
+    const tabs::Panes split = g.strip.SplitView();
+    j += L",\"splitActive\":" + std::wstring(split ? L"true" : L"false");
+    j += L",\"splitLeft\":" + std::to_wstring(split.left);
+    j += L",\"splitRight\":" + std::to_wstring(split.right);
     j += L",\"canReader\":" + std::wstring(a && CanReaderUrl(cur) ? L"true" : L"false");
     j += L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false");
     j += L",\"forceDark\":" + std::wstring(On(Setting::ForceDark) ? L"true" : L"false");
@@ -1834,7 +1794,7 @@ static void SendSmooth(CefRefPtr<CefFrame> f) {
     f->SendProcessMessage(PID_RENDERER, m);
 }
 static void BroadcastSmooth() {
-    for (auto& t : g.tabs) if (t->browser) SendSmooth(t->browser->GetMainFrame());
+    for (Tab* t : AllTabs()) if (t->browser) SendSmooth(t->browser->GetMainFrame());
 }
 
 
@@ -1902,32 +1862,27 @@ static void UpdateFullscreen() { SetFullscreen(g.fsUser || g.fsElement); }
 // Tabs
 
 static void ExecCmd(Cmd cmd);
-static void CreateTab(const std::wstring& url, bool activate, int at = -1);
+static int CreateTab(const std::wstring& url, bool activate, int at = -1);
 static void CloseTab(int id);
 static CefRefPtr<CefClient> MainClient();
 
 // The find bar belongs to the tab it was opened in: it closes when another tab becomes
-// active. Callers update the layout afterwards.
-static void HideFind() {
+// active. `owner` is the tab whose search is stopped, null when that tab is gone. Callers update
+// the layout afterwards.
+static void HideFind(Tab* owner) {
     if (!g.findOpen) return;
-    if (Tab* a = Active()) if (a->browser) a->browser->GetHost()->StopFinding(true);
+    if (owner && owner->browser) owner->browser->GetHost()->StopFinding(true);
     g.findOpen = false;
 }
 
 static void RestoreTab(Tab* t);   // below: gives an unloaded tab its page back
 
-static void SelectTab(int id, bool focus) {
-    Tab* sel = FindTab(id);
+// What follows once the strip has selected the tab that is active now. `previous` is the one that
+// was active before.
+static void ShowActiveTab(int previous, bool focus) {
+    Tab* sel = Active();
     if (!sel) return;
-    if (id != g.active) { HideFind(); g_kbCapturing = false; }
-    if (IsSplitActive() && id != g.splitLeft && id != g.splitRight) {
-        g.splitLeft = 0; g.splitRight = 0;
-    }
-    g.active = id;
-    if (FindWs(sel->wsId)) {
-        g.activeWs = sel->wsId;
-        FindWs(sel->wsId)->activeTabId = id;
-    }
+    if (sel->id() != previous) { HideFind(FindTab(previous)); g_kbCapturing = false; }
     sel->lastActive = GetTickCount64();
     if (sel->discarded) RestoreTab(sel);
     if (g.fsElement) { g.fsElement = false; UpdateFullscreen(); }
@@ -1940,15 +1895,34 @@ static void SelectTab(int id, bool focus) {
     if (focus) FocusPage();
 }
 
+static void SelectTab(int id, bool focus) {
+    const tabs::Change c = g.strip.Select(id);
+    if (c.done) ShowActiveTab(c.previous, focus);
+}
+
+// Carries out what the strip decided: shows the tab it selected, opens the one the active
+// workspace needs, or else draws the strip again.
+static void Follow(const tabs::Change& c) {
+    switch (c.next) {
+    case tabs::Next::Show: ShowActiveTab(c.previous, true); break;
+    case tabs::Next::Open: CreateTab(NEWTAB, true); break;
+    case tabs::Next::Keep:
+        if (c.paneRemoved) Layout();
+        SendState();
+        break;
+    }
+}
+
+// Split view of the active tab (left) and another one (right).
 static void SplitWithTab(int otherId) {
     Tab* cur = Active();
     if (!cur) return;
     Tab* other = FindTab(otherId);
-    if (!other || other->id == cur->id) return;
+    if (!other || other == cur) return;
+    const int curId = cur->id();
     if (cur->discarded) RestoreTab(cur);
     if (other->discarded) RestoreTab(other);
-    g.splitLeft = cur->id;
-    g.splitRight = other->id;
+    if (!g.strip.Split(curId, otherId)) return;
     g.splitRatio = 0.5;
     Layout();
     SendState();
@@ -1956,9 +1930,7 @@ static void SplitWithTab(int otherId) {
 }
 
 static void ToggleSplitView() {
-    if (IsSplitActive()) {
-        g.splitLeft = 0;
-        g.splitRight = 0;
+    if (g.strip.EndSplit()) {
         Layout();
         SendState();
         FocusPage();
@@ -1966,27 +1938,14 @@ static void ToggleSplitView() {
     }
     Tab* cur = Active();
     if (!cur) return;
-    std::vector<int> vis;
-    int curIdx = -1;
-    for (auto& t : g.tabs) {
-        if (t->wsId != g.activeWs) continue;
-        if (t->id == cur->id) curIdx = (int)vis.size();
-        vis.push_back(t->id);
-    }
-    int otherId = 0;
-    if (vis.size() >= 2 && curIdx >= 0) {
-        otherId = vis[(curIdx + 1) % (int)vis.size()];
-    } else {
-        int before = g.nextId;
-        CreateTab(NEWTAB, false);
-        if (FindTab(before)) otherId = before;
-    }
-    if (otherId && otherId != cur->id) SplitWithTab(otherId);
+    const int curId = cur->id();
+    int otherId = g.strip.Neighbour(1);   // the next tab of the workspace, or a new one
+    if (!otherId) otherId = CreateTab(NEWTAB, false);
+    if (otherId && otherId != curId) SplitWithTab(otherId);
 }
 
 static void SwapSplitPanes() {
-    if (!IsSplitActive()) return;
-    std::swap(g.splitLeft, g.splitRight);
+    if (!g.strip.SwapPanes()) return;
     Layout();
     SendState();
 }
@@ -2008,29 +1967,26 @@ static CefBrowserSettings BrowserSettings(bool webTab = false) {
     return s;
 }
 
-// at: position in the tab strip, or -1 for right after the active tab.
-static void CreateTab(const std::wstring& url, bool activate, int at) {
+// A new tab in the active workspace, with its browser. at: position in the tab strip, or -1 for
+// right after the active tab. Returns its id, 0 when there is no such tab afterwards.
+static int CreateTab(const std::wstring& url, bool activate, int at) {
     auto tab = std::make_unique<Tab>();
-    int id = tab->id = g.nextId++;
     tab->url = url;
-    tab->wsId = g.activeWs;
     tab->lastActive = GetTickCount64();
-    int cur = IndexOf(g.active);
-    int pos = at >= 0 ? std::min(at, (int)g.tabs.size()) : (cur < 0 ? (int)g.tabs.size() : cur + 1);
-    g.tabs.insert(g.tabs.begin() + pos, std::move(tab));
-    KeepPinsFirst();   // a new tab opened next to a pinned one must not end up among the pinned tabs
-    if (activate) { HideFind(); g.active = id; }
+    if (activate) HideFind(Active());
+    const int id = g.strip.Open(std::move(tab), activate, at);
 
     g.creatingTab = id;
     CefRefPtr<CefBrowser> b = CefBrowserHost::CreateBrowserSync(ChildInfo(ContentRect()), MainClient(),
         url.empty() ? NEWTAB : url, BrowserSettings(true), nullptr, g.reqCtx);
     g.creatingTab = 0;
     Tab* t = FindTab(id);
-    if (!b) { if (t) CloseTab(id); return; }
+    if (!b) { if (t) CloseTab(id); return 0; }
     if (t && !t->browser) t->browser = b;
     Layout();
     SendState();
     if (activate) FocusPage();
+    return FindTab(id) ? id : 0;
 }
 
 // A tab unloaded by the performance panel gets a browser again, showing the address it had.
@@ -2038,7 +1994,7 @@ static void RestoreTab(Tab* t) {
     if (!t || !t->discarded || t->browser) return;
     t->discarded = false; t->loading = true; t->pid = 0; t->netEnabled = false; t->netLimitKB = -1;
     std::wstring url = DisplayUrl(t);
-    g.creatingTab = t->id;
+    g.creatingTab = t->id();
     CefRefPtr<CefBrowser> b = CefBrowserHost::CreateBrowserSync(ChildInfo(ContentRect()), MainClient(),
         url.empty() ? NEWTAB : url, BrowserSettings(true), nullptr, g.reqCtx);
     g.creatingTab = 0;
@@ -2046,17 +2002,13 @@ static void RestoreTab(Tab* t) {
 }
 
 static void CloseTab(int id) {
-    int i = IndexOf(id);
-    if (i < 0) return;
-    int ws = g.tabs[i]->wsId;
-    int wsPos = 0;
-    for (int k = 0; k < i; k++) if (g.tabs[k]->wsId == ws) wsPos++;
-    std::unique_ptr<Tab> t = std::move(g.tabs[i]);
-    g.tabs.erase(g.tabs.begin() + i);
+    const tabs::Closed closed = g.strip.Close(id);   // holds the tab until this function ends
+    Tab* t = static_cast<Tab*>(closed.tab.get());
+    if (!t) return;
     if (!g.closing) {
-        std::wstring u = DisplayUrl(t.get());
+        std::wstring u = DisplayUrl(t);
         if (!u.empty() && u.rfind(NEWTAB, 0) != 0 && u.rfind(L"data:", 0) != 0) {
-            g.closed.push_back({ u, i, t->pinned, t->wsId });
+            g.closed.push_back({ u, closed.index, t->pinned(), t->workspace() });
             if (g.closed.size() > 25) g.closed.erase(g.closed.begin());
         }
     }
@@ -2065,144 +2017,66 @@ static void CloseTab(int id) {
         if (w) ShowWindow(w, SW_HIDE);
         t->browser->GetHost()->CloseBrowser(false);
     }
-    std::vector<int> sameWs;
-    for (auto& o : g.tabs) if (o->wsId == g.activeWs) sameWs.push_back(o->id);
-    int splitKeep = 0;
-    if (id == g.splitLeft || id == g.splitRight) {
-        splitKeep = (id == g.splitLeft) ? g.splitRight : g.splitLeft;
-        g.splitLeft = 0; g.splitRight = 0;
-    }
-    if (sameWs.empty()) { if (g.active == id) g.active = 0; CreateTab(NEWTAB, true); return; }
-    if (g.active == id) SelectTab(FindTab(splitKeep) ? splitKeep : sameWs[std::min(wsPos, (int)sameWs.size() - 1)], true);
-    else { if (splitKeep) Layout(); SendState(); }
+    Follow(closed.change);
 }
 
-// Pin or unpin a tab. A pinned tab goes to the end of the pinned tabs; an unpinned one to the
-// first place after them.
 static void SetPinned(int id, bool pin) {
-    int from = IndexOf(id);
-    if (from < 0 || g.tabs[from]->pinned == pin) return;
-    std::unique_ptr<Tab> t = std::move(g.tabs[from]);
-    g.tabs.erase(g.tabs.begin() + from);
-    t->pinned = pin;
-    g.tabs.insert(g.tabs.begin() + PinnedCount(), std::move(t));
-    SendState();
+    if (g.strip.SetPinned(id, pin)) SendState();
 }
 
-// Drag and drop in the tab strip. A tab stays inside its own group (pinned vs unpinned)
-// within the active workspace.
+// Drag and drop in the tab strip.
 static void MoveTab(int id, int visTo) {
-    int from = IndexOf(id);
-    if (from < 0) return;
-    int ws = g.tabs[from]->wsId;
-    std::vector<int> vis;
-    int visPins = 0, visFrom = -1;
-    for (int k = 0; k < (int)g.tabs.size(); k++) {
-        if (g.tabs[k]->wsId != ws) continue;
-        if (k == from) visFrom = (int)vis.size();
-        if (g.tabs[k]->pinned) visPins++;
-        vis.push_back(k);
-    }
-    if (visFrom < 0 || vis.empty()) { SendState(); return; }
-    bool p = g.tabs[from]->pinned;
-    visTo = std::max(p ? 0 : visPins, std::min(visTo, p ? visPins - 1 : (int)vis.size() - 1));
-    int to = vis[visTo];
-    if (to != from) {
-        std::unique_ptr<Tab> t = std::move(g.tabs[from]);
-        g.tabs.erase(g.tabs.begin() + from);
-        g.tabs.insert(g.tabs.begin() + to, std::move(t));
-    }
-    SendState();   // also when nothing moved: the strip then snaps back to the real order
+    if (g.strip.Move(id, visTo)) SendState();   // also when nothing moved: the strip then snaps back to the real order
 }
 
 static void SwitchWorkspace(int wsId) {
-    Workspace* target = FindWs(wsId);
-    if (!target) return;
-    if (Workspace* cur = FindWs(g.activeWs)) cur->activeTabId = g.active;
-    g.splitLeft = 0; g.splitRight = 0;
-    g.activeWs = wsId;
+    const tabs::Change c = g.strip.SwitchWorkspace(wsId);
+    if (!c.done) return;
     SaveWorkspaces();
-    int pick = 0;
-    if (target->activeTabId) {
-        if (Tab* t = FindTab(target->activeTabId)) if (t->wsId == wsId) pick = t->id;
-    }
-    if (!pick) {
-        for (auto& t : g.tabs) if (t->wsId == wsId) { pick = t->id; break; }
-    }
-    if (pick) SelectTab(pick, true);
-    else CreateTab(NEWTAB, true);
+    Follow(c);
 }
 
-static int CreateWorkspace(std::wstring name, std::wstring icon, std::wstring color, int moveTabId = 0) {
-    EnsureDefaultWorkspaces();
-    if (g.workspaces.size() >= 12) return 0;
+// moveTabId: a tab that goes to the new workspace (0: none). The new one is switched to.
+static void CreateWorkspace(std::wstring name, std::wstring icon, std::wstring color, int moveTabId = 0) {
+    if (!g.strip.CanAddWorkspace()) return;
     name = SanitizeWsField(std::move(name), 24);
-    if (name.empty()) name = L"WS " + std::to_wstring(g.nextWsId);
+    if (name.empty()) name = L"WS " + std::to_wstring(g.strip.NextWorkspaceId());
     icon = SanitizeWsField(std::move(icon), 4);
     if (icon.empty()) icon = L"\u25C6";
     color = SanitizeWsField(std::move(color), 16);
     if (color.empty() || color[0] != L'#') color = L"#00e5ff";
 
-    Workspace w;
-    w.id = g.nextWsId++;
+    tabs::Workspace w;
     w.name = std::move(name);
     w.icon = std::move(icon);
     w.color = std::move(color);
-    g.workspaces.push_back(w);
-    if (moveTabId > 0) {
-        if (Tab* t = FindTab(moveTabId)) t->wsId = w.id;
-    }
+    const tabs::Change c = g.strip.AddWorkspace(std::move(w), moveTabId);
     SaveWorkspaces();
-    SwitchWorkspace(w.id);
-    return w.id;
+    Follow(c);
 }
 
 static void UpdateWorkspace(int wsId, std::wstring name, std::wstring icon, std::wstring color) {
-    Workspace* w = FindWs(wsId);
-    if (!w) return;
     name = SanitizeWsField(std::move(name), 24);
     icon = SanitizeWsField(std::move(icon), 4);
     color = SanitizeWsField(std::move(color), 16);
-    if (!name.empty()) w->name = std::move(name);
-    if (!icon.empty()) w->icon = std::move(icon);
-    if (!color.empty() && color[0] == L'#') w->color = std::move(color);
+    if (!color.empty() && color[0] != L'#') color.clear();
+    if (!g.strip.UpdateWorkspace(wsId, std::move(name), std::move(icon), std::move(color))) return;
     SaveWorkspaces();
     SendState();
 }
 
 static void MoveTabToWorkspace(int tabId, int wsId) {
-    Tab* t = FindTab(tabId);
-    if (!t || !FindWs(wsId) || t->wsId == wsId) return;
-    // IsSplitActive() needs both panes to exist: decide this before the tab leaves the workspace.
-    bool wasPane = IsSplitActive() && (tabId == g.splitLeft || tabId == g.splitRight);
-    int oldWs = t->wsId;
-    t->wsId = wsId;
-    if (wasPane) { g.splitLeft = 0; g.splitRight = 0; }   // a pane cannot stay on screen from another workspace
-    if (Workspace* dst = FindWs(wsId)) dst->activeTabId = tabId;
-    if (tabId == g.active) {
-        int nextInOld = 0;
-        for (auto& o : g.tabs) if (o->wsId == oldWs) { nextInOld = o->id; break; }
-        if (nextInOld) SelectTab(nextInOld, true);
-        else CreateTab(NEWTAB, true);
-    } else if (wasPane) {
-        Layout();
-        SendState();
-    } else {
-        SendState();
-    }
-    if (wasPane) { ApplyBackgroundLimit(); ApplyNetworkLimit(); }   // it is a background tab now
+    const tabs::Change c = g.strip.MoveToWorkspace(tabId, wsId);
+    if (!c.done) return;
+    Follow(c);
+    if (c.paneRemoved) { ApplyBackgroundLimit(); ApplyNetworkLimit(); }   // it is a background tab now
 }
 
 static void DeleteWorkspace(int wsId) {
-    if (g.workspaces.size() <= 1) return;
-    int idx = -1;
-    for (int i = 0; i < (int)g.workspaces.size(); i++) if (g.workspaces[i].id == wsId) { idx = i; break; }
-    if (idx < 0) return;
-    int fallback = g.workspaces[idx == 0 ? 1 : 0].id;
-    for (auto& t : g.tabs) if (t->wsId == wsId) t->wsId = fallback;
-    g.workspaces.erase(g.workspaces.begin() + idx);
-    if (g.activeWs == wsId) SwitchWorkspace(fallback);
-    else { SaveWorkspaces(); SendState(); }
+    const tabs::Change c = g.strip.DeleteWorkspace(wsId);
+    if (!c.done) return;
+    SaveWorkspaces();
+    Follow(c);
 }
 
 // ---------------------------------------------------------------------------
@@ -2345,7 +2219,7 @@ public:
         if (Tab* t = FindTab(tabId_)) {
             t->dev = nullptr; t->devHoleSet = false;
             if (!g.closing) Layout();
-            if (t->devReopen) { t->devReopen = false; if (!g.closing) PostMessageW(g.hwnd, WM_APP_DEVOPEN, (WPARAM)t->id, 0); }
+            if (t->devReopen) { t->devReopen = false; if (!g.closing) PostMessageW(g.hwnd, WM_APP_DEVOPEN, (WPARAM)t->id(), 0); }
         }
         MaybeFinishClose();
     }
@@ -2379,7 +2253,7 @@ static void OpenDevTools(Tab* t, CefPoint at) {
         RECT r = ContentRect();   // the tools fill the whole page area and leave a hole for the page (see Layout)
         wi.SetAsChild(g.hwnd, CefRect(r.left, r.top, r.right - r.left, r.bottom - r.top));
     }
-    t->browser->GetHost()->ShowDevTools(wi, new DevToolsClient(t->id), CefBrowserSettings(), at);
+    t->browser->GetHost()->ShowDevTools(wi, new DevToolsClient(t->id()), CefBrowserSettings(), at);
 }
 
 // One row of a NeonNet-themed menu (the ≡ menu and the right-click menu; see RunMenu below).
@@ -2786,11 +2660,10 @@ public:
             UpdateChromeRegion();
             RunInChrome(L"window.__nn&&window.__nn({type:'closeDrops'})");
         }
-        if (!IsUiBrowser(browser) && IsSplitActive()) {
+        if (!IsUiBrowser(browser)) {
             if (Tab* t = TabOf(browser)) {
-                if ((t->id == g.splitLeft || t->id == g.splitRight) && t->id != g.active) {
-                    g.active = t->id;
-                    HideFind();
+                if (g.strip.FocusPane(t->id())) {
+                    HideFind(Active());
                     SendState();
                     InvalidateRect(g.hwnd, nullptr, FALSE);
                 }
@@ -2808,7 +2681,7 @@ public:
         if (IsUiBrowser(browser)) return false;
         auto* r = new DlgReq;
         r->kind = type == JSDIALOGTYPE_ALERT ? DlgReq::ALERT : type == JSDIALOGTYPE_CONFIRM ? DlgReq::CONFIRM : DlgReq::PROMPT;
-        if (Tab* t = TabOf(browser)) r->tabId = t->id;
+        if (Tab* t = TabOf(browser)) r->tabId = t->id();
         r->origin = origin_url.ToWString(); r->message = message_text.ToWString(); r->defText = default_prompt_text.ToWString();
         r->js = callback;
         if (!QueueDialog(r)) callback->Continue(false, CefString());
@@ -2818,7 +2691,7 @@ public:
         if (IsUiBrowser(browser)) return false;
         auto* r = new DlgReq;
         r->kind = DlgReq::UNLOAD; r->isReload = is_reload; r->js = callback;
-        if (Tab* t = TabOf(browser)) { r->tabId = t->id; r->origin = t->url; }
+        if (Tab* t = TabOf(browser)) { r->tabId = t->id(); r->origin = t->url; }
         if (!QueueDialog(r)) callback->Continue(true, CefString());
         return true;
     }
@@ -2829,7 +2702,7 @@ public:
         if (IsUiBrowser(browser)) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
         auto* r = new DlgReq;
         r->kind = DlgReq::PERM; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->perm = callback;
-        if (Tab* t = TabOf(browser)) r->tabId = t->id;
+        if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Continue(CEF_PERMISSION_RESULT_DISMISS);
         return true;
     }
@@ -2838,7 +2711,7 @@ public:
         if (IsUiBrowser(browser)) { callback->Cancel(); return true; }
         auto* r = new DlgReq;
         r->kind = DlgReq::MEDIA; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->media = callback;
-        if (Tab* t = TabOf(browser)) r->tabId = t->id;
+        if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Cancel();
         return true;
     }
@@ -2874,17 +2747,10 @@ public:
         }
         // Keep the popup (so window.opener works for logins) but host it as a new tab.
         auto tab = std::make_unique<Tab>();
-        int id = tab->id = g.nextId++;
         tab->url = target_url.ToWString();
-        tab->wsId = g.activeWs;
         tab->webOpened = !ownOpener;
-        int at = IndexOf(g.active);
-        if (at < 0) g.tabs.push_back(std::move(tab));
-        else g.tabs.insert(g.tabs.begin() + at + 1, std::move(tab));
-        KeepPinsFirst();
-        HideFind();
-        g.active = id;
-        g.pendingPopups.push_back(id);
+        HideFind(Active());
+        g.pendingPopups.push_back(g.strip.Open(std::move(tab), true));
         windowInfo = ChildInfo(ContentRect());
         client = this;
         settings = BrowserSettings(true);
@@ -2896,8 +2762,8 @@ public:
         if (g.pendingPopups.empty()) return;
         int id = g.pendingPopups.back();
         g.pendingPopups.pop_back();
-        int i = IndexOf(id);
-        if (i >= 0) { g.tabs.erase(g.tabs.begin() + i); if (!g.tabs.empty() && g.active == id) SelectTab(g.tabs.front()->id, true); }
+        const tabs::Change c = g.strip.Withdraw(id);
+        if (c.next == tabs::Next::Show) ShowActiveTab(c.previous, true);
     }
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
@@ -2928,7 +2794,7 @@ public:
         else browser->GetHost()->CloseBrowser(true);   // unknown window: refuse it
         Layout();
         SendState();
-        if (t && t->id == g.active) FocusPage();
+        if (t && t->id() == g.strip.Active()) FocusPage();
     }
 
     bool DoClose(CefRefPtr<CefBrowser>) override { return true; }   // we manage our own top-level window
@@ -2948,7 +2814,7 @@ public:
                 t->discarding = false; t->discarded = true; t->pid = 0; t->loading = false; t->memBytes = 0; t->cpu = 0; t->netEnabled = false; t->netLimitKB = -1;
                 if (!g.closing) SendState();
             } else if (!g.closing) {
-                CloseTab(t->id);   // closed from inside the page (window.close())
+                CloseTab(t->id());   // closed from inside the page (window.close())
             }
         }
         MaybeFinishClose();
@@ -2957,7 +2823,7 @@ public:
     // --- find ---
     void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count, const CefRect&, int activeMatchOrdinal, bool) override {
         Tab* t = TabOf(browser);
-        if (t && t->id == g.active && g.findOpen) FindResult(count, std::max(0, activeMatchOrdinal));
+        if (t && t->id() == g.strip.Active() && g.findOpen) FindResult(count, std::max(0, activeMatchOrdinal));
     }
 
     // --- display ---
@@ -3009,11 +2875,11 @@ public:
     }
     void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override {
         Tab* t = TabOf(browser);
-        if (t && t->id == g.active) { g.hoverText = value.ToWString(); InvalidateStatus(); }
+        if (t && t->id() == g.strip.Active()) { g.hoverText = value.ToWString(); InvalidateStatus(); }
     }
     void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override {
         Tab* t = TabOf(browser);
-        if (!t || t->id != g.active) return;
+        if (!t || t->id() != g.strip.Active()) return;
         g.fsElement = fullscreen;
         UpdateFullscreen();
     }
@@ -3027,7 +2893,7 @@ public:
             t->canFwd = canGoForward;
             if (!isLoading) ApplyScan(browser);
             SendState();
-            if (t->id == g.active) InvalidateStatus();
+            if (t->id() == g.strip.Active()) InvalidateStatus();
         } else if (IsChrome(browser) && !isLoading) {
             SendState();
         } else if (IsPanel(browser) && !isLoading) {
@@ -3186,7 +3052,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
                 std::wstring cleaned = StripTrackingParams(url, &removed);
                 if (removed > 0 && cleaned != url) {
                     g.strippedCount += removed;
-                    CefPostTask(TID_UI, new NavTask(t->id, cleaned));
+                    CefPostTask(TID_UI, new NavTask(t->id(), cleaned));
                     return true;
                 }
             }
@@ -3198,7 +3064,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         // upgrade: try the same address over https, and keep the original for the warning page
         t->upgradedFrom = url;
         t->upgradedTo = L"https://" + url.substr(7);
-        CefPostTask(TID_UI, new NavTask(t->id, t->upgradedTo));
+        CefPostTask(TID_UI, new NavTask(t->id(), t->upgradedTo));
         return true;
     }
 
@@ -3387,7 +3253,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         auto ask = [&]() {
             if (t->pw.origin.empty() || GetTickCount64() - t->pw.at > 25000) { wipe(t->pw); return; }
             auto* r = new DlgReq;
-            r->kind = DlgReq::PWSAVE; r->tabId = t->id; r->origin = t->pw.origin; r->defText = t->pw.user; r->secret = t->pw.pass;
+            r->kind = DlgReq::PWSAVE; r->tabId = t->id(); r->origin = t->pw.origin; r->defText = t->pw.user; r->secret = t->pw.pass;
             wipe(t->pw);
             if (!QueueDialog(r)) {}   // QueueDialog deletes r when it fails
         };
@@ -3444,7 +3310,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (message->GetName() != "nn.media") return false;
         const std::wstring kind = message->GetArgumentList()->GetString(0);
         Tab* t = TabOf(browser);
-        if (!requests::MayReportMedia(PageSender(browser, frame), kind, t && t->id == g.active)) return true;
+        if (!requests::MayReportMedia(PageSender(browser, frame), kind, t && t->id() == g.strip.Active())) return true;
         if (kind == L"audio") {   // a media element in the page is playing sound; repeated every second while it does
             t->audioUntil = GetTickCount64() + 3500;
             return true;
@@ -4214,17 +4080,17 @@ static files::Saved& SessionFile() { static files::Saved file(SessionPath(), 4 *
 static std::string SessionText() {
     std::string o = "NEONNET-SESSION 1\n";
     int n = 0;
-    for (auto& t : g.tabs) {
-        std::wstring u = DisplayUrl(t.get());
+    for (Tab* t : AllTabs()) {
+        std::wstring u = DisplayUrl(t);
         if (!SessionUrlOk(u) || n >= 200) continue;
         n++;
         std::wstring ti = t->title;
         for (auto& c : ti) if (c < 0x20) c = L' ';
         if (ti.size() > 200) ti.resize(200);
         std::string flags;
-        if (t->pinned) flags += 'P';
-        if (t->id == g.active) flags += 'A';
-        if (t->wsId > 1) flags += "W" + std::to_string(t->wsId);
+        if (t->pinned()) flags += 'P';
+        if (t->id() == g.strip.Active()) flags += 'A';
+        if (t->workspace() > 1) flags += "W" + std::to_string(t->workspace());
         if (flags.empty()) flags = "-";
         o += flags + "\t" + Utf8(ti) + "\t" + Utf8(u) + "\n";
     }
@@ -4235,7 +4101,7 @@ static std::string SessionText() {
 static void SaveSession() {
     g.sessionPending = false;
     if (g.hwnd) KillTimer(g.hwnd, TIMER_SESSION);
-    if (g.incognito || g.tabs.empty()) return;
+    if (g.incognito || g.strip.All().empty()) return;
     std::string s = SessionText();
     if (s == g.lastSession) return;
     if (SessionFile().Save(s)) g.lastSession = s;
@@ -4291,30 +4157,17 @@ static void OpenStartTabs() {
     int activeId = 0;
     for (auto& s : saved) {
         auto tab = std::make_unique<Tab>();
-        tab->id = g.nextId++;
         tab->url = s.url;
         if (!s.title.empty()) tab->title = s.title;
-        tab->pinned = s.pinned;
-        tab->wsId = FindWs(s.wsId) ? s.wsId : g.activeWs;
         tab->discarded = true;   // asleep until selected, see RestoreTab
         tab->loading = false;
         tab->lastActive = GetTickCount64();
-        if (s.active) activeId = tab->id;
-        g.tabs.push_back(std::move(tab));
+        const int id = g.strip.Restore(std::move(tab), s.wsId, s.pinned);
+        if (s.active) activeId = id;
     }
-    KeepPinsFirst();
-    bool hasActiveWsTab = false;
-    for (auto& t : g.tabs) if (t->wsId == g.activeWs) { hasActiveWsTab = true; break; }
-    bool openNew = saved.empty() || !all || !g.startUrl.empty() || !hasActiveWsTab;
+    bool openNew = saved.empty() || !all || !g.startUrl.empty() || g.strip.In(g.strip.ActiveWorkspace()).empty();
     if (openNew) CreateTab(g.startUrl.empty() ? HomeUrl() : g.startUrl, true);
-    else {
-        int pick = activeId;
-        if (Tab* act = FindTab(activeId)) {
-            if (act->wsId != g.activeWs) pick = 0;
-        }
-        if (!pick) for (auto& t : g.tabs) if (t->wsId == g.activeWs) { pick = t->id; break; }
-        SelectTab(pick, true);
-    }
+    else Follow(g.strip.Resume(activeId));
 }
 
 static void PostUpdate(const UpdateMsg& m) {
@@ -4548,8 +4401,8 @@ static void ToggleBookmark() {
 // Shows one of NeonNet's own pages: reuses a tab that already has it, or the active
 // tab when it is an empty new tab, otherwise opens a new tab.
 static void OpenPage(const std::wstring& page) {
-    for (auto& t : g.tabs) {
-        if (t->url.rfind(page, 0) == 0 && t->browser) { SelectTab(t->id, true); t->browser->Reload(); return; }
+    for (Tab* t : AllTabs()) {
+        if (t->url.rfind(page, 0) == 0 && t->browser) { SelectTab(t->id(), true); t->browser->Reload(); return; }
     }
     Tab* a = Active();
     if (a && a->browser && a->url.rfind(NEWTAB, 0) == 0) { a->browser->GetMainFrame()->LoadURL(page); FocusPage(); return; }
@@ -4602,7 +4455,7 @@ static void SamplePerf() {
     g.perfCpu = g.perfSnap.totalCpu;
     auto self = g.perfSnap.byPid.find(GetCurrentProcessId());
     g.perfBrowser = self != g.perfSnap.byPid.end() ? self->second.bytes : 0;
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         auto p = t->pid ? g.perfSnap.byPid.find(t->pid) : g.perfSnap.byPid.end();
         t->memBytes = p != g.perfSnap.byPid.end() ? p->second.bytes : 0;
         t->cpu = p != g.perfSnap.byPid.end() ? p->second.cpu : 0;
@@ -4613,7 +4466,7 @@ static void PushPerf() {
     if (!g.panel || !g.panelOpen) return;
     auto mb = [](unsigned long long b) { return std::to_wstring((long long)(b / (1024 * 1024))); };
     std::map<DWORD, int> users;   // tabs per process
-    for (auto& t : g.tabs) if (t->pid) users[t->pid]++;
+    for (Tab* t : AllTabs()) if (t->pid) users[t->pid]++;
     for (int i = 0; i < 3; i++) if (g.dockPids[i]) users[g.dockPids[i]]++;
     unsigned long long tabBytes = 0;
     for (auto& u : users) { auto p = g.perfSnap.byPid.find(u.first); if (p != g.perfSnap.byPid.end()) tabBytes += p->second.bytes; }
@@ -4645,12 +4498,13 @@ static void PushPerf() {
                      L",\"net\":" + std::to_wstring(settings::Number(Setting::NetLimitKB)) + L",\"netAll\":" + (On(Setting::NetLimitAll) ? L"true" : L"false") +
                      L",\"auto\":" + std::to_wstring(g.autoUnloaded) +
                      L",\"trimmed\":" + std::to_wstring(g.lastTrimCount) + L",\"tabs\":[";
-    for (size_t i = 0; i < g.tabs.size(); i++) {
-        Tab* t = g.tabs[i].get();
+    const std::vector<Tab*> all = AllTabs();
+    for (size_t i = 0; i < all.size(); i++) {
+        Tab* t = all[i];
         wchar_t c[32]; swprintf_s(c, L"%.1f", t->cpu);
         if (i) j += L",";
-        j += L"{\"id\":" + std::to_wstring(t->id) + L",\"title\":" + JsonStr(t->title.empty() ? DisplayUrl(t) : t->title) +
-             L",\"mem\":" + mb(t->memBytes) + L",\"cpu\":" + c + L",\"active\":" + (t->id == g.active ? L"true" : L"false") +
+        j += L"{\"id\":" + std::to_wstring(t->id()) + L",\"title\":" + JsonStr(t->title.empty() ? DisplayUrl(t) : t->title) +
+             L",\"mem\":" + mb(t->memBytes) + L",\"cpu\":" + c + L",\"active\":" + (t->id() == g.strip.Active() ? L"true" : L"false") +
              L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
              L",\"shared\":" + (t->pid && users[t->pid] > 1 ? L"true" : L"false") +
              L",\"audible\":" + (t->audible ? L"true" : L"false") + L",\"muted\":" + (t->muted ? L"true" : L"false") +
@@ -4669,14 +4523,11 @@ static void PushPerf() {
 static void ApplyBackgroundLimit() {
     static std::map<DWORD, bool> applied;   // pid -> low priority is set
     std::set<DWORD> inUse;
-    if (Tab* a = Active()) if (a->pid) inUse.insert(a->pid);   // the selected tab's process is never slowed down
-    if (IsSplitActive()) {
-        if (Tab* l = FindTab(g.splitLeft)) if (l->pid) inUse.insert(l->pid);
-        if (Tab* r = FindTab(g.splitRight)) if (r->pid) inUse.insert(r->pid);
-    }
+    // the processes of the selected tab and of the split view panes are never slowed down
+    for (Tab* t : AllTabs()) if (t->pid && g.strip.InUse(t->id())) inUse.insert(t->pid);
     if (g.waOpen && g.dockPids[g.dockActive]) inUse.insert(g.dockPids[g.dockActive]);
     std::set<DWORD> live;
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         if (!t->pid) continue;
         live.insert(t->pid);
         bool low = (On(Setting::BgLimit) || IsBatterySaverActive()) && !inUse.count(t->pid);
@@ -4699,9 +4550,9 @@ static void ApplyBackgroundLimit() {
 // Download speed cap per tab through DevTools network conditions (all tabs or background tabs only).
 static void ApplyNetworkLimit() {
     if (g.closing) return;
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         if (!t->browser || t->discarded) continue;
-        bool cap = settings::Number(Setting::NetLimitKB) > 0 && (On(Setting::NetLimitAll) || !IsVisibleTab(t->id));
+        bool cap = settings::Number(Setting::NetLimitKB) > 0 && (On(Setting::NetLimitAll) || !g.strip.InUse(t->id()));
         int want = cap ? (int)settings::Number(Setting::NetLimitKB) : -1;
         if (t->netLimitKB == want) continue;
         if (!t->netEnabled) {
@@ -4721,7 +4572,7 @@ static void ApplyNetworkLimit() {
 
 static bool UnloadTab(int id) {
     Tab* t = FindTab(id);
-    if (!t || !t->browser || t->discarded || IsVisibleTab(id)) return false;
+    if (!t || !t->browser || t->discarded || g.strip.InUse(id)) return false;
     t->discarding = true;
     HWND w = t->browser->GetHost()->GetWindowHandle();
     if (w) ShowWindow(w, SW_HIDE);
@@ -4767,11 +4618,11 @@ static void ApplyRamLimit() {
     if (g.closing) return;
     if (IsBatterySaverActive() && GetTickCount64() - g.lastLimitAct >= 5000) {
         ULONGLONG now = GetTickCount64();
-        for (auto& t : g.tabs) {
-            if (IsVisibleTab(t->id) || !t->browser || t->discarded || t->loading) continue;
+        for (Tab* t : AllTabs()) {
+            if (g.strip.InUse(t->id()) || !t->browser || t->discarded || t->loading) continue;
             if (now - t->lastActive < 180000) continue;
-            if (SleepProtection(t.get())) continue;
-            if (UnloadTab(t->id)) {
+            if (SleepProtection(t)) continue;
+            if (UnloadTab(t->id())) {
                 g.autoUnloaded++;
                 g.lastLimitAct = now;
                 break;
@@ -4783,14 +4634,14 @@ static void ApplyRamLimit() {
     if (g.perfTotal <= (unsigned long long)settings::Number(Setting::RamLimitMB) * 1024 * 1024) return;
     if (GetTickCount64() - g.lastLimitAct < 5000) return;   // give the last unload time to show in the figures
     Tab* oldest = nullptr;
-    for (auto& t : g.tabs) {
-        if (IsVisibleTab(t->id) || !t->browser || t->discarded || t->loading) continue;
-        if (SleepProtection(t.get())) { g.sleepBlocked++; continue; }
-        if (!oldest || t->lastActive < oldest->lastActive) oldest = t.get();
+    for (Tab* t : AllTabs()) {
+        if (g.strip.InUse(t->id()) || !t->browser || t->discarded || t->loading) continue;
+        if (SleepProtection(t)) { g.sleepBlocked++; continue; }
+        if (!oldest || t->lastActive < oldest->lastActive) oldest = t;
     }
     if (!oldest) return;
     std::wstring name = oldest->title.empty() ? DisplayUrl(oldest) : oldest->title;
-    if (UnloadTab(oldest->id)) {
+    if (UnloadTab(oldest->id())) {
         g.autoUnloaded++;
         g.lastLimitAct = GetTickCount64();
         ShowNotice(L"RAM LIMIT: PUT TO SLEEP " + Upper(name.substr(0, 40)));
@@ -4801,7 +4652,7 @@ static void ApplyRamLimit() {
 static void OnAudioTimer() {
     if (g.closing) return;
     bool changed = false;
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         bool a = t->browser && !t->muted && GetTickCount64() < t->audioUntil;   // a muted tab makes no sound, but is still "playing" (see SleepProtection)
         if (a != t->audible) { t->audible = a; changed = true; }
     }
@@ -4826,7 +4677,7 @@ static void CleanMemory() {
     gc(g.chrome);
     gc(g.panel);
     for (int i = 0; i < 3; i++) gc(g.dockBrowsers[i]);
-    for (auto& t : g.tabs) gc(t->browser);
+    for (Tab* t : AllTabs()) gc(t->browser);
     if (g.hwnd) SetTimer(g.hwnd, TIMER_TRIM, 900, nullptr);
 }
 
@@ -4911,9 +4762,9 @@ static void OnPerfCommand(const std::wstring& cmd, const std::wstring& arg) {
     else if (cmd == L"perf.unloadbg") {
         // all background tabs except those that must stay awake (sound, typed text, kept-awake sites)
         std::vector<int> ids; int kept = 0;
-        for (auto& t : g.tabs) {
-            if (t->id == g.active || !t->browser || t->discarded) continue;
-            if (SleepProtection(t.get())) kept++; else ids.push_back(t->id);
+        for (Tab* t : AllTabs()) {
+            if (t->id() == g.strip.Active() || !t->browser || t->discarded) continue;
+            if (SleepProtection(t)) kept++; else ids.push_back(t->id());
         }
         for (int i : ids) UnloadTab(i);
         if (kept) ShowNotice(std::to_wstring(kept) + L" TAB" + (kept == 1 ? L"" : L"S") + L" KEPT AWAKE (SOUND, TYPED TEXT OR KEEP-AWAKE SITE)");
@@ -5169,29 +5020,30 @@ static void ToggleReaderMode() {
 static void OpenPalette() {
     if (!g.chrome) return;
     if (g.fullscreen) { g.fsUser = false; g.fsElement = false; UpdateFullscreen(); }
-    EnsureDefaultWorkspaces();
     Tab* a = Active();
     std::wstring curUrl = a ? DisplayUrl(a) : L"";
     bool canStar = !g.incognito && a && store::Recordable(curUrl);
     bool starred = canStar && store::FindBookmark(curUrl);
 
     std::wstring j = L"{\"type\":\"togglePalette\",\"data\":{\"tabs\":[";
-    for (size_t i = 0; i < g.tabs.size(); i++) {
-        Tab* t = g.tabs[i].get();
-        Workspace* w = FindWs(t->wsId);
+    const std::vector<Tab*> all = AllTabs();
+    const tabs::Panes split = g.strip.SplitView();
+    for (size_t i = 0; i < all.size(); i++) {
+        Tab* t = all[i];
+        const tabs::Workspace* w = g.strip.FindWorkspace(t->workspace());
         if (i) j += L",";
-        j += L"{\"id\":" + std::to_wstring(t->id) +
+        j += L"{\"id\":" + std::to_wstring(t->id()) +
              L",\"title\":" + JsonStr(t->title.empty() ? std::wstring(L"New tab") : t->title) +
              L",\"url\":" + JsonStr(DisplayUrl(t)) +
-             L",\"wsId\":" + std::to_wstring(t->wsId) +
+             L",\"wsId\":" + std::to_wstring(t->workspace()) +
              L",\"wsName\":" + JsonStr(w ? w->name : L"") +
              L",\"wsColor\":" + JsonStr(w ? w->color : L"#00e5ff") +
-             L",\"pinned\":" + (t->pinned ? L"true" : L"false") +
+             L",\"pinned\":" + (t->pinned() ? L"true" : L"false") +
              L",\"muted\":" + (t->muted ? L"true" : L"false") +
              L",\"audible\":" + (t->audible ? L"true" : L"false") +
              L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
-             L",\"split\":" + JsonStr(IsSplitActive() ? (t->id == g.splitLeft ? L"L" : (t->id == g.splitRight ? L"R" : L"")) : L"") +
-             L",\"active\":" + (t->id == g.active ? L"true" : L"false") + L"}";
+             L",\"split\":" + JsonStr(!split.Has(t->id()) ? L"" : (t->id() == split.left ? L"L" : L"R")) +
+             L",\"active\":" + (t->id() == g.strip.Active() ? L"true" : L"false") + L"}";
     }
     bool proxyOn = false; std::wstring proxyName;
     {
@@ -5200,7 +5052,7 @@ static void OpenPalette() {
         proxies::Profile used;
         if (proxies::Find(g_proxyActiveId, used)) proxyName = used.name;
     }
-    j += L"],\"activePinned\":" + std::wstring(a && a->pinned ? L"true" : L"false") +
+    j += L"],\"activePinned\":" + std::wstring(a && a->pinned() ? L"true" : L"false") +
          L",\"activeMuted\":" + std::wstring(a && a->muted ? L"true" : L"false") +
          L",\"hasActive\":" + std::wstring(a ? L"true" : L"false") +
          L",\"canReopen\":" + std::wstring(!g.closed.empty() ? L"true" : L"false") +
@@ -5218,7 +5070,7 @@ static void OpenPalette() {
          L",\"perf\":" + std::wstring(g.panelOpen ? L"true" : L"false") +
          L",\"waOpen\":" + std::wstring(g.waOpen ? L"true" : L"false") +
          L",\"waUnread\":" + std::to_wstring(TotalDockUnread()) +
-         L",\"splitActive\":" + std::wstring(IsSplitActive() ? L"true" : L"false") +
+         L",\"splitActive\":" + std::wstring(split ? L"true" : L"false") +
          L",\"canReader\":" + std::wstring(a && CanReaderUrl(curUrl) ? L"true" : L"false") +
          L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false") +
          L",\"incognito\":" + std::wstring(g.incognito ? L"true" : L"false") +
@@ -5239,8 +5091,8 @@ static void ExecCmd(Cmd cmd) {
     switch (cmd) {
     case Cmd::NewTab: CreateTab(NEWTAB, true); break;
     case Cmd::Palette: OpenPalette(); break;
-    case Cmd::PinTab: if (a) SetPinned(a->id, !a->pinned); break;
-    case Cmd::MuteTab: if (a) ToggleMute(a->id); break;
+    case Cmd::PinTab: if (a) SetPinned(a->id(), !a->pinned()); break;
+    case Cmd::MuteTab: if (a) ToggleMute(a->id()); break;
     case Cmd::SplitView: ToggleSplitView(); break;
     case Cmd::SplitSwap: SwapSplitPanes(); break;
     case Cmd::ReaderMode: ToggleReaderMode(); break;
@@ -5260,7 +5112,7 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::Incognito: if (g.incognito) CreateTab(NEWTAB, true); else LaunchIncognito(L""); break;
     case Cmd::Performance: SetPanelOpen(!g.panelOpen); break;
     case Cmd::SocialDock: SetWaOpen(!g.waOpen); break;
-    case Cmd::CloseTab: if (a) CloseTab(a->id); break;
+    case Cmd::CloseTab: if (a) CloseTab(a->id()); break;
     case Cmd::Home: if (b) b->GetMainFrame()->LoadURL(HomeUrl()); break;
     case Cmd::Reload:
         if (b) { if (!a->errorUrl.empty()) b->GetMainFrame()->LoadURL(a->errorUrl); else b->Reload(); }
@@ -5270,17 +5122,9 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::Forward: if (b && b->CanGoForward()) b->GoForward(); break;
     case Cmd::FocusAddress: FocusUrl(); break;
     case Cmd::Print: if (b) b->GetHost()->Print(); break;
-    case Cmd::NextTab: case Cmd::PrevTab: {
-        std::vector<int> vis;
-        int cur = -1;
-        for (auto& t : g.tabs) if (t->wsId == g.activeWs) {
-            if (t->id == g.active) cur = (int)vis.size();
-            vis.push_back(t->id);
-        }
-        int n = (int)vis.size();
-        if (n > 1 && cur >= 0) SelectTab(vis[(cur + (cmd == Cmd::NextTab ? 1 : n - 1)) % n], true);
+    case Cmd::NextTab: case Cmd::PrevTab:
+        if (const int id = g.strip.Neighbour(cmd == Cmd::NextTab ? 1 : -1)) SelectTab(id, true);
         break;
-    }
     case Cmd::ZoomIn: if (b) b->GetHost()->Zoom(CEF_ZOOM_COMMAND_IN); break;
     case Cmd::ZoomOut: if (b) b->GetHost()->Zoom(CEF_ZOOM_COMMAND_OUT); break;
     case Cmd::ZoomReset: if (b) b->GetHost()->Zoom(CEF_ZOOM_COMMAND_RESET); break;
@@ -5309,9 +5153,9 @@ static void ExecCmd(Cmd cmd) {
         if (!g.closed.empty()) {
             ClosedTab c = g.closed.back();
             g.closed.pop_back();
-            if (FindWs(c.wsId) && c.wsId != g.activeWs) SwitchWorkspace(c.wsId);
+            if (c.wsId != g.strip.ActiveWorkspace()) SwitchWorkspace(c.wsId);   // nothing, when it is gone
             CreateTab(c.url, true, c.index);
-            if (c.pinned) SetPinned(g.active, true);
+            if (c.pinned) SetPinned(g.strip.Active(), true);
         }
         break;
     case Cmd::Bookmark: ToggleBookmark(); break;
@@ -5338,18 +5182,15 @@ static bool HandleShortcutKey(bool ctrl, bool shift, bool alt, bool repeat, int 
         ExecCmd(Cmd::Fullscreen);
         return true;
     case Action::GoToTab: {
-        std::vector<int> vis;
-        for (auto& t : g.tabs) if (t->wsId == g.activeWs) vis.push_back(t->id);
-        if (vis.empty()) break;
-        const size_t i = (a.number == 9) ? vis.size() - 1 : (size_t)(a.number - 1);
-        if (i >= vis.size()) break;
-        SelectTab(vis[i], true);
+        const int id = g.strip.Numbered(a.number);
+        if (!id) break;
+        SelectTab(id, true);
         return true;
     }
     case Action::GoToWorkspace: {
         const size_t i = (size_t)(a.number - 1);
-        if (i >= g.workspaces.size()) break;
-        SwitchWorkspace(g.workspaces[i].id);
+        if (i >= g.strip.Workspaces().size()) break;
+        SwitchWorkspace(g.strip.Workspaces()[i].id);
         return true;
     }
     case Action::CycleFocus: {
@@ -6091,7 +5932,7 @@ static void ShowDlgReq(DlgReq& r) {
             }
         }
     }
-    if (r.tabId) if (Tab* t = FindTab(r.tabId)) if (t->id != g.active) SelectTab(t->id, false);   // the page that asks is shown
+    if (r.tabId) if (Tab* t = FindTab(r.tabId)) if (t->id() != g.strip.Active()) SelectTab(t->id(), false);   // the page that asks is shown
 
     DlgState st;
     std::wstring host = OriginHost(r.origin);
@@ -6188,7 +6029,8 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     add(Cmd::Extensions, L"Extensions", commands::Shortcut(Cmd::Extensions));
     sep();
     add(Cmd::Find, L"Find in page", commands::Shortcut(Cmd::Find));
-    add(Cmd::SplitView, IsSplitActive() ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, IsSplitActive());
+    const bool split = (bool)g.strip.SplitView();
+    add(Cmd::SplitView, split ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, split);
     {
         Tab* act = Active();
         bool canR = act && CanReaderUrl(DisplayUrl(act));
@@ -6229,30 +6071,29 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
         MenuItem it; it.cmd = cmd; it.text = std::move(text); it.disabled = disabled;
         m.push_back(std::move(it));
     };
-    add(T_PIN, t->pinned ? L"Unpin tab" : L"Pin tab");
+    add(T_PIN, t->pinned() ? L"Unpin tab" : L"Pin tab");
     add(T_DUP, L"Duplicate tab", DisplayUrl(t).empty());
     add(T_MUTE, t->muted ? L"Unmute tab" : L"Mute tab");
-    if (IsSplitActive() && (id == g.splitLeft || id == g.splitRight)) {
+    const tabs::Panes split = g.strip.SplitView();
+    if (split.Has(id)) {
         add(T_SWAP, L"Swap split panes");
         add(T_SPLIT, L"Exit split view");
-    } else if (id != g.active) {
+    } else if (id != g.strip.Active()) {
         add(T_SPLIT, L"Split with active tab");
     } else {
-        add(T_SPLIT, IsSplitActive() ? L"Exit split view" : L"Split view");
+        add(T_SPLIT, split ? L"Exit split view" : L"Split view");
     }
     m.push_back(MenuItem());
     std::vector<int> moveTargets;
-    for (const auto& w : g.workspaces) {
-        if (w.id == t->wsId) continue;
+    for (const auto& w : g.strip.Workspaces()) {
+        if (w.id == t->workspace()) continue;
         int cmdId = T_MOVE_BASE + (int)moveTargets.size();
         moveTargets.push_back(w.id);
         add(cmdId, L"Move to " + w.icon + L" " + w.name);
     }
-    if (g.workspaces.size() < 12) add(T_NEW_WS, L"Move to new workspace");
+    if (g.strip.CanAddWorkspace()) add(T_NEW_WS, L"Move to new workspace");
     m.push_back(MenuItem());
-    int others = 0;
-    for (auto& o : g.tabs) if (o->id != id && o->wsId == t->wsId && !o->pinned) others++;
-    add(T_CLOSE_OTHERS, L"Close other tabs", others == 0);   // pinned tabs stay
+    add(T_CLOSE_OTHERS, L"Close other tabs", g.strip.Others(id).empty());   // pinned tabs stay
     add(T_CLOSE, L"Close tab");
 
     RECT c = ChromeRect();
@@ -6266,30 +6107,26 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
         return;
     }
     switch (cmd) {
-    case T_PIN: SetPinned(id, !FindTab(id)->pinned); break;
-    case T_DUP: { Tab* s = FindTab(id); CreateTab(DisplayUrl(s), true, IndexOf(id) + 1); break; }
+    case T_PIN: SetPinned(id, !FindTab(id)->pinned()); break;
+    case T_DUP: { Tab* s = FindTab(id); CreateTab(DisplayUrl(s), true, g.strip.IndexOf(id) + 1); break; }
     case T_MUTE: ToggleMute(id); break;
     case T_SWAP: SwapSplitPanes(); break;
     case T_SPLIT:
-        if (IsSplitActive() && (id == g.splitLeft || id == g.splitRight || id == g.active)) ToggleSplitView();
-        else if (id != g.active) SplitWithTab(id);
+        if (g.strip.SplitView() && g.strip.InUse(id)) ToggleSplitView();
+        else if (id != g.strip.Active()) SplitWithTab(id);
         else ToggleSplitView();
         break;
-    case T_NEW_WS: CreateWorkspace(L"WS " + std::to_wstring(g.nextWsId), L"\u26A1", L"#ff2e97", id); break;
-    case T_CLOSE_OTHERS: {
-        int ws = FindTab(id)->wsId;
-        std::vector<int> ids;
-        for (auto& o : g.tabs) if (o->id != id && o->wsId == ws && !o->pinned) ids.push_back(o->id);
-        for (int i : ids) CloseTab(i);
+    case T_NEW_WS: CreateWorkspace(L"WS " + std::to_wstring(g.strip.NextWorkspaceId()), L"\u26A1", L"#ff2e97", id); break;
+    case T_CLOSE_OTHERS:
+        for (int i : g.strip.Others(id)) CloseTab(i);
         SelectTab(id, true);
         break;
-    }
     case T_CLOSE: CloseTab(id); break;
     }
 }
 
 static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
-    Workspace* w = FindWs(wsId);
+    const tabs::Workspace* w = g.strip.FindWorkspace(wsId);
     if (!w || GetTickCount64() - g_menuClosedAt < 250) return;
     enum { W_SWITCH = 1, W_EDIT, W_NEW, W_DEL };
     std::vector<MenuItem> m;
@@ -6297,11 +6134,11 @@ static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
         MenuItem it; it.cmd = cmd; it.text = std::move(text); it.disabled = disabled;
         m.push_back(std::move(it));
     };
-    if (wsId != g.activeWs) add(W_SWITCH, L"Switch to " + w->name);
+    if (wsId != g.strip.ActiveWorkspace()) add(W_SWITCH, L"Switch to " + w->name);
     add(W_EDIT, L"Edit workspace...");
-    add(W_NEW, L"New workspace...", g.workspaces.size() >= 12);
+    add(W_NEW, L"New workspace...", !g.strip.CanAddWorkspace());
     m.push_back(MenuItem());
-    add(W_DEL, L"Delete workspace", g.workspaces.size() <= 1);
+    add(W_DEL, L"Delete workspace", g.strip.Workspaces().size() <= 1);
 
     RECT c = ChromeRect();
     if (!(ratio >= 0.5 && ratio <= 8)) ratio = g.dpi / 96.0;
@@ -6411,7 +6248,7 @@ static void StartClearData(std::unique_ptr<ClearReq> r) {
         // CefRequestContext::ClearHttpCache() crashes libcef in this (Chrome-style) build, in the
         // normal profile and in an incognito one. The DevTools command empties the cache of the
         // context of the tab it is sent to.
-        for (auto& t : g.tabs) {
+        for (Tab* t : AllTabs()) {
             if (!t->browser) continue;
             t->browser->GetHost()->ExecuteDevToolsMethod(0, "Network.clearBrowserCache", CefDictionaryValue::Create());
             break;
@@ -6429,7 +6266,7 @@ static void ClearSiteData(std::unique_ptr<ClearSites> s) {
     for (const auto& h : s->hosts) { origins.insert(L"https://" + h); origins.insert(L"http://" + h); }
     for (const auto& o : store::OriginsSince(s->cutoffMs, 500)) origins.insert(o);
     // pages open right now (cookies carry no port, history is empty in an incognito window)
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         const std::wstring& u = t->url;
         if (u.rfind(L"http://", 0) != 0 && u.rfind(L"https://", 0) != 0) continue;
         if (u.rfind(UI_HOST, 0) == 0) continue;   // NeonNet's own pages hold no site data
@@ -6437,7 +6274,7 @@ static void ClearSiteData(std::unique_ptr<ClearSites> s) {
         origins.insert(slash == std::wstring::npos ? u : u.substr(0, slash));
     }
     CefRefPtr<CefBrowser> b;
-    for (auto& t : g.tabs) if (t->browser) { b = t->browser; break; }
+    for (Tab* t : AllTabs()) if (t->browser) { b = t->browser; break; }
     int n = 0;
     if (b) {
         for (const auto& o : origins) {
@@ -6562,7 +6399,7 @@ static void OnChromeCommand(const std::wstring& msg) {
         if (arg.rfind(UI_HOST, 0) == 0 && arg.size() < 200) CreateTab(arg, true);
     }
     else if (cmd == L"close") CloseTab(_wtoi(arg.c_str()));
-    else if (cmd == L"pin") { if (Tab* t = FindTab(_wtoi(arg.c_str()))) SetPinned(t->id, !t->pinned); }
+    else if (cmd == L"pin") { if (Tab* t = FindTab(_wtoi(arg.c_str()))) SetPinned(t->id(), !t->pinned()); }
     else if (cmd == L"move" || cmd == L"tabmenu" || cmd == L"bmmenu" || cmd == L"wsmenu" || cmd == L"wscreate" || cmd == L"wsupdate") {
         // arguments: the tab, then the new place (move) or the click position in CSS pixels and
         // the page's devicePixelRatio (tabmenu / bmmenu / wsmenu)
@@ -7302,7 +7139,7 @@ static void Paint(HDC hdc) {
     HBRUSH bg = CreateSolidBrush(BgCol()); FillRect(mem, &rc, bg); DeleteObject(bg);
 
     if (!g.fullscreen) {
-        if (IsSplitActive()) {
+        if (const tabs::Panes split = g.strip.SplitView()) {
             RECT leftR{}, rightR{}, divR{};
             SplitRects(ContentRect(), leftR, rightR, divR);
             int mid = (divR.left + divR.right) / 2;
@@ -7312,7 +7149,7 @@ static void Paint(HDC hdc) {
             LineTo(mem, mid, divR.bottom);
             SelectObject(mem, op);
             DeleteObject(dp);
-            RECT actR = (g.active == g.splitRight) ? rightR : leftR;
+            RECT actR = (g.strip.Active() == split.right) ? rightR : leftR;
             RECT barR = { actR.left, actR.top, actR.right, actR.top + std::max(2, S(2)) };
             HBRUSH ab = CreateSolidBrush(Accent());
             FillRect(mem, &barR, ab);
@@ -7406,7 +7243,7 @@ static void BroadcastThemeAccent() {
     };
     push(g.chrome);
     push(g.panel);
-    for (auto& t : g.tabs) {
+    for (Tab* t : AllTabs()) {
         if (t->browser && !t->discarded && t->url.rfind(UI_HOST, 0) == 0) push(t->browser);
     }
 }
@@ -7415,10 +7252,10 @@ static void BroadcastThemeAccent() {
 // toolbar, performance panel or developer tools). Called by the settings module on the UI thread.
 static void OnSettingChanged(Setting id) {
     const bool on = settings::Flag(id);
-    auto eachPage = [](auto fn) { for (auto& t : g.tabs) if (t->browser && !t->discarded) fn(t->browser); };
+    auto eachPage = [](auto fn) { for (Tab* t : AllTabs()) if (t->browser && !t->discarded) fn(t->browser); };
     switch (id) {
     case Setting::Scanlines:
-        for (auto& t : g.tabs) ApplyScan(t->browser);
+        for (Tab* t : AllTabs()) ApplyScan(t->browser);
         SendState();
         InvalidateStatus();
         if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
@@ -7508,7 +7345,7 @@ static bool SystemHighContrast() {
 // What follows from a changed list of site exceptions, whoever changed it.
 static void OnSitesChanged(sites::List list, const std::vector<std::string>& entries, bool added) {
     if (list == sites::List::ThirdPartyCookies) for (const auto& e : entries) ApplyCookie3pException(e, added);
-    if (list == sites::List::ForceDark) for (auto& t : g.tabs) if (t->browser && !t->discarded) ApplyForceDark(t->browser);
+    if (list == sites::List::ForceDark) for (Tab* t : AllTabs()) if (t->browser && !t->discarded) ApplyForceDark(t->browser);
     g.lastStateJson.clear();
     SendState();
 }
@@ -8176,7 +8013,7 @@ static void DoDownloadAction(int act, long long id) {
     if (act == DLA_RETRY) {
         if (state != store::DL_ACTIVE && !url.empty()) {
             store::DownloadRemove(id);
-            Tab* t = FindTab(g.active);
+            Tab* t = Active();
             CefRefPtr<CefBrowser> b = (t && t->browser) ? t->browser : g.chrome;
             if (b) b->GetHost()->StartDownload(url);
             g.dlSeq++;
@@ -8213,7 +8050,7 @@ static void BeginClose() {
     SaveSession();   // before the browsers start closing and take the tabs with them
     SweepTemp();
     g.closing = true;
-    for (auto& t : g.tabs) if (t->browser) t->browser->GetHost()->CloseDevTools();
+    for (Tab* t : AllTabs()) if (t->browser) t->browser->GetHost()->CloseDevTools();
     std::vector<CefRefPtr<CefBrowser>> all = g_all;
     for (auto& b : all) b->GetHost()->CloseBrowser(true);
     MaybeFinishClose();
@@ -8253,7 +8090,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_GETMINMAXINFO: ((MINMAXINFO*)lp)->ptMinTrackSize = { S(640), S(420) }; return 0;
     case WM_SETCURSOR:
-        if (LOWORD(lp) == HTCLIENT && IsSplitActive() && !g.fullscreen) {
+        if (LOWORD(lp) == HTCLIENT && g.strip.SplitView() && !g.fullscreen) {
             POINT pt; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
             RECT lR{}, rR{}, dR{}; SplitRects(ContentRect(), lR, rR, dR);
             if (g.splitDragging || PtInRect(&dR, pt)) {
@@ -8263,7 +8100,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_LBUTTONDOWN:
-        if (IsSplitActive() && !g.fullscreen) {
+        if (g.strip.SplitView() && !g.fullscreen) {
             POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
             RECT lR{}, rR{}, dR{}; SplitRects(ContentRect(), lR, rR, dR);
             if (PtInRect(&dR, pt)) {
@@ -8274,7 +8111,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         break;
     case WM_MOUSEMOVE:
-        if (g.splitDragging && IsSplitActive()) {
+        if (g.splitDragging && g.strip.SplitView()) {
             POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
             RECT c = ContentRect();
             int w = std::max(1, (int)(c.right - c.left));

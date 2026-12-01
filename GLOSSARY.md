@@ -28,6 +28,32 @@ _Avoid_: private mode, ghost mode
 Something NeonNet remembers as a list in a file of its own, such as the saved passwords, the search engines or the history. A **Setting** is a single choice, not a saved list.
 _Avoid_: database, store
 
+## Tabs
+
+**Tab strip**:
+All the tabs of a window in their order, left to right, with the pinned tabs at the left end. NeonNet shows those of the active **Workspace**.
+_Avoid_: tab bar, tab list
+
+**Active tab**:
+The one tab that commands, the address bar and the keyboard act on. The **Workspace** it belongs to remembers it.
+_Avoid_: selected tab, current tab, focused tab
+
+**Pinned tab**:
+A tab the user keeps at the left end of the **Tab strip**. It is shown narrow and comes back at the next start.
+_Avoid_: locked tab, sticky tab
+
+**Workspace**:
+A named group of tabs. Every tab belongs to exactly one, and one workspace is active, whose tabs are shown. There is always at least one.
+_Avoid_: tab group, profile, space
+
+**Split view**:
+Two tabs shown side by side in one window. Each of the two is a **Pane**.
+_Avoid_: dual view, tiling
+
+**Pane**:
+One of the two tabs of **Split view**, the left or the right one.
+_Avoid_: half, split tab
+
 ## Websites
 
 **Host**:
