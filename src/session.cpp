@@ -128,11 +128,16 @@ WorkspacesRead ReadWorkspaces(const std::string& data) {
 }
 
 std::string SessionText(const std::vector<SavedTab>& tabs) {
-    std::string o = std::string(SESSION_HEADER) + "\n";
-    size_t written = 0;
+    struct Item {
+        std::string line;
+        bool pinned = false;
+        bool active = false;
+        bool keep = false;
+    };
+    std::vector<Item> items;
+    items.reserve(tabs.size());
     for (const SavedTab& t : tabs) {
-        if (!UrlOk(t.url) || written >= TABS_MAX) continue;
-        written++;
+        if (!UrlOk(t.url)) continue;
         std::wstring title = t.title;
         for (auto& c : title) if (c < 0x20) c = L' ';
         if (title.size() > TITLE_MAX) title.resize(TITLE_MAX);
@@ -141,7 +146,33 @@ std::string SessionText(const std::vector<SavedTab>& tabs) {
         if (t.active) flags += 'A';
         if (t.workspace > 1) flags += "W" + std::to_string(t.workspace);
         if (flags.empty()) flags = "-";
-        o += flags + "\t" + Utf8(title) + "\t" + Utf8(t.url) + "\n";
+        Item it;
+        it.line = flags + "\t" + Utf8(title) + "\t" + Utf8(t.url) + "\n";
+        it.pinned = t.pinned;
+        it.active = t.active;
+        items.push_back(std::move(it));
+    }
+
+    size_t total = std::string_view(SESSION_HEADER).size() + 1;
+    size_t kept = 0;
+    auto pick = [&](auto pred) {
+        for (Item& it : items) {
+            if (it.keep || !pred(it)) continue;
+            if (kept >= TABS_MAX || total + it.line.size() >= SESSION_FILE_LIMIT) continue;
+            it.keep = true;
+            kept++;
+            total += it.line.size();
+        }
+    };
+    pick([](const Item& it) { return it.active; });
+    pick([](const Item& it) { return it.pinned; });
+    pick([](const Item&) { return true; });
+
+    std::string o;
+    o.reserve(total);
+    o = std::string(SESSION_HEADER) + "\n";
+    for (const Item& it : items) {
+        if (it.keep) o += it.line;
     }
     return o;
 }

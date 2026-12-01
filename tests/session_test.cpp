@@ -320,6 +320,33 @@ void SessionWritten() {
     // a surrogate pair cut in two by the 200-character cut leaves a broken character
     SAME(session::SessionText({ Tab(L"https://x.example/", (std::wstring(199, L'x') + L"🎉").c_str()) }),
          "NEONNET-SESSION 1\n-\t" + std::string(199, 'x') + "\xEF\xBF\xBD\thttps://x.example/\n");
+
+    // 200 tabs with 8000-character multi-byte addresses: stays below SESSION_FILE_LIMIT, keeps pinned/active in strip order
+    const std::wstring bigUrl = L"https://e.example/" + std::wstring(7982, L'\u4e2d');
+    CHECK(bigUrl.size() == 8000);
+    std::vector<SavedTab> huge;
+    huge.reserve(200);
+    for (int i = 0; i < 198; i++) huge.push_back(Tab((bigUrl.substr(0, 7995) + L"/" + std::to_wstring(i)).c_str(), L"O"));
+    huge.push_back(Tab(L"https://pinned.example/", L"P", true, false, 1));
+    huge.push_back(Tab(L"https://active.example/", L"A", false, true, 1));
+    const std::string hugeOut = session::SessionText(huge);
+    CHECK(hugeOut.size() < session::SESSION_FILE_LIMIT);
+    const session::SessionRead hugeBack = session::ReadSession(hugeOut);
+    CHECK(hugeBack.header && hugeBack.understood);
+    CHECK(hugeBack.tabs.size() < 200);
+    CHECK(hugeBack.tabs.size() >= 2);
+    CHECK(hugeBack.tabs[hugeBack.tabs.size() - 2].url == L"https://pinned.example/" &&
+          hugeBack.tabs[hugeBack.tabs.size() - 2].pinned);
+    CHECK(hugeBack.tabs.back().url == L"https://active.example/" && hugeBack.tabs.back().active);
+
+    // over 200 tabs: pinned and active tabs after the 200th are not dropped in favour of ordinary ones
+    std::vector<SavedTab> over200;
+    for (int i = 0; i < 200; i++) over200.push_back(Tab((L"https://o.example/" + std::to_wstring(i)).c_str()));
+    over200.push_back(Tab(L"https://p.example/", L"P", true));
+    over200.push_back(Tab(L"https://a.example/", L"A", false, true));
+    const session::SessionRead overBack = session::ReadSession(session::SessionText(over200));
+    CHECK(overBack.tabs.size() == 200);
+    CHECK(overBack.tabs[198].url == L"https://p.example/" && overBack.tabs[199].url == L"https://a.example/");
 }
 
 // ---- session.txt: what is read back
