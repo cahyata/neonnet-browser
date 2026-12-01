@@ -232,6 +232,7 @@ void PermissionsTests();   // permissions_test.cpp
 void NewTabTests();   // newtab_test.cpp
 void EnginesTests();   // engines_test.cpp
 void TabsTests();   // tabs_test.cpp
+void WebRulesTests();   // webrules_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -257,6 +258,7 @@ int main() {
     NewTabTests();
     EnginesTests();
     TabsTests();
+    WebRulesTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

@@ -24,6 +24,8 @@ std::wstring HostOf(const std::wstring& url);
 // scheme://host[:port], the unit a saved password or a site permission belongs to. Empty when the
 // address has none.
 std::wstring OriginOf(const std::wstring& url);
+// "host:port" with the default port filled in: what a certificate exception is kept under.
+std::wstring HostPortKey(const std::wstring& url);
 // The host in "user@host:port", "[v6]:port" or a bare IPv6 address: lower case, without brackets.
 std::string HostFromAuthority(std::string authority);
 // The part of a host name a site is known by: example.com, or example.co.uk for the common

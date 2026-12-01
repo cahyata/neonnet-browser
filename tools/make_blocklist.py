@@ -11,7 +11,7 @@ Sources (all open, downloaded when this script runs):
 Only the simplest kind of filter is used: "||domain^" (the domain and its subdomains), with no
 path, and with no options or only options that narrow it to third-party requests or resource
 types. Rules for one site only (domain=...), exceptions (@@), popups and page rules are skipped:
-NeonNet never blocks a site's own requests or the page itself, see BlockHandler in main.cpp.
+NeonNet never blocks a site's own requests or the page itself, see CheckRequest() in src/webrules.h.
 
 Usage:  python tools/make_blocklist.py [folder with easylist.txt, easyprivacy.txt, pgl.txt]
 Without a folder the lists are downloaded.

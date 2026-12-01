@@ -49,6 +49,13 @@ std::wstring OriginOf(const std::wstring& u) {
     return o;
 }
 
+std::wstring HostPortKey(const std::wstring& u) {
+    std::wstring sc, h; int p;
+    SplitUrl(u, sc, h, p);
+    if (!p) p = sc == L"http" ? 80 : 443;
+    return h + L":" + std::to_wstring(p);
+}
+
 std::string HostFromAuthority(std::string a) {
     size_t at = a.rfind('@'); if (at != std::string::npos) a.erase(0, at + 1);
     if (!a.empty() && a[0] == '[') {

@@ -19,6 +19,12 @@ static void Addresses() {
     std::wstring sc, h; int port;
     sites::SplitUrl(L"http://[::1/x", sc, h, port);
     CHECK(sc == L"http" && h.empty() && port == 0);
+    CHECK(sites::HostPortKey(L"https://User@Example.com/x") == L"example.com:443");
+    CHECK(sites::HostPortKey(L"HTTP://example.com") == L"example.com:80");
+    CHECK(sites::HostPortKey(L"https://example.com:8443/") == L"example.com:8443");
+    CHECK(sites::HostPortKey(L"https://[::1]:444/") == L"::1:444");
+    CHECK(sites::HostPortKey(L"wss://example.com/") == L"example.com:443");   // 80 for http alone
+    CHECK(sites::HostPortKey(L"about:blank") == L":443");
 
     CHECK(sites::HostFromAuthority("User@WWW.Example.com:8080") == "www.example.com");
     CHECK(sites::HostFromAuthority("[FE80::1]:80") == "fe80::1");

@@ -64,6 +64,7 @@
 #include "presets.h"
 #include "settings.h"
 #include "sites.h"
+#include "webrules.h"
 #include "commands.h"
 #include "tabs.h"
 #include "requests.h"
@@ -187,7 +188,7 @@ struct Tab : tabs::Entry {
     bool netEnabled = false;       // DevTools Network.enable sent to this browser
     int netLimitKB = -1;           // download cap currently applied in KB/s (-1 = unlimited)
     PwPending pw;
-    std::wstring upgradedFrom, upgradedTo;   // HTTPS-only mode: the http address asked for, and the https address tried instead
+    webrules::HttpsUpgrade upgrade;   // HTTPS-only mode: the https address being tried instead of an http one
     std::wstring icon;             // address of the page's favicon (http/https), shown in the tab strip
     bool readerMode = false;       // reader mode overlay active on this tab
 };
@@ -306,7 +307,7 @@ struct App {
 static App g;
 using Setting = settings::Id;
 using Cmd = commands::Id;
-using sites::HostFromAuthority;
+using sites::HostPortKey;
 using sites::OriginOf;
 using sites::SiteOf;
 using sites::SplitUrl;
@@ -1195,24 +1196,6 @@ static std::wstring ErrorText(int code) {
         if (code <= -200 && code > -300) return L"INSECURE CONNECTION - certificate rejected";
         return L"SIGNAL INTERRUPTED (code " + std::to_wstring(code) + L")";
     }
-}
-
-// "host:port" with the default port filled in: what a certificate exception is kept under
-static std::wstring HostPortKey(const std::wstring& u) {
-    std::wstring sc, h; int p;
-    SplitUrl(u, sc, h, p);
-    if (!p) p = sc == L"http" ? 80 : 443;
-    return h + L":" + std::to_wstring(p);
-}
-// Addresses HTTPS-only mode leaves alone: this computer, the local network and anything that is
-// not a registered name (address literals and single-word names cannot have a certificate).
-static bool HttpsExempt(const std::wstring& h) {
-    if (h.empty() || h.find(L'.') == std::wstring::npos || h.find(L':') != std::wstring::npos) return true;
-    auto ends = [&](const wchar_t* e) { size_t n = wcslen(e); return h.size() >= n && h.compare(h.size() - n, n, e) == 0; };
-    if (ends(L".localhost") || ends(L".local") || ends(L".lan") || ends(L".internal") || ends(L".home.arpa")) return true;
-    bool digits = true;
-    for (wchar_t c : h) if (!((c >= L'0' && c <= L'9') || c == L'.')) digits = false;
-    return digits;   // an IPv4 address
 }
 
 static bool IsCertError(int code) { return code <= -200 && code >= -219; }
@@ -2351,56 +2334,14 @@ static size_t OpenBrowsers() { return g_all.size(); }
 // ---------------------------------------------------------------------------
 // Tracker and ad blocking
 //
-// ui/blocklist.txt (embedded) lists advertising and tracking domains. A request to a listed domain
-// (or one of its subdomains) is cancelled when the page that makes it belongs to another site, and
-// never for the page itself: main frame navigations and a site's own requests are left alone.
-
-static std::string g_blockArena;                     // single contiguous backing buffer for g_blockSorted
-static std::vector<std::string_view> g_blockSorted;   // sorted unique domains (filled once before g_blocklistReady)
-static std::atomic<bool> g_blocklistReady{ false };    // set after the fill: the IO thread reads the list only then
-
-static std::mutex g_blocklistMu;
-
-static void LoadBlocklist() {
-    std::lock_guard<std::mutex> lk(g_blocklistMu);
-    if (g_blocklistReady.load(std::memory_order_acquire)) return;
-    if (!LoadUi(IDR_BLOCKLIST, g_blockArena)) return;
-    for (auto& c : g_blockArena) {
-        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    }
-    g_blockSorted.reserve(90000);
-    size_t pos = 0;
-    const size_t len = g_blockArena.size();
-    while (pos < len) {
-        size_t e = g_blockArena.find('\n', pos);
-        if (e == std::string::npos) e = len;
-        size_t s = pos;
-        pos = e + 1;
-        while (e > s && (g_blockArena[e - 1] == '\r' || g_blockArena[e - 1] == ' ' || g_blockArena[e - 1] == '\t')) e--;
-        if (e <= s || g_blockArena[s] == '#') continue;
-        g_blockSorted.emplace_back(g_blockArena.data() + s, e - s);
-    }
-    std::sort(g_blockSorted.begin(), g_blockSorted.end());
-    g_blockSorted.erase(std::unique(g_blockSorted.begin(), g_blockSorted.end()), g_blockSorted.end());
-    g_blockSorted.shrink_to_fit();
-    g_blocklistReady.store(true, std::memory_order_release);
-}
+// ui/blocklist.txt (embedded) lists advertising and tracking domains. webrules.h decides which
+// requests are cancelled; here the list is read from the resource and the cancelled ones are counted.
 
 static void LoadBlocklistAsync() {
-    if (g_blocklistReady.load(std::memory_order_acquire)) return;
-    std::thread([] { LoadBlocklist(); }).detach();
-}
-
-static bool IsBlockedHost(std::string_view host) {
-    if (!g_blocklistReady.load(std::memory_order_acquire)) return false;
-    for (size_t s = 0; s < host.size();) {
-        size_t d = host.find('.', s);
-        if (d == std::string_view::npos) break;   // never the bare ending (com, uk ...)
-        std::string_view sub = host.substr(s);
-        if (std::binary_search(g_blockSorted.begin(), g_blockSorted.end(), sub)) return true;
-        s = d + 1;
-    }
-    return false;
+    if (webrules::BlocklistReady()) return;
+    std::thread([] {
+        webrules::LoadBlocklist([](std::string& text) { return LoadUi(IDR_BLOCKLIST, text); });
+    }).detach();
 }
 
 struct TabBlockStats {
@@ -2410,21 +2351,6 @@ struct TabBlockStats {
 };
 static std::mutex g_blockMu;
 static std::map<int, TabBlockStats> g_tabBlocks;
-
-static bool IsTrackerHost(std::string_view h) {
-    static const char* const kTrack[] = {
-        "analytics", "telemetry", "pixel", "track", "metrics", "beacon", "stats",
-        "scorecardresearch", "hotjar", "mixpanel", "segment.", "amplitude", "sentry",
-        "clarity.ms", "fullstory", "quantserve", "chartbeat", "newrelic", "datadog",
-        "bugsnag", "mouseflow", "heapanalytics", "branch.io", "appsflyer", "adjust.com",
-        "kochava", "googletagmanager", "google-analytics", "doubleverify", "moatads",
-        "omtrdc", "demdex", "krxd", "bluekai", "rlcdn", "criteo", "taboola", "outbrain"
-    };
-    for (const char* kw : kTrack) {
-        if (h.find(kw) != std::string_view::npos) return true;
-    }
-    return false;
-}
 
 static std::string ActiveShieldSiteUtf8(Tab* a) {
     if (!a) return {};
@@ -2518,6 +2444,17 @@ private:
     IMPLEMENT_REFCOUNTING(StrictReferrerHandler);
 };
 
+// A request as webrules asks about it, for the length of one call.
+class RequestOfBrowser : public webrules::RequestFacts {
+public:
+    RequestOfBrowser(CefRefPtr<CefBrowser>& browser, CefRefPtr<CefRequest>& request) : browser_(browser), request_(request) {}
+    std::string PageAddress() override { return browser_->GetMainFrame() ? browser_->GetMainFrame()->GetURL().ToString() : ""; }
+    std::string Referrer() override { return request_->GetReferrerURL().ToString(); }
+private:
+    CefRefPtr<CefBrowser>& browser_;
+    CefRefPtr<CefRequest>& request_;
+};
+
 static void ApplyCookiePrefs() {
     auto apply = [](CefRefPtr<CefRequestContext> ctx) {
         if (!ctx) return;
@@ -2556,61 +2493,6 @@ private:
     IMPLEMENT_REFCOUNTING(NavTask);
 };
 
-static bool IsTrackingParam(const std::wstring& k, const std::wstring& host) {
-    static const wchar_t* prefixes[] = { L"utm_", L"mc_", L"hsa_", L"_hs", L"pk_" };
-    for (auto* p : prefixes) if (k.rfind(p, 0) == 0) return true;
-    static const wchar_t* exact[] = {
-        L"fbclid", L"gclid", L"gclsrc", L"dclid", L"gbraid", L"wbraid",
-        L"msclkid", L"yclid", L"ttclid", L"twclid", L"li_fat_id",
-        L"igshid", L"igsh", L"ref_src", L"ref_url", L"spm", L"scm",
-        L"vero_conv", L"vero_id", L"mkt_tok", L"oly_enc_id", L"oly_anon_id",
-        L"_openstat", L"wickedid", L"rb_clickid", L"s_kwcid", L"zanpid", L"__tn__"
-    };
-    for (auto* e : exact) if (k == e) return true;
-    if (k == L"si" && (host.find(L"youtube.com") != std::wstring::npos || host == L"youtu.be" ||
-                       host.find(L"spotify.com") != std::wstring::npos)) return true;
-    return false;
-}
-
-static std::wstring StripTrackingParams(const std::wstring& url, int* removedOut = nullptr) {
-    if (removedOut) *removedOut = 0;
-    if (url.rfind(L"http://", 0) != 0 && url.rfind(L"https://", 0) != 0) return url;
-    size_t q = url.find(L'?');
-    if (q == std::wstring::npos) return url;
-    size_t hash = url.find(L'#', q);
-    std::wstring base = url.substr(0, q);
-    std::wstring query = (hash == std::wstring::npos) ? url.substr(q + 1) : url.substr(q + 1, hash - q - 1);
-    std::wstring frag = (hash == std::wstring::npos) ? L"" : url.substr(hash);
-    if (query.empty()) return url;
-
-    std::wstring host = sites::HostOf(url);
-    for (auto& c : host) c = (wchar_t)towlower(c);
-
-    std::wstring kept;
-    int removed = 0;
-    size_t pos = 0;
-    while (pos <= query.size()) {
-        size_t amp = query.find(L'&', pos);
-        if (amp == std::wstring::npos) amp = query.size();
-        std::wstring part = query.substr(pos, amp - pos);
-        pos = amp + 1;
-        if (part.empty()) continue;
-        size_t eq = part.find(L'=');
-        std::wstring k = (eq == std::wstring::npos) ? part : part.substr(0, eq);
-        for (auto& c : k) c = (wchar_t)towlower(c);
-        if (IsTrackingParam(k, host)) {
-            removed++;
-        } else {
-            if (!kept.empty()) kept += L'&';
-            kept += part;
-        }
-        if (amp == query.size()) break;
-    }
-    if (removedOut) *removedOut = removed;
-    if (removed == 0) return url;
-    return base + (kept.empty() ? L"" : (L"?" + kept)) + frag;
-}
-
 static void CopyTextToClipboard(const std::wstring& text) {
     if (!OpenClipboard(g.hwnd)) return;
     EmptyClipboard();
@@ -2628,8 +2510,7 @@ static void CopyTextToClipboard(const std::wstring& text) {
 static void ShowNotice(const std::wstring& text);
 
 static void CopyCleanUrlToClipboard(const std::wstring& url) {
-    int removed = 0;
-    std::wstring cleaned = StripTrackingParams(url, &removed);
+    const auto [cleaned, removed] = webrules::StripTrackingParams(url);
     if (removed > 0) g.strippedCount += removed;
     CopyTextToClipboard(cleaned);
     ShowNotice(removed > 0
@@ -2945,12 +2826,10 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         std::wstring url = failedUrl.ToWString();
         if (url.rfind(UI_HOST, 0) == 0 || url.rfind(L"data:", 0) == 0) return;
         std::wstring shown = url, page;
-        if (!t->upgradedTo.empty() && HostPortKey(url) == HostPortKey(t->upgradedTo)) {
+        if (t->upgrade.Failed(url, shown)) {
             // HTTPS-only mode: the secure address did not work, so ask before using plain http
-            shown = t->upgradedFrom;
             g.warned.insert(L"http|" + sites::HostOf(shown));
             page = WarningPageUrl(L"https", shown, (int)errorCode);
-            t->upgradedFrom.clear(); t->upgradedTo.clear();
         } else if (IsCertError((int)errorCode)) {
             g.warned.insert(L"cert|" + HostPortKey(url));
             page = WarningPageUrl(L"cert", url, (int)errorCode);
@@ -2980,57 +2859,17 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (g.certAllow.count(HostPortKey(request_url.ToWString()))) { callback->Continue(); return true; }
         return false;
     }
-    // Runs on the IO thread: only the atomics and the read-only block list are used here.
+    // Runs on the IO thread: only the atomics and what webrules.h allows on any thread are used here.
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
                                                                    bool is_navigation, bool, const CefString&, bool&) override {
         if (!browser) return nullptr;
         int bid = browser->GetIdentifier();
         if (bid == g.chromeId.load() || bid == g.panelId.load()) return nullptr;
-        std::string ru = request->GetURL().ToString();
-        size_t hs = 0;
-        if (ru.compare(0, 8, "https://") == 0) hs = 8;
-        else if (ru.compare(0, 7, "http://") == 0) hs = 7;
-        else return nullptr;
-        size_t he = ru.find_first_of("/?#", hs);
-        std::string reqHost = HostFromAuthority(ru.substr(hs, he == std::string::npos ? std::string::npos : he - hs));
-        if (reqHost.empty()) return nullptr;
-
-        if ((On(Setting::BlockAds) || On(Setting::BlockTrackers)) && !is_navigation && g_blocklistReady.load() && IsBlockedHost(reqHost)) {
-            bool isTrk = IsTrackerHost(reqHost);
-            if (isTrk ? On(Setting::BlockTrackers) : On(Setting::BlockAds)) {
-                std::string page = browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToString() : "";
-                if (page.compare(0, 18, "https://neonnet.ui") != 0) {
-                    std::string pSite;
-                    size_t ps = 0;
-                    if (page.compare(0, 8, "https://") == 0) ps = 8;
-                    else if (page.compare(0, 7, "http://") == 0) ps = 7;
-                    if (ps) {
-                        size_t pe = page.find_first_of("/?#", ps);
-                        std::string pHost = HostFromAuthority(page.substr(ps, pe == std::string::npos ? std::string::npos : pe - ps));
-                        if (!pHost.empty()) pSite = std::string(SiteOf(pHost));
-                    }
-                    bool exempt = (!pSite.empty() && pSite == SiteOf(reqHost));
-                    if (!exempt) exempt = sites::Excepted(isTrk ? sites::List::Trackers : sites::List::Ads, pSite);
-                    if (!exempt) return new BlockHandler(isTrk, std::move(reqHost));
-                }
-            }
-        }
-
-        if (On(Setting::StrictReferrer)) {
-            std::string ref = request->GetReferrerURL().ToString();
-            size_t rs = 0;
-            if (ref.compare(0, 8, "https://") == 0) rs = 8;
-            else if (ref.compare(0, 7, "http://") == 0) rs = 7;
-            if (rs) {
-                size_t re = ref.find_first_of("/?#", rs);
-                std::string refHostPort = ref.substr(rs, re == std::string::npos ? std::string::npos : re - rs);
-                std::string refHost = HostFromAuthority(refHostPort);
-                if (!refHost.empty() && SiteOf(refHost) != SiteOf(reqHost)) {
-                    std::string refOrigin = ref.substr(0, rs) + refHostPort + "/";
-                    if (ref != refOrigin) return new StrictReferrerHandler(std::move(refOrigin));
-                }
-            }
-        }
+        const webrules::Protections on{ On(Setting::BlockAds), On(Setting::BlockTrackers), On(Setting::StrictReferrer) };
+        RequestOfBrowser facts(browser, request);
+        webrules::Verdict v = webrules::CheckRequest(request->GetURL().ToString(), is_navigation, on, facts);
+        if (v.action == webrules::Verdict::Block) return new BlockHandler(v.tracker, std::move(v.host));
+        if (v.action == webrules::Verdict::TrimReferrer) return new StrictReferrerHandler(std::move(v.referrer));
         return nullptr;
     }
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
@@ -3044,27 +2883,12 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             const bool blank = from.empty() || from == L"about:blank";
             if (!IsOwnPageAddress(from) && (!blank || (t && t->webOpened))) return true;
         }
-        if (On(Setting::StripTracking) && t && request->GetMethod() == "GET" &&
-            (url.rfind(L"http://", 0) == 0 || url.rfind(L"https://", 0) == 0)) {
-            std::wstring host = sites::HostOf(url);
-            if (!sites::Excepted(sites::List::Trackers, Utf8(host))) {
-                int removed = 0;
-                std::wstring cleaned = StripTrackingParams(url, &removed);
-                if (removed > 0 && cleaned != url) {
-                    g.strippedCount += removed;
-                    CefPostTask(TID_UI, new NavTask(t->id(), cleaned));
-                    return true;
-                }
-            }
-        }
-        if (t && !t->upgradedTo.empty() && url != t->upgradedTo) { t->upgradedFrom.clear(); t->upgradedTo.clear(); }   // another page
-        if (!On(Setting::HttpsOnly) || !t || url.rfind(L"http://", 0) != 0 || request->GetMethod() != "GET") return false;
-        std::wstring host = sites::HostOf(url);
-        if (HttpsExempt(host) || g.httpAllow.count(host)) return false;
-        // upgrade: try the same address over https, and keep the original for the warning page
-        t->upgradedFrom = url;
-        t->upgradedTo = L"https://" + url.substr(7);
-        CefPostTask(TID_UI, new NavTask(t->id(), t->upgradedTo));
+        if (!t) return false;
+        const webrules::Navigation nav{ url, request->GetMethod() == "GET", On(Setting::StripTracking), On(Setting::HttpsOnly) };
+        const webrules::Redirect redirect = webrules::CheckNavigation(nav, g.httpAllow, t->upgrade);
+        if (redirect.address.empty()) return false;
+        g.strippedCount += redirect.removed;
+        CefPostTask(TID_UI, new NavTask(t->id(), redirect.address));
         return true;
     }
 
