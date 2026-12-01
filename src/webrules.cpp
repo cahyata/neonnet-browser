@@ -67,7 +67,8 @@ std::string Authority(const std::string& address, size_t start) {
 
 // The page makes this request to a listed host: whether it may be cancelled.
 bool MayBlock(const std::string& page, const std::string& host, bool tracker) {
-    if (page.compare(0, 18, "https://neonnet.ui") == 0) return false;   // NeonNet's own pages
+    // NeonNet's own pages; the slash keeps out a host that only begins like theirs
+    if (page.compare(0, 19, "https://neonnet.ui/") == 0) return false;
     std::string pageSite;
     if (size_t start = WebStart(page)) {
         std::string pageHost = sites::HostFromAuthority(Authority(page, start));

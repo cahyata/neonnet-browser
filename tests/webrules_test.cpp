@@ -122,10 +122,10 @@ void ThePageThatAsks() {
     CHECK(!Blocked("https://ads.example/", "http://user@ADS.example:81"));
     CHECK(!Blocked("https://ads.shop.co.uk/", "https://www.shop.co.uk/"));
     CHECK(Blocked("https://ads.shop.co.uk/", "https://other.co.uk/"));
-    // NeonNet's own pages: whatever begins like this (a longer host name too)
+    // NeonNet's own pages, and not a site whose host only begins like theirs
     CHECK(!Blocked("https://ads.example/", "https://neonnet.ui/newtab.html"));
-    CHECK(!Blocked("https://ads.example/", "https://neonnet.ui"));
-    CHECK(!Blocked("https://ads.example/", "https://neonnet.uix.test/"));
+    CHECK(Blocked("https://ads.example/", "https://neonnet.uix.test/"));
+    CHECK(Blocked("https://ads.example/", "https://neonnet.ui.example.com/page"));
     CHECK(Blocked("https://ads.example/", "http://neonnet.ui/"));
     CHECK(Blocked("https://ads.example/", "https://chrome.neonnet.ui/chrome.html"));
     // a page that is not on the web has no site
