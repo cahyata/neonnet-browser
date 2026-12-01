@@ -67,6 +67,7 @@
 #include "webrules.h"
 #include "commands.h"
 #include "tabs.h"
+#include "sleep.h"
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
@@ -521,7 +522,6 @@ static void ApplyBackgroundLimit();   // performance panel, below
 static void ApplyNetworkLimit();
 static void PushPerf();
 static std::wstring KeptName(Tab* t);
-static const wchar_t* SleepProtection(Tab* t);
 // Clear browsing data (settings page). cutoffMs is the unix time (ms) from which data is removed, 0 = all time.
 struct ClearReq { long long cutoffMs = 0; bool cookies = false, cache = false, history = false; };
 struct ClearSites { long long cutoffMs = 0; int cookies = 0; bool history = false; std::set<std::wstring> hosts; };
@@ -4213,16 +4213,19 @@ static void LaunchIncognito(const std::wstring& url) {
 // Cleaning asks each page to collect garbage and then trims the working sets of all processes.
 // A tab can be unloaded (its browser is closed, the tab stays and reloads when selected). The RAM
 // limiter unloads the longest-unused background tab while all processes use more than the limit,
-// and the background limiter runs the processes of background tabs at low priority.
+// and the background limiter runs the processes of background tabs at low priority. The rules for
+// which tabs sleep and which processes run low are in sleep.h.
 
+// On when it is switched on, or in auto mode while unplugged at a low charge (see sleep.h).
 static bool IsBatterySaverActive() {
-    if (On(Setting::BatterySaver)) return true;
-    if (!On(Setting::BatteryAuto)) return false;
+    sleeppolicy::Battery battery;
     SYSTEM_POWER_STATUS sps{};
-    if (GetSystemPowerStatus(&sps) && sps.ACLineStatus == 0 && sps.BatteryLifePercent <= 100 && (sps.BatteryFlag & 128) == 0) {
-        return sps.BatteryLifePercent <= 25;
+    if (GetSystemPowerStatus(&sps)) {
+        battery.onBattery = sps.ACLineStatus == 0;
+        battery.hasLevel = sps.BatteryLifePercent <= 100 && (sps.BatteryFlag & 128) == 0;   // 255: charge unknown, flag 128: no battery
+        battery.percent = sps.BatteryLifePercent;
     }
-    return false;
+    return sleeppolicy::BatterySaverActive(On(Setting::BatterySaver), On(Setting::BatteryAuto), battery);
 }
 
 static void UpdatePerfTimer() {
@@ -4304,32 +4307,40 @@ static void PushPerf() {
     g.panel->GetMainFrame()->ExecuteJavaScript(L"window.nnPerf&&window.nnPerf(" + j + L")", PANEL_UI, 0);
 }
 
-// Priority of the renderer processes: low for background tabs while the limiter is on.
-static void ApplyBackgroundLimit() {
-    static std::map<DWORD, bool> applied;   // pid -> low priority is set
-    std::set<DWORD> inUse;
-    // the processes of the selected tab and of the split view panes are never slowed down
-    for (Tab* t : AllTabs()) if (t->pid && g.strip.InUse(t->id())) inUse.insert(t->pid);
-    if (g.waOpen && g.dockPids[g.dockActive]) inUse.insert(g.dockPids[g.dockActive]);
-    std::set<DWORD> live;
+// What the sleep policy (sleep.h) needs to know about every tab, in strip order.
+static std::vector<sleeppolicy::TabFacts> SleepFacts() {
+    std::vector<sleeppolicy::TabFacts> facts;
     for (Tab* t : AllTabs()) {
-        if (!t->pid) continue;
-        live.insert(t->pid);
-        bool low = (On(Setting::BgLimit) || IsBatterySaverActive()) && !inUse.count(t->pid);
-        auto it = applied.find(t->pid);
-        if ((it == applied.end() && !low) || (it != applied.end() && it->second == low)) continue;
-        if (perf::SetBackground(t->pid, low)) applied[t->pid] = low;
+        sleeppolicy::TabFacts f;
+        f.id = t->id();
+        f.active = t->id() == g.strip.Active();
+        f.inUse = g.strip.InUse(t->id());
+        f.hasBrowser = static_cast<bool>(t->browser);
+        f.discarded = t->discarded;
+        f.loading = t->loading;
+        f.typedText = t->dirty;
+        f.keptAwake = sites::Excepted(sites::List::KeepAwake, WebHost(DisplayUrl(t)));
+        f.audioUntilMs = t->audioUntil;
+        f.lastActiveMs = t->lastActive;
+        f.pid = t->pid;
+        facts.push_back(f);
     }
-    for (int i = 0; i < 3; i++) {
-        DWORD dpid = g.dockPids[i];
-        if (!dpid) continue;
-        live.insert(dpid);
-        bool low = !inUse.count(dpid);   // hidden dock apps always run in EcoQoS background mode
-        auto it = applied.find(dpid);
-        if ((it == applied.end() && !low) || (it != applied.end() && it->second == low)) continue;
-        if (perf::SetBackground(dpid, low)) applied[dpid] = low;
+    return facts;
+}
+
+// Priority of the renderer processes: low for background tabs while a limiter is on, and for the
+// hidden dock apps (they run in EcoQoS background mode). What was set is remembered per process.
+static void ApplyBackgroundLimit() {
+    static sleeppolicy::Priorities applied;
+    sleeppolicy::DockFacts dock;
+    for (int i = 0; i < sleeppolicy::DOCK_APPS; i++) dock.pids[i] = g.dockPids[i];
+    dock.active = g.dockActive;
+    dock.panelOpen = g.waOpen;
+    const sleeppolicy::PriorityPlan plan = sleeppolicy::PlanPriorities(SleepFacts(), dock, On(Setting::BgLimit), IsBatterySaverActive(), applied);
+    for (const sleeppolicy::PriorityChange& c : plan.changes) {
+        if (perf::SetBackground(c.pid, c.low)) applied[c.pid] = c.low;
     }
-    for (auto it = applied.begin(); it != applied.end();) it = live.count(it->first) ? std::next(it) : applied.erase(it);
+    for (std::uint32_t pid : plan.gone) applied.erase(pid);
 }
 
 // Download speed cap per tab through DevTools network conditions (all tabs or background tabs only).
@@ -4368,15 +4379,6 @@ static bool UnloadTab(int id) {
 // The name a tab's site goes by in the keep-awake list; empty when it cannot be on it.
 static std::wstring KeptName(Tab* t) { return Wide(sites::EntryFor(sites::List::KeepAwake, WebHost(DisplayUrl(t)))); }
 
-// Why a background tab must not go to sleep on its own, or null: sound, typed text, a site kept awake.
-// (The selected and the loading tab are handled by the callers.)
-static const wchar_t* SleepProtection(Tab* t) {
-    if (GetTickCount64() < t->audioUntil) return L"audio";
-    if (t->dirty) return L"form";
-    if (sites::Excepted(sites::List::KeepAwake, WebHost(DisplayUrl(t)))) return L"kept";
-    return nullptr;
-}
-
 static void ToggleKeepAwake(int id) {
     if (Tab* t = FindTab(id)) sites::Toggle(sites::List::KeepAwake, WebHost(DisplayUrl(t)));
 }
@@ -4399,34 +4401,25 @@ static void ToggleMute(int id) {
     SendState();
 }
 
+// The two automatic sleeps (the rules are in sleep.h): the battery saver puts one idle background tab
+// to sleep, and the RAM limit the background tab used longest ago while the total is over the limit.
+// Each waits SLEEP_COOLDOWN_MS after the last sleep, so the figures can catch up.
 static void ApplyRamLimit() {
     if (g.closing) return;
-    if (IsBatterySaverActive() && GetTickCount64() - g.lastLimitAct >= 5000) {
-        ULONGLONG now = GetTickCount64();
-        for (Tab* t : AllTabs()) {
-            if (g.strip.InUse(t->id()) || !t->browser || t->discarded || t->loading) continue;
-            if (now - t->lastActive < 180000) continue;
-            if (SleepProtection(t)) continue;
-            if (UnloadTab(t->id())) {
-                g.autoUnloaded++;
-                g.lastLimitAct = now;
-                break;
-            }
-        }
+    const ULONGLONG now = GetTickCount64();
+    const int idleTab = sleeppolicy::BatterySleepPick(SleepFacts(), IsBatterySaverActive(), g.lastLimitAct, now);
+    if (idleTab && UnloadTab(idleTab)) {
+        g.autoUnloaded++;
+        g.lastLimitAct = now;
     }
-    if (!settings::Number(Setting::RamLimitMB)) return;
-    g.sleepBlocked = 0;
-    if (g.perfTotal <= (unsigned long long)settings::Number(Setting::RamLimitMB) * 1024 * 1024) return;
-    if (GetTickCount64() - g.lastLimitAct < 5000) return;   // give the last unload time to show in the figures
-    Tab* oldest = nullptr;
-    for (Tab* t : AllTabs()) {
-        if (g.strip.InUse(t->id()) || !t->browser || t->discarded || t->loading) continue;
-        if (SleepProtection(t)) { g.sleepBlocked++; continue; }
-        if (!oldest || t->lastActive < oldest->lastActive) oldest = t;
-    }
-    if (!oldest) return;
+    const int limitMb = settings::Number(Setting::RamLimitMB);
+    if (!limitMb) return;
+    const sleeppolicy::RamPick pick = sleeppolicy::RamSleepPick(SleepFacts(), limitMb, g.perfTotal, g.lastLimitAct, now);
+    g.sleepBlocked = pick.blocked;
+    if (!pick.tab) return;
+    Tab* oldest = FindTab(pick.tab);
     std::wstring name = oldest->title.empty() ? DisplayUrl(oldest) : oldest->title;
-    if (UnloadTab(oldest->id())) {
+    if (UnloadTab(pick.tab)) {
         g.autoUnloaded++;
         g.lastLimitAct = GetTickCount64();
         ShowNotice(L"RAM LIMIT: PUT TO SLEEP " + Upper(name.substr(0, 40)));
@@ -4438,7 +4431,7 @@ static void OnAudioTimer() {
     if (g.closing) return;
     bool changed = false;
     for (Tab* t : AllTabs()) {
-        bool a = t->browser && !t->muted && GetTickCount64() < t->audioUntil;   // a muted tab makes no sound, but is still "playing" (see SleepProtection)
+        bool a = t->browser && !t->muted && GetTickCount64() < t->audioUntil;   // a muted tab makes no sound, but is still "playing" (see sleeppolicy::ProtectionOf)
         if (a != t->audible) { t->audible = a; changed = true; }
     }
     if (changed) { SendState(); PushPerf(); }
@@ -4546,13 +4539,9 @@ static void OnPerfCommand(const std::wstring& cmd, const std::wstring& arg) {
     else if (cmd == L"perf.close") { if (FindTab(id)) CloseTab(id); }
     else if (cmd == L"perf.unloadbg") {
         // all background tabs except those that must stay awake (sound, typed text, kept-awake sites)
-        std::vector<int> ids; int kept = 0;
-        for (Tab* t : AllTabs()) {
-            if (t->id() == g.strip.Active() || !t->browser || t->discarded) continue;
-            if (SleepProtection(t)) kept++; else ids.push_back(t->id());
-        }
-        for (int i : ids) UnloadTab(i);
-        if (kept) ShowNotice(std::to_wstring(kept) + L" TAB" + (kept == 1 ? L"" : L"S") + L" KEPT AWAKE (SOUND, TYPED TEXT OR KEEP-AWAKE SITE)");
+        const sleeppolicy::BackgroundUnload plan = sleeppolicy::PlanUnloadBackground(SleepFacts(), GetTickCount64());
+        for (int i : plan.tabs) UnloadTab(i);
+        if (plan.kept) ShowNotice(std::to_wstring(plan.kept) + L" TAB" + (plan.kept == 1 ? L"" : L"S") + L" KEPT AWAKE (SOUND, TYPED TEXT OR KEEP-AWAKE SITE)");
     }
     else if (cmd == L"perf.mute") ToggleMute(id);
     else if (cmd == L"perf.keep") ToggleKeepAwake(id);
