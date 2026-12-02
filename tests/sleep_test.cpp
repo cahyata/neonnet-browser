@@ -228,6 +228,15 @@ void ProcessesOnScreenAndSharedWithADockAppStayNormal() {
     CHECK((PlanOf(tabs, Dock(true, 7), false, false) == std::vector<Change>{ { 501, true }, { 503, true } }));
 }
 
+void NetworkLimitCapsTheTabsItShould() {
+    CHECK(sleeppolicy::WantedNetLimitKB(0, false, false) == -1);    // no limit: no cap anywhere
+    CHECK(sleeppolicy::WantedNetLimitKB(0, true, true) == -1);
+    CHECK(sleeppolicy::WantedNetLimitKB(512, false, true) == -1);   // background tabs only: a tab on screen is left alone
+    CHECK(sleeppolicy::WantedNetLimitKB(512, false, false) == 512); // a background tab
+    CHECK(sleeppolicy::WantedNetLimitKB(512, true, true) == 512);   // all tabs: the tab on screen too
+    CHECK(sleeppolicy::WantedNetLimitKB(512, true, false) == 512);
+}
+
 }  // namespace
 
 void SleepTests() {
@@ -240,4 +249,5 @@ void SleepTests() {
     ProtectionNamesTheFirstReason();
     PrioritiesFollowTheLimiters();
     ProcessesOnScreenAndSharedWithADockAppStayNormal();
+    NetworkLimitCapsTheTabsItShould();
 }

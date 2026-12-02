@@ -80,6 +80,7 @@
 #include "updstate.h"
 #include "store.h"
 #include "perf.h"
+#include "perfpanel.h"
 #include "crash.h"
 #include "userscripts.h"
 #include "browserreg.h"
@@ -3980,20 +3981,15 @@ static void SamplePerf() {
 static void PushPerf() {
     if (!g.panel || !g.panelOpen) return;
     auto mb = [](unsigned long long b) { return std::to_wstring((long long)(b / (1024 * 1024))); };
-    std::map<DWORD, int> users;   // tabs per process
-    for (Tab* t : AllTabs()) if (t->pid) users[t->pid]++;
-    for (int i = 0; i < 3; i++) if (g.dockPids[i]) users[g.dockPids[i]]++;
-    unsigned long long tabBytes = 0;
-    for (auto& u : users) { auto p = g.perfSnap.byPid.find(u.first); if (p != g.perfSnap.byPid.end()) tabBytes += p->second.bytes; }
-    unsigned long long uiBytes = 0;
-    if (g.chromePid && !users.count(g.chromePid)) {
-        auto p = g.perfSnap.byPid.find(g.chromePid); if (p != g.perfSnap.byPid.end()) uiBytes += p->second.bytes;
-    }
-    if (g.panelPid && g.panelPid != g.chromePid && !users.count(g.panelPid)) {
-        auto p = g.perfSnap.byPid.find(g.panelPid); if (p != g.perfSnap.byPid.end()) uiBytes += p->second.bytes;
-    }
-    unsigned long long appBytes = g.perfBrowser + uiBytes;
-    unsigned long long engine = g.perfTotal > appBytes + tabBytes ? g.perfTotal - appBytes - tabBytes : 0;
+    perfpanel::Inputs in;
+    in.total = g.perfTotal;
+    in.browserProcess = g.perfBrowser;
+    for (const auto& p : g.perfSnap.byPid) in.bytesByPid[static_cast<std::uint32_t>(p.first)] = p.second.bytes;
+    for (Tab* t : AllTabs()) in.tabPids.push_back(static_cast<std::uint32_t>(t->pid));
+    for (int i = 0; i < 3; i++) in.dockPids[i] = static_cast<std::uint32_t>(g.dockPids[i]);
+    in.chromePid = static_cast<std::uint32_t>(g.chromePid);
+    in.panelPid = static_cast<std::uint32_t>(g.panelPid);
+    const perfpanel::Breakdown b = perfpanel::Measure(in);
     wchar_t cpu[32]; swprintf_s(cpu, L"%.1f", g.perfCpu);
     SYSTEM_POWER_STATUS sps{};
     int batPct = -1; bool batAc = true;
@@ -4002,7 +3998,7 @@ static void PushPerf() {
         if (sps.BatteryLifePercent <= 100 && (sps.BatteryFlag & 128) == 0) batPct = (int)sps.BatteryLifePercent;
     }
     bool batOn = IsBatterySaverActive();
-    std::wstring j = L"{\"total\":" + mb(g.perfTotal) + L",\"browser\":" + mb(appBytes) + L",\"engine\":" + mb(engine) +
+    std::wstring j = L"{\"total\":" + mb(g.perfTotal) + L",\"browser\":" + mb(b.browser) + L",\"engine\":" + mb(b.engine) +
                      L",\"cpu\":" + cpu + L",\"limit\":" + std::to_wstring(settings::Number(Setting::RamLimitMB)) +
                      L",\"bg\":" + (On(Setting::BgLimit) ? L"true" : L"false") +
                      L",\"bat\":" + (batOn ? L"true" : L"false") +
@@ -4017,11 +4013,13 @@ static void PushPerf() {
     for (size_t i = 0; i < all.size(); i++) {
         Tab* t = all[i];
         wchar_t c[32]; swprintf_s(c, L"%.1f", t->cpu);
+        const auto use = b.users.find(static_cast<std::uint32_t>(t->pid));
+        const bool shared = t->pid && use != b.users.end() && use->second > 1;
         if (i) j += L",";
         j += L"{\"id\":" + std::to_wstring(t->id()) + L",\"title\":" + JsonStr(t->title.empty() ? DisplayUrl(t) : t->title) +
              L",\"mem\":" + mb(t->memBytes) + L",\"cpu\":" + c + L",\"active\":" + (t->id() == g.strip.Active() ? L"true" : L"false") +
              L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
-             L",\"shared\":" + (t->pid && users[t->pid] > 1 ? L"true" : L"false") +
+             L",\"shared\":" + (shared ? L"true" : L"false") +
              L",\"audible\":" + (t->audible ? L"true" : L"false") + L",\"muted\":" + (t->muted ? L"true" : L"false") +
              L",\"form\":" + (t->dirty ? L"true" : L"false") +
              L",\"kept\":" + (sites::Excepted(sites::List::KeepAwake, WebHost(DisplayUrl(t))) ? L"true" : L"false") +
@@ -4075,8 +4073,8 @@ static void ApplyNetworkLimit() {
     if (g.closing) return;
     for (Tab* t : AllTabs()) {
         if (!t->browser || t->discarded) continue;
-        bool cap = settings::Number(Setting::NetLimitKB) > 0 && (On(Setting::NetLimitAll) || !g.strip.InUse(t->id()));
-        int want = cap ? (int)settings::Number(Setting::NetLimitKB) : -1;
+        const int want = sleeppolicy::WantedNetLimitKB(static_cast<int>(settings::Number(Setting::NetLimitKB)),
+                                                       On(Setting::NetLimitAll), g.strip.InUse(t->id()));
         if (t->netLimitKB == want) continue;
         if (!t->netEnabled) {
             if (want < 0) continue;

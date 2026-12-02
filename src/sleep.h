@@ -90,6 +90,11 @@ Protection ProtectionOf(const TabFacts& tab, unsigned long long nowMs);
 PriorityPlan PlanPriorities(const std::vector<TabFacts>& tabs, const DockFacts& dock, bool bgLimit,
                             bool batterySaver, const Priorities& applied);
 
+// The download cap of a tab in the network limiter: `limitKB` while the cap applies, -1 for no cap.
+// There is no cap while `limitKB` is 0. The cap covers every tab when `limitAllTabs` is set, and
+// otherwise only the tabs not on screen (`inUse`: the selected tab or a pane of split view).
+int WantedNetLimitKB(int limitKB, bool limitAllTabs, bool inUse);
+
 // The tab the battery saver puts to sleep now, 0 for none: the first in strip order that has been
 // idle for IDLE_BEFORE_SLEEP_MS and is not protected. Nothing while the saver is off, or within
 // SLEEP_COOLDOWN_MS of `lastSleepMs`. The automatic sleeps leave out loading tabs and tabs on screen.

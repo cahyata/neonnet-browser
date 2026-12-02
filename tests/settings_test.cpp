@@ -236,6 +236,7 @@ void WebRulesTests();   // webrules_test.cpp
 void DlJobsTests();   // dljobs_test.cpp
 void SleepTests();   // sleep_test.cpp
 void ClearingTests();   // clearing_test.cpp
+void PerfPanelTests();   // perfpanel_test.cpp
 void ReactionsTests();   // reactions_test.cpp
 void ProxyconnTests();   // proxyconn_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
@@ -270,6 +271,7 @@ int main() {
     DlJobsTests();
     SleepTests();
     ClearingTests();
+    PerfPanelTests();
     ReactionsTests();
     ProxyconnTests();
     PageEffectsTests();

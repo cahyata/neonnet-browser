@@ -63,6 +63,11 @@ PriorityPlan PlanPriorities(const std::vector<TabFacts>& tabs, const DockFacts& 
     return plan;
 }
 
+int WantedNetLimitKB(int limitKB, bool limitAllTabs, bool inUse) {
+    const bool cap = limitKB > 0 && (limitAllTabs || !inUse);
+    return cap ? limitKB : -1;
+}
+
 int BatterySleepPick(const std::vector<TabFacts>& tabs, bool batterySaver, unsigned long long lastSleepMs,
                      unsigned long long nowMs) {
     if (!batterySaver || nowMs - lastSleepMs < SLEEP_COOLDOWN_MS) return 0;
