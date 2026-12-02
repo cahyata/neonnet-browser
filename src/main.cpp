@@ -68,6 +68,7 @@
 #include "commands.h"
 #include "tabs.h"
 #include "sleep.h"
+#include "reactions.h"
 #include "pageeffects.h"
 #include "session.h"
 #include "requests.h"
@@ -6957,93 +6958,49 @@ static void ApplyAccessibilityToBrowsers() {
     for (auto& b : g_all) ApplyEffects(b, pageeffects::OnSettingChanged(Setting::A11yTree, open, now));
 }
 
+// Carries out a plan from reactions::For in the one order every changed setting uses. `id` is the
+// setting that changed, which the tab pass needs.
+static void RunReactions(const reactions::Plan& plan, Setting id) {
+    if (plan.createDownloadDir) DownloadBaseDir(true);
+    if (plan.loadBlocklist) LoadBlocklistAsync();   // about 82 000 names: parse on a background thread without stalling UI
+    if (plan.themeRefresh) ThemeRefresh();
+    if (plan.themeBroadcast) BroadcastThemeAccent();
+    if (plan.cookiePrefs) ApplyCookiePrefs();
+    if (plan.dohPrefs) ApplyDohPrefs();
+    if (plan.a11yBrowsers) ApplyAccessibilityToBrowsers();
+    if (plan.backgroundLimit) ApplyBackgroundLimit();
+    if (plan.tabs) ApplySettingToTabs(id);
+    if (plan.networkLimit) ApplyNetworkLimit();
+    if (plan.netSpeed >= 0) SetNetSpeed(plan.netSpeed != 0);
+    if (plan.selectDock >= 0) SelectDockApp(plan.selectDock);
+    if (plan.dockWidth >= 0) {
+        g.dockWidthDip = plan.dockWidth;
+        Layout();
+    }
+    if (plan.bookmarksBarDirty) g.bmBarDirty = true;
+    if (plan.layout) Layout();
+    if (plan.state) SendState();
+    if (plan.repaintStatus) {
+        InvalidateStatus();
+        if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
+    }
+    if (plan.perfTimer) UpdatePerfTimer();
+    if (!plan.notice.empty()) ShowNotice(plan.notice);
+    if (!plan.alert.empty()) ShowAlert(plan.alert);
+    if (plan.perfPanel) PushPerf();
+}
+
 // What follows from a changed setting, whoever changed it (settings page, menu, shortcut,
 // toolbar, performance panel or developer tools). Called by the settings module on the UI thread.
 static void OnSettingChanged(Setting id) {
-    const bool on = settings::Flag(id);
-    switch (id) {
-    case Setting::Scanlines:
-        BroadcastThemeAccent();
-        ApplySettingToTabs(id);
-        SendState();
-        InvalidateStatus();
-        if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
-        break;
-    case Setting::AutoUpdate: ShowNotice(on ? L"AUTOMATIC UPDATES ON" : L"AUTOMATIC UPDATES OFF"); break;
-    case Setting::DlSubfolder: case Setting::DlCategories: if (on) DownloadBaseDir(true); break;
-    case Setting::Favicons: case Setting::WelcomeDismissed: SendState(); break;
-    case Setting::BookmarksBar:
-        g.bmBarDirty = true;
-        Layout();
-        SendState();
-        break;
-    case Setting::BlockAds: case Setting::BlockTrackers:
-        if (on) LoadBlocklistAsync();   // about 82 000 names: parse on a background thread without stalling UI
-        SendState();
-        if (g.chrome) ShowAlert(id == Setting::BlockAds ? (on ? L"AD BLOCKER ON - RELOAD A PAGE TO SEE THE EFFECT" : L"AD BLOCKER IS OFF")
-                                                        : (on ? L"TRACKER BLOCKER ON - RELOAD A PAGE TO SEE THE EFFECT" : L"TRACKER BLOCKER IS OFF"));
-        break;
-    case Setting::StripTracking: ShowNotice(on ? L"URL TRACKING STRIPPER ON" : L"URL TRACKING STRIPPER OFF"); break;
-    case Setting::Block3pCookies:
-        ApplyCookiePrefs();
-        ShowNotice(on ? L"BLOCK 3RD-PARTY COOKIES ON" : L"BLOCK 3RD-PARTY COOKIES OFF");
-        break;
-    case Setting::StrictReferrer: ShowNotice(on ? L"STRICT CROSS-SITE REFERRER ON" : L"STRICT CROSS-SITE REFERRER OFF"); break;
-    case Setting::A11yTree:
-        ApplyAccessibilityToBrowsers();
-        ShowNotice(on ? L"SCREEN READER ACCESSIBILITY ON" : L"SCREEN READER ACCESSIBILITY OFF");
-        break;
-    case Setting::ReducedMotion:
-        BroadcastThemeAccent();
-        ApplySettingToTabs(id);
-        ShowNotice(on ? L"REDUCED MOTION ON" : L"REDUCED MOTION OFF");
-        break;
-    case Setting::HighContrast:
-        BroadcastThemeAccent();
-        ApplySettingToTabs(id);
-        ShowNotice(on ? L"HIGH CONTRAST THEME ON" : L"HIGH CONTRAST THEME OFF");
-        break;
-    case Setting::SmoothScroll: case Setting::SmoothStep: case Setting::SmoothTime: ApplySettingToTabs(id); break;
-    case Setting::NetSpeed: SetNetSpeed(on); break;
-    case Setting::ForceDark:
-        ApplySettingToTabs(id);
-        SendState();
-        ShowNotice(on ? L"FORCE DARK MODE ON" : L"FORCE DARK MODE OFF");
-        break;
-    case Setting::LightMode:
-        BroadcastThemeAccent();
-        ShowNotice(on ? L"LIGHT MODE ON" : L"DARK MODE ON");
-        break;
-    case Setting::BgLimit: case Setting::BatterySaver: case Setting::BatteryAuto:
-        ApplyBackgroundLimit();
-        if (id != Setting::BgLimit) ApplySettingToTabs(id);
-        UpdatePerfTimer();
-        if (id == Setting::BatterySaver) ShowNotice(IsBatterySaverActive() ? L"BATTERY SAVER ON" : L"BATTERY SAVER OFF");
-        PushPerf();
-        break;
-    case Setting::RamLimitMB: UpdatePerfTimer(); PushPerf(); break;
-    case Setting::NetLimitKB: case Setting::NetLimitAll: ApplyNetworkLimit(); PushPerf(); break;
-    case Setting::MinFontSize: {
-        const int px = settings::Number(id);
-        ShowNotice(px > 0 ? (L"MINIMUM FONT SIZE: " + std::to_wstring(px) + L" PX (NEW TABS)") : L"MINIMUM FONT SIZE: DEFAULT");
-        break;
-    }
-    case Setting::DockDefault: SelectDockApp(settings::Number(id)); break;
-    case Setting::DockWidth:
-        g.dockWidthDip = settings::Number(id);
-        Layout();
-        break;
-    case Setting::Lang:
-        BroadcastThemeAccent();
-        ShowNotice(settings::Text(id) == L"id" ? L"BAHASA: INDONESIA" : L"LANGUAGE: ENGLISH");
-        break;
-    case Setting::DohMode: case Setting::DohProvider: case Setting::DohCustom: ApplyDohPrefs(); break;
-    case Setting::AccentPreset: case Setting::AccentPink: case Setting::AccentCyan:
-        ThemeRefresh();
-        BroadcastThemeAccent();
-        break;
-    default: break;   // read when it is needed
-    }
+    reactions::Change change;
+    change.id = id;
+    change.on = settings::Flag(id);
+    change.number = settings::Number(id);
+    change.text = settings::Text(id);
+    change.batterySaverActive = IsBatterySaverActive();
+    change.chromeUp = g.chrome != nullptr;
+    RunReactions(reactions::For(change), id);
 }
 
 static bool SystemHighContrast() {

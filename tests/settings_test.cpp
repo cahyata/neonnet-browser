@@ -235,6 +235,7 @@ void TabsTests();   // tabs_test.cpp
 void WebRulesTests();   // webrules_test.cpp
 void DlJobsTests();   // dljobs_test.cpp
 void SleepTests();   // sleep_test.cpp
+void ReactionsTests();   // reactions_test.cpp
 void ProxyconnTests();   // proxyconn_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
 void UpdStateTests();   // updstate_test.cpp
@@ -267,6 +268,7 @@ int main() {
     WebRulesTests();
     DlJobsTests();
     SleepTests();
+    ReactionsTests();
     ProxyconnTests();
     PageEffectsTests();
     UpdStateTests();
