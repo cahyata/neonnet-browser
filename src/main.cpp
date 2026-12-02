@@ -69,6 +69,7 @@
 #include "commands.h"
 #include "tabs.h"
 #include "sleep.h"
+#include "clearing.h"
 #include "reactions.h"
 #include "pageeffects.h"
 #include "session.h"
@@ -139,7 +140,7 @@ static const UINT WM_APP_MEDIA = WM_APP + 8;    // lParam = new MediaAsk (a vide
 static const UINT WM_APP_CTXMENU = WM_APP + 9;  // lParam = new CtxMenu (a right-click menu to show in the NeonNet theme)
 static const UINT WM_APP_DIALOG = WM_APP + 12;      // lParam = new DlgReq (a page dialog, permission prompt or sign-in to show in the NeonNet theme)
 static const UINT WM_APP_DEVOPEN = WM_APP + 13;     // wParam = tab id: open its developer tools again (after a change of their position)
-static const UINT WM_APP_CLEARSITES = WM_APP + 11;  // lParam = new ClearSites (cookies are done, site data is next)
+static const UINT WM_APP_CLEARSITES = WM_APP + 11;  // lParam = new CookieVisit (cookies are done, site data is next)
 static const UINT WM_APP_PROXY = WM_APP + 14;       // apply proxy & WebRTC prefs after /api/proxy/* changes
 static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection download progress, completion or save prompt
 
@@ -292,8 +293,6 @@ struct App {
     // find in page
     bool findOpen = false, findCase = false;
     std::wstring findText;
-    // "Clear browsing data": 0 idle, 1 running, 2 done, with what the last run removed (read by the IO thread)
-    std::atomic<int> clearState{ 0 }, clearCookies{ 0 }, clearSites{ 0 }, clearHistory{ 0 };
     // recently closed tabs, newest last
     std::vector<ClosedTab> closed;
 };
@@ -512,9 +511,7 @@ static void ApplyBackgroundLimit();   // performance panel, below
 static void ApplyNetworkLimit();
 static void PushPerf();
 static std::wstring KeptName(Tab* t);
-// Clear browsing data (settings page). cutoffMs is the unix time (ms) from which data is removed, 0 = all time.
-struct ClearReq { long long cutoffMs = 0; bool cookies = false, cache = false, history = false; };
-struct ClearSites { long long cutoffMs = 0; int cookies = 0; bool history = false; std::set<std::wstring> hosts; };
+static clearing::Run& ClearRun();   // "clear browsing data", below
 
 // A video NeonNet cannot play. `callback` is set when Chromium already started a download for it;
 // otherwise the video was opened as a page and `browser` starts the download after the answer.
@@ -3211,7 +3208,6 @@ static std::string SettingsJson() {
 }
 
 static void ApplySetting(const std::wstring& key, const std::wstring& val);
-static void StartClearData(std::unique_ptr<ClearReq> r);
 
 // History, bookmarks or the downloads list were changed by one of NeonNet's pages.
 static void OnStoreChanged() {
@@ -3266,32 +3262,18 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
     }
 
     case Api::ClearDataRun: {
-        // The time range is a name, turned into a cut-off here; the page never sends a time.
-        std::wstring range = QueryParam(query, L"range");
-        long long span = -1;
-        if (range == L"hour") span = 60LL * 60 * 1000;
-        else if (range == L"day") span = 24LL * 60 * 60 * 1000;
-        else if (range == L"week") span = 7LL * 24 * 60 * 60 * 1000;
-        else if (range == L"month") span = 28LL * 24 * 60 * 60 * 1000;
-        else if (range == L"all") span = 0;
+        // The time range is a name, turned into a cut-off by clearing::Parse; the page never sends a time.
         bool cookies = QueryParam(query, L"cookies") == L"1", cache = QueryParam(query, L"cache") == L"1";
         bool history = QueryParam(query, L"history") == L"1";
-        if (span < 0 || (!cookies && !cache && !history)) return fail("invalid request");
-        if (g.clearState.load() == 1) return fail("already running", 409);
-        auto req = std::make_unique<ClearReq>();
-        req->cookies = cookies; req->cache = cache; req->history = history;
         FILETIME ft; GetSystemTimeAsFileTime(&ft);
         long long nowMs = (((long long)ft.dwHighDateTime << 32 | ft.dwLowDateTime) / 10000) - 11644473600000LL;
-        req->cutoffMs = span ? nowMs - span : 0;
-        g.clearState = 1; g.clearCookies = 0; g.clearSites = 0; g.clearHistory = 0;
-        StartClearData(std::move(req));
+        clearing::Request req;
+        if (!clearing::Parse(QueryParam(query, L"range"), cookies, cache, history, nowMs, req)) return fail("invalid request");
+        if (!ClearRun().Start(req)) return fail("already running", 409);
         a.body = "{\"started\":true}";
         break;
     }
-    case Api::ClearDataStatus:
-        a.body = "{\"state\":" + std::to_string(g.clearState.load()) + ",\"cookies\":" + std::to_string(g.clearCookies.load()) +
-                 ",\"sites\":" + std::to_string(g.clearSites.load()) + ",\"history\":" + std::to_string(g.clearHistory.load()) + "}";
-        break;
+    case Api::ClearDataStatus: a.body = ClearRun().StatusJson(); break;
 
     case Api::Downloads: a.body = store::DownloadsJson(); break;
     case Api::DownloadRemove: if (store::DownloadRemove(id)) { DlJobs().BumpSeq(); OnStoreChanged(); } break;
@@ -5724,35 +5706,42 @@ static void ShowBookmarkMenu(long long id, bool isFolder, const std::wstring& ur
 //    origin through the DevTools protocol, for the sites that had a cookie removed and the sites
 //    in the history for that period (a best match: the engine keeps no list of sites to ask);
 //  - the HTTP cache is always cleared completely, whatever the range (it only holds copies).
-// Works on the incognito session when run from an incognito window.
+// Works on the incognito session when run from an incognito window. The rules and the order of the
+// steps are in clearing.h; the code below is the CEF side of its Eraser seam.
+
+// What the cookie visitor leaves for the window: what it removed, and the domains it named.
+struct CookieVisit {
+    int cookies = 0;
+    std::set<std::wstring> hosts;
+};
 
 class CookieClearer : public CefCookieVisitor {
 public:
-    CookieClearer(long long cutoffMs, bool history) { s_.cutoffMs = cutoffMs; s_.history = history; }
+    explicit CookieClearer(long long cutoffMs) : cutoffMs_(cutoffMs) {}
     bool Visit(const CefCookie& c, int, int, bool& deleteCookie) override {
         long long createdMs = c.creation.val / 1000 - 11644473600000LL;   // microseconds since 1601
-        if (s_.cutoffMs && createdMs < s_.cutoffMs) return true;
+        if (cutoffMs_ && createdMs < cutoffMs_) return true;
         deleteCookie = true;
-        s_.cookies++;
+        cookies_++;
         std::wstring host = CefString(&c.domain).ToWString();
         if (!host.empty() && host[0] == L'.') host.erase(0, 1);
-        if (!host.empty()) s_.hosts.insert(host);
+        if (!host.empty()) hosts_.insert(host);
         return true;
     }
-    // Released once the visit is over (also when there were no cookies): go on with the site data.
+    // Released once the visit is over (also when there were no cookies): the window goes on with the
+    // site data and then the history (clearing::Run::CookiesDone).
     ~CookieClearer() {
-        auto* next = new ClearSites(std::move(s_));
+        auto* next = new CookieVisit;
+        next->cookies = cookies_;
+        next->hosts = std::move(hosts_);
         if (!g.hwnd || !PostMessageW(g.hwnd, WM_APP_CLEARSITES, 0, (LPARAM)next)) delete next;
     }
 private:
-    ClearSites s_;
+    long long cutoffMs_ = 0;
+    int cookies_ = 0;
+    std::set<std::wstring> hosts_;
     IMPLEMENT_REFCOUNTING(CookieClearer);
 };
-
-static void FinishClear(int cookies, int sites, int history) {
-    g.clearCookies = cookies; g.clearSites = sites; g.clearHistory = history;
-    g.clearState = 2;
-}
 
 // History from the cut-off on. Open tabs keep their (now missing) entry ids, which the store ignores.
 static int ClearHistoryData(long long cutoffMs) {
@@ -5761,9 +5750,10 @@ static int ClearHistoryData(long long cutoffMs) {
     return n;
 }
 
-static void StartClearData(std::unique_ptr<ClearReq> r) {
-    CefRefPtr<CefRequestContext> ctx = g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext();
-    if (r->cache) {
+// The CEF, DevTools and store side of "clear browsing data"; the order of the steps is in clearing::Run.
+class WinEraser : public clearing::Eraser {
+public:
+    void ClearCache() override {
         // CefRequestContext::ClearHttpCache() crashes libcef in this (Chrome-style) build, in the
         // normal profile and in an incognito one. The DevTools command empties the cache of the
         // context of the tab it is sent to.
@@ -5773,39 +5763,48 @@ static void StartClearData(std::unique_ptr<ClearReq> r) {
             break;
         }
     }
-    CefRefPtr<CefCookieManager> cm = r->cookies ? ctx->GetCookieManager(nullptr) : nullptr;
-    if (!cm) { FinishClear(0, 0, r->history ? ClearHistoryData(r->cutoffMs) : 0); return; }
-    // the visitor's destructor posts WM_APP_CLEARSITES with the cut-off and what it removed; the
-    // history is cleared there, after the sites it names have been used to find site data
-    if (!cm->VisitAllCookies(new CookieClearer(r->cutoffMs, r->history))) FinishClear(0, 0, r->history ? ClearHistoryData(r->cutoffMs) : 0);
-}
-
-static void ClearSiteData(std::unique_ptr<ClearSites> s) {
-    std::set<std::wstring> origins;
-    for (const auto& h : s->hosts) { origins.insert(L"https://" + h); origins.insert(L"http://" + h); }
-    for (const auto& o : store::OriginsSince(s->cutoffMs, 500)) origins.insert(o);
-    // pages open right now (cookies carry no port, history is empty in an incognito window)
-    for (Tab* t : AllTabs()) {
-        const std::wstring& u = t->url;
-        if (u.rfind(L"http://", 0) != 0 && u.rfind(L"https://", 0) != 0) continue;
-        if (u.rfind(UI_HOST, 0) == 0) continue;   // NeonNet's own pages hold no site data
-        size_t slash = u.find(L'/', u.find(L"://") + 3);
-        origins.insert(slash == std::wstring::npos ? u : u.substr(0, slash));
+    bool ClearCookies(long long cutoffMs) override {
+        CefRefPtr<CefRequestContext> ctx = g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext();
+        CefRefPtr<CefCookieManager> cm = ctx->GetCookieManager(nullptr);
+        if (!cm) return false;
+        // the visitor's destructor posts WM_APP_CLEARSITES with what it removed; nothing waits for it here
+        return cm->VisitAllCookies(new CookieClearer(cutoffMs));
     }
-    CefRefPtr<CefBrowser> b;
-    for (Tab* t : AllTabs()) if (t->browser) { b = t->browser; break; }
-    int n = 0;
-    if (b) {
-        for (const auto& o : origins) {
-            if (n >= 600) break;
-            CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
-            p->SetString("origin", o);
-            p->SetString("storageTypes", "appcache,file_systems,indexeddb,local_storage,websql,service_workers,cache_storage");
-            b->GetHost()->ExecuteDevToolsMethod(0, "Storage.clearDataForOrigin", p);
-            n++;
+    int ClearSiteData(long long cutoffMs, const std::set<std::wstring>& hosts) override {
+        std::set<std::wstring> origins;
+        for (const auto& h : hosts) { origins.insert(L"https://" + h); origins.insert(L"http://" + h); }
+        for (const auto& o : store::OriginsSince(cutoffMs, 500)) origins.insert(o);
+        // pages open right now (cookies carry no port, history is empty in an incognito window)
+        for (Tab* t : AllTabs()) {
+            const std::wstring& u = t->url;
+            if (u.rfind(L"http://", 0) != 0 && u.rfind(L"https://", 0) != 0) continue;
+            if (u.rfind(UI_HOST, 0) == 0) continue;   // NeonNet's own pages hold no site data
+            size_t slash = u.find(L'/', u.find(L"://") + 3);
+            origins.insert(slash == std::wstring::npos ? u : u.substr(0, slash));
         }
+        CefRefPtr<CefBrowser> b;
+        for (Tab* t : AllTabs()) if (t->browser) { b = t->browser; break; }
+        int n = 0;
+        if (b) {
+            for (const auto& o : origins) {
+                if (n >= 600) break;
+                CefRefPtr<CefDictionaryValue> p = CefDictionaryValue::Create();
+                p->SetString("origin", o);
+                p->SetString("storageTypes", "appcache,file_systems,indexeddb,local_storage,websql,service_workers,cache_storage");
+                b->GetHost()->ExecuteDevToolsMethod(0, "Storage.clearDataForOrigin", p);
+                n++;
+            }
+        }
+        return n;
     }
-    FinishClear(s->cookies, n, s->history ? ClearHistoryData(s->cutoffMs) : 0);
+    int ClearHistory(long long cutoffMs) override { return ClearHistoryData(cutoffMs); }
+};
+
+// One run for the process, driven on the window thread. The eraser is declared first so it outlives it.
+static clearing::Run& ClearRun() {
+    static WinEraser eraser;
+    static clearing::Run run(eraser);
+    return run;
 }
 
 static void ShowContextMenu(std::unique_ptr<CtxMenu> m) {
@@ -7463,7 +7462,11 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_DIALOG: OnDialogMsg(std::unique_ptr<DlgReq>((DlgReq*)lp)); return 0;
     case WM_APP_DEVOPEN: if (Tab* t = FindTab((int)wp)) if (!t->dev) OpenDevTools(t, CefPoint()); return 0;
     case WM_APP_CTXMENU: ShowContextMenu(std::unique_ptr<CtxMenu>((CtxMenu*)lp)); return 0;
-    case WM_APP_CLEARSITES: ClearSiteData(std::unique_ptr<ClearSites>((ClearSites*)lp)); return 0;
+    case WM_APP_CLEARSITES: {
+        std::unique_ptr<CookieVisit> v((CookieVisit*)lp);
+        ClearRun().CookiesDone(v->cookies, v->hosts);
+        return 0;
+    }
     case WM_APP_PROXY:
         ApplyProxyPrefs();
         SendState();
