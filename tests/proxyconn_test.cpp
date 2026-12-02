@@ -338,6 +338,149 @@ void TheToolbarGetsTheState() {
     CHECK(Has(conn.StateJson(), L"\"noWebRtcLeak\":false"));
 }
 
+void SnapshotIsTheState() {
+    Folder folder;
+    proxies::Load(folder.path, false);
+    FakeHost host;
+    Connection conn(host, false);
+    conn.Load(true, 1, true);   // on, but nothing is saved
+    proxyconn::State s = conn.Snapshot();
+    CHECK(!s.enabled && !s.checking && s.error.empty() && s.activeId == 1 && s.noWebRtcLeak);
+
+    CHECK(Save(L"one", L"127.0.0.1", 9050) == 1);
+    conn.Load(true, 7, false);   // no profile 7: the only one
+    s = conn.Snapshot();
+    CHECK(s.enabled && s.activeId == 1 && !s.noWebRtcLeak);
+
+    CHECK(conn.SetEnabled(1));
+    s = conn.Snapshot();
+    CHECK(s.enabled && s.checking);   // still as it was until the check finishes
+    host.checks[0].done(false);
+    s = conn.Snapshot();
+    CHECK(!s.enabled && !s.checking);
+    CHECK(Has(s.error, L"Cannot reach 127.0.0.1:9050"));
+}
+
+void SavingAProfileMovesTheState() {
+    Folder folder;
+    proxies::Load(folder.path, false);
+    FakeHost host;
+    Connection conn(host, false);
+    conn.Load(false, 1, true);
+
+    proxies::Profile one;
+    one.name = L"one";
+    one.scheme = L"socks5";
+    one.host = L"127.0.0.1";
+    one.port = 9050;
+    std::string error;
+    int savedId = 0;
+    CHECK(conn.SaveProfile(one, L"", false, error, savedId));
+    CHECK(savedId == 1);
+    CHECK(conn.Snapshot().activeId == 1);   // the first profile is the one used
+    CHECK(!conn.Snapshot().enabled);
+
+    proxies::Profile two;
+    two.name = L"two";
+    two.scheme = L"http";
+    two.host = L"10.0.0.2";
+    two.port = 8080;
+    CHECK(conn.SaveProfile(two, L"", false, error, savedId));
+    CHECK(savedId == 2);
+    CHECK(conn.Snapshot().activeId == 1);   // a second profile changes no choice
+
+    one.id = 2;   // a changed profile keeps its number
+    one.host = L"10.0.0.9";
+    CHECK(conn.SaveProfile(one, L"", true, error, savedId));
+    CHECK(savedId == 2 && proxies::List().size() == 2);
+    CHECK(conn.Snapshot().activeId == 1);
+
+    two.id = 3;   // one that cannot be saved changes nothing
+    two.name.clear();
+    CHECK(!conn.SaveProfile(two, L"", false, error, savedId));
+    CHECK(!error.empty() && proxies::List().size() == 2);
+    CHECK(host.log.empty());   // saving remembers nothing itself
+}
+
+void ChangingASavedProfileStartsItsLoginsAfresh() {
+    Folder folder;
+    proxies::Load(folder.path, false);
+    FakeHost host;
+    host.now = 50000;
+    Connection conn(host, false);
+    proxies::Profile p;
+    p.name = L"login";
+    p.scheme = L"http";
+    p.host = L"127.0.0.1";
+    p.port = 9050;
+    p.user = L"me";
+    std::string error;
+    int savedId = 0;
+    CHECK(conn.SaveProfile(p, L"sécret", false, error, savedId));
+    conn.Load(true, savedId, true);
+    std::wstring user, pass;
+    CHECK(conn.AuthLookup(L"127.0.0.1", 9050, user, pass));
+    CHECK(conn.AuthLookup(L"127.0.0.1", 9050, user, pass));
+    CHECK(!conn.AuthLookup(L"127.0.0.1", 9050, user, pass));   // asked too often too fast
+
+    p.id = savedId;
+    CHECK(conn.SaveProfile(p, L"", true, error, savedId));
+    CHECK(conn.AuthLookup(L"127.0.0.1", 9050, user, pass));   // a changed profile: the count starts again
+}
+
+void RemovingAProfileMovesTheState() {
+    Folder folder;
+    proxies::Load(folder.path, false);
+    FakeHost host;
+    Connection conn(host, false);
+    for (int i = 1; i <= 3; i++) {
+        proxies::Profile p;
+        p.name = L"p" + std::to_wstring(i);
+        p.scheme = L"socks5";
+        p.host = L"10.0.0." + std::to_wstring(i);
+        p.port = 1080;
+        std::string error;
+        int savedId = 0;
+        CHECK(conn.SaveProfile(p, L"", false, error, savedId) && savedId == i);
+    }
+    conn.Load(true, 2, true);
+    CHECK(conn.Snapshot().enabled);
+
+    CHECK(!conn.RemoveProfile(99));   // no such profile
+    CHECK(host.log.empty() && conn.Snapshot().activeId == 2);
+
+    host.log.clear();
+    CHECK(conn.RemoveProfile(1));   // not the active one: the choice stays
+    CHECK((host.log == Events({ L"remember ProxyEnabled=1", L"remember ProxyActiveId=2" })));
+    CHECK(conn.Snapshot().activeId == 2 && conn.Snapshot().enabled);
+
+    host.log.clear();
+    CHECK(conn.RemoveProfile(2));   // the active one: the first left takes over
+    CHECK((host.log == Events({ L"remember ProxyEnabled=1", L"remember ProxyActiveId=3" })));
+    CHECK(conn.Snapshot().activeId == 3 && conn.Snapshot().enabled);
+
+    host.log.clear();
+    CHECK(conn.RemoveProfile(3));   // the last one: the proxy is off
+    CHECK((host.log == Events({ L"remember ProxyEnabled=0", L"remember ProxyActiveId=0" })));
+    proxyconn::State s = conn.Snapshot();
+    CHECK(!s.enabled && s.activeId == 0 && proxies::List().empty());
+    CHECK(Has(conn.StateJson(), L"\"activeId\":0"));
+}
+
+void RemovingAProfileInAnIncognitoWindowRemembersNothing() {
+    Folder folder;
+    proxies::Load(folder.path, false);
+    Save(L"one", L"10.0.0.1", 1080);
+    Save(L"two", L"10.0.0.2", 1080);
+    FakeHost host;
+    Connection conn(host, true);
+    conn.Load(true, 1, true);
+    CHECK(conn.RemoveProfile(1));
+    CHECK(host.log.empty() && conn.Snapshot().activeId == 2);
+    CHECK(conn.RemoveProfile(2));
+    CHECK(host.log.empty() && !conn.Snapshot().enabled && conn.Snapshot().activeId == 0);
+}
+
 }  // namespace
 
 void ProxyconnTests() {
@@ -352,4 +495,9 @@ void ProxyconnTests() {
     CurrentBuildsTheBrowserPrefs();
     LoadRepairsTheSavedChoice();
     TheToolbarGetsTheState();
+    SnapshotIsTheState();
+    SavingAProfileMovesTheState();
+    ChangingASavedProfileStartsItsLoginsAfresh();
+    RemovingAProfileMovesTheState();
+    RemovingAProfileInAnIncognitoWindowRemembersNothing();
 }

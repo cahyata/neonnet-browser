@@ -193,6 +193,52 @@ std::wstring Connection::StateJson() {
     return o + L"}";
 }
 
+State Connection::Snapshot() {
+    std::lock_guard<std::mutex> lk(mu_);
+    State s;
+    s.enabled = enabled_ && !proxies::Empty();
+    s.checking = checking_;
+    s.error = error_;
+    s.activeId = activeId_;
+    s.noWebRtcLeak = noWebRtcLeak_;
+    return s;
+}
+
+bool Connection::SaveProfile(const proxies::Profile& wanted, const std::wstring& password, bool keepPassword,
+                             std::string& error, int& savedId) {
+    std::lock_guard<std::mutex> lk(mu_);
+    proxies::Profile before;
+    const bool existed = proxies::Find(wanted.id, before);
+    if (!proxies::Save(wanted, password, keepPassword, error, savedId)) return false;
+    if (existed) authBurst_ = 0;
+    else if (proxies::List().size() == 1) activeId_ = savedId;
+    return true;
+}
+
+bool Connection::RemoveProfile(int id) {
+    bool enabled = false;
+    int active = 0;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (!proxies::Remove(id)) return false;
+        const std::vector<proxies::Profile> left = proxies::List();
+        if (left.empty()) {
+            enabled_ = false;
+            activeId_ = 0;
+        } else if (activeId_ == id) {
+            activeId_ = left.front().id;
+        }
+        authBurst_ = 0;
+        enabled = enabled_;
+        active = activeId_;
+    }
+    if (!incognito_) {
+        host_.Remember(L"ProxyEnabled", enabled ? 1 : 0);
+        host_.Remember(L"ProxyActiveId", (unsigned long)active);
+    }
+    return true;
+}
+
 void Connection::BeginEnable(int targetId) {
     std::wstring host;
     int port = 0;

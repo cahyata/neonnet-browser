@@ -14,6 +14,7 @@
 // Everything is safe on any thread. The lock of a Connection is taken before any call into
 // proxies.h (which has its own lock) and never after. Host is never called with the lock held.
 #pragma once
+#include "proxies.h"
 #include <functional>
 #include <mutex>
 #include <string>
@@ -40,6 +41,15 @@ struct Prefs {
     bool blockWebRtcLeak = false;  // enabled, and the WebRTC choice is on
 };
 
+// The state as the rest of the window reads it, for the toolbar's page and a command.
+struct State {
+    bool enabled = false;   // already false when no profile is saved
+    bool checking = false;
+    std::wstring error;
+    int activeId = 0;
+    bool noWebRtcLeak = true;
+};
+
 class Connection {
 public:
     Connection(Host& host, bool incognito);
@@ -58,10 +68,19 @@ public:
     bool AuthLookup(const std::wstring& host, int port, std::wstring& user, std::wstring& pass);
 
     Prefs Current();
+    State Snapshot();
     // {"enabled", "checking", "error", "activeId", "noWebRtcLeak", "profiles"}, for the toolbar page.
     std::wstring StateJson();
     // Starts a check of the profile numbered targetId (0: the active one).
     void BeginEnable(int targetId);
+
+    // proxies::Save(), and the state it moves: a changed profile starts its logins afresh, and the
+    // first profile saved becomes the one used. Returns what proxies::Save() does.
+    bool SaveProfile(const proxies::Profile& wanted, const std::wstring& password, bool keepPassword,
+                     std::string& error, int& savedId);
+    // proxies::Remove(), and the state it moves: with none left the proxy is off, and removing the
+    // active one makes the first left the active one. False when there was no such profile.
+    bool RemoveProfile(int id);
 
 private:
     Host& host_;
