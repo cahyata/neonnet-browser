@@ -574,8 +574,8 @@ footer{
       <h2>04 // EXTENSIONS (USERSCRIPTS) <span class="tag">CTRL+SHIFT+E</span></h2>
       <p>NeonNet runs <strong>userscripts (<code>.user.js</code>)</strong> from <code>neonnet://extensions</code> so you can customize websites without bloat.</p>
       <div class="info">
-        <div class="info-title">WHY USERSCRIPTS INSTEAD OF CHROME WEB STORE (.CRX)?</div>
-        NeonNet uses a custom Win32 + HTML Alloy shell instead of the full Chrome browser toolbar UI, so Chrome Web Store <code>.crx</code> extension popups and Chrome-runtime extension APIs are unavailable. Standard Tampermonkey / Violentmonkey-style <code>.user.js</code> scripts run cleanly on matching pages instead.
+        <div class="info-title">CHROME WEB STORE EXTENSIONS</div>
+        Extensions from the Chrome Web Store can be installed and run. NeonNet has no Chrome toolbar, so the Extensions page lists them, opens their popup and options, and links to Chromium's own extensions page to turn one off or remove it. Standard Tampermonkey / Violentmonkey-style <code>.user.js</code> scripts run cleanly on matching pages as well.
       </div>
       <ul>
         <li><strong>Metadata headers:</strong> Supports <code>@name</code>, <code>@version</code>, <code>@description</code>, <code>@match</code>, <code>@include</code>, <code>@exclude</code>, and <code>@run-at</code> (<code>document-start</code>, <code>document-end</code>, <code>document-idle</code>).</li>

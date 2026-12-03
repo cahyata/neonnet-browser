@@ -4,6 +4,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+### Added
+- Extensions from the Chrome Web Store can be installed: choose **Add to Chrome** in the store. The Extensions page (Ctrl+Shift+E) lists them, opens an extension's popup and options in a tab, and its **Manage** button opens Chromium's extensions page, where one is turned off or removed. Extensions that other software registers system-wide (Internet Download Manager and the like), Chromium's own "Gemini in Chrome" and incognito windows stay out of this.
+
 ### Fixes
 - Side-panel dock apps now pick up changes to **Reduced motion** and **Smooth scrolling** immediately without needing to reload.
 - Turning **Scanlines** off (or **High contrast** / **Reduced motion** on) now hides the scanline overlay on NeonNet's own pages, including pages that are already open.
