@@ -252,6 +252,7 @@ void UpdFetchTests();   // updfetch_test.cpp
 void UpdaterTests();    // updater_test.cpp
 void SessionTests();   // session_test.cpp
 void PopupsTests();    // popups_test.cpp
+void UserRulesTests();   // usrules_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -297,6 +298,7 @@ int main() {
     UpdaterTests();
     SessionTests();
     PopupsTests();
+    UserRulesTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
