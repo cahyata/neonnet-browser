@@ -55,6 +55,7 @@
 #include "resource.h"
 #include "json.h"
 #include "files.h"
+#include "geometry.h"
 #include "engines.h"
 #include "newtab.h"
 #include "permissions.h"
@@ -96,11 +97,7 @@
 // Constants
 
 static const int BORDER_DIP = 5;
-static const int CHROME_DIP = 84;
-static const int BM_BAR_DIP = 28; // bookmarks bar row under the address bar
-static const int STATUS_DIP = 24;
 static const int CUT_DIP = 16;
-static const int FIND_DIP = 34;   // find bar row, added under the chrome UI while open
 
 static const COLORREF C_BG = RGB(0x12, 0x06, 0x2c);
 static const COLORREF C_PINK = RGB(0xff, 0x2e, 0x97);
@@ -119,8 +116,6 @@ static const wchar_t* CHROME_UI = L"https://chrome.neonnet.ui/chrome.html";
 // The performance panel: a second UI browser docked to the right of the page. Like the toolbar it
 // lives on the chrome.neonnet.ui host (own zoom, and allowed to send commands).
 static const wchar_t* PANEL_UI = L"https://chrome.neonnet.ui/performance.html";
-static const int PANEL_DIP = 340;
-static const int WA_HEAD_DIP = 30;
 struct DockAppDef { const wchar_t* label; const wchar_t* url; };
 static const DockAppDef DOCK_APPS[3] = {
     { L"WA", L"https://web.whatsapp.com/" },
@@ -599,64 +594,45 @@ static bool LoadUi(int id, std::string& out) {
 // ---------------------------------------------------------------------------
 // Geometry
 
-static int Frame() { return (IsZoomed(g.hwnd) || g.fullscreen) ? 0 : S(BORDER_DIP); }
-static RECT ChromeRect() {
-    RECT rc; GetClientRect(g.hwnd, &rc); int b = Frame();
-    return { b, b, rc.right - b, b + S(CHROME_DIP + (On(Setting::BookmarksBar) ? BM_BAR_DIP : 0) + (g.findOpen ? FIND_DIP : 0)) };
-}
-// The toolbar browser always covers the full interior height, clipped by SetWindowRgn to
-// either the toolbar rows alone or toolbar + active dropdown/palette card. Keeping its HWND
-// full-height prevents SwapChain resize flashes (white bars) when popups open.
-static RECT ChromeHostRect() {
-    RECT r = ChromeRect();
-    if (!g.fullscreen) {
-        RECT rc; GetClientRect(g.hwnd, &rc);
-        r.bottom = std::max(r.bottom, rc.bottom - Frame() - S(STATUS_DIP));
-    }
-    return r;
-}
-static RECT StatusRect() { RECT rc; GetClientRect(g.hwnd, &rc); int b = Frame(); return { b, rc.bottom - b - S(STATUS_DIP), rc.right - b, rc.bottom - b }; }
-static RECT WaRect() {
-    RECT c = ChromeRect(), s = StatusRect();
-    int maxW = std::max(S(300), (int)(c.right - c.left) - S(120));
-    int w = std::max(S(300), std::min(maxW, S(g.dockWidthDip)));
-    return { c.left, c.bottom, c.left + w, s.top };
-}
-static RECT WaHeaderRect() {
-    RECT w = WaRect();
-    return { w.left, w.top, w.right, std::min((int)w.bottom, (int)w.top + S(WA_HEAD_DIP)) };
-}
-static RECT WaGripRect() {
-    RECT w = WaRect(), h = WaHeaderRect();
-    return { std::max(w.left, w.right - S(4)), h.bottom, w.right, w.bottom };
-}
-static RECT WaBrowserRect() {
-    RECT w = WaRect(), h = WaHeaderRect();
-    return { w.left, h.bottom, std::max(w.left + 1, w.right - S(4)), w.bottom };
-}
-static RECT ContentRect() {
+// The rules are in geometry.cpp; here they only read `g` and the settings, and turn the answer
+// into the RECTs the Win32 calls take.
+static geometry::Inputs GeometryInputs() {
     RECT rc; GetClientRect(g.hwnd, &rc);
-    if (g.fullscreen) return rc;
-    RECT c = ChromeRect(), s = StatusRect();
-    int left = c.left, right = c.right;
-    if (g.panelOpen) right = std::max(left + S(200), right - S(PANEL_DIP));   // the panel takes the right edge
-    if (g.waOpen) left = std::min(right - S(200), (int)WaRect().right);
-    return { left, c.bottom, right, s.top };
+    geometry::Inputs in;
+    in.clientWidth = rc.right;
+    in.clientHeight = rc.bottom;
+    in.dpi = g.dpi;
+    in.zoomed = IsZoomed(g.hwnd) != FALSE;
+    in.fullscreen = g.fullscreen;
+    in.bookmarksBar = On(Setting::BookmarksBar);
+    in.findOpen = g.findOpen;
+    in.panelOpen = g.panelOpen;
+    in.dockOpen = g.waOpen;
+    in.dockWidthDip = g.dockWidthDip;
+    in.split = g.strip.SplitView() ? true : false;
+    in.splitRatio = g.splitRatio;
+    return in;
 }
-// The performance panel: right of the page, same height.
-static RECT PanelRect() {
-    RECT c = ChromeRect(), s = StatusRect(), p = ContentRect();
-    return { p.right, c.bottom, c.right, s.top };
-}
+static geometry::Frames Frames() { return geometry::Compute(GeometryInputs()); }
+static RECT AsRect(const geometry::Rect& r) { return {r.left, r.top, r.right, r.bottom}; }
+
+static int Frame() { return Frames().frame; }
+static RECT ChromeRect() { return AsRect(Frames().chrome); }
+static RECT ChromeHostRect() { return AsRect(Frames().chromeHost); }
+static RECT StatusRect() { return AsRect(Frames().status); }
+static RECT WaRect() { return AsRect(Frames().wa); }
+static RECT WaHeaderRect() { return AsRect(Frames().waHeader); }
+static RECT WaGripRect() { return AsRect(Frames().waGrip); }
+static RECT WaBrowserRect() { return AsRect(Frames().waBrowser); }
+static RECT ContentRect() { return AsRect(Frames().content); }
+static RECT PanelRect() { return AsRect(Frames().panel); }
 static void SplitRects(const RECT& content, RECT& leftOut, RECT& rightOut, RECT& divOut) {
-    int gap = S(4);
-    int w = std::max(1, (int)(content.right - content.left));
-    int avail = std::max(2, w - gap);
-    int minPane = std::min(S(240), avail / 2);
-    int leftW = std::max(minPane, std::min(avail - minPane, (int)std::lround(avail * g.splitRatio)));
-    leftOut = { content.left, content.top, content.left + leftW, content.bottom };
-    divOut = { leftOut.right, content.top, leftOut.right + gap, content.bottom };
-    rightOut = { divOut.right, content.top, content.right, content.bottom };
+    // Every caller passes ContentRect(), which is the rect Compute() splits as well.
+    (void)content;
+    const geometry::Frames f = Frames();
+    leftOut = AsRect(f.leftPane);
+    rightOut = AsRect(f.rightPane);
+    divOut = AsRect(f.divider);
 }
 
 static void UpdateRegion() {
