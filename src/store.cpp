@@ -7,13 +7,14 @@
 // Tabs, newlines and backslashes inside a field are escaped as \t, \n, \r and \\.
 
 #include "store.h"
+#include "bookmarks.h"
 #include "downloads.h"
 #include "files.h"
+#include "listtext.h"
+#include "suggest.h"
 
 #include <windows.h>
-#include <cmath>
 #include <deque>
-#include <unordered_map>
 #include <vector>
 #include <algorithm>
 
@@ -23,8 +24,7 @@ namespace {
 struct Entry {
     long long id = 0;
     long long time = 0;   // unix ms
-    bool folder = false;  // bookmarks only: saved on disk as url = "folder://"
-    std::wstring url, title, parent;
+    std::wstring url, title;
 };
 
 const size_t MAX_HISTORY = 20000;
@@ -35,8 +35,8 @@ struct Shared { Shared() { AcquireSRWLockShared(&lock); } ~Shared() { ReleaseSRW
 struct Excl { Excl() { AcquireSRWLockExclusive(&lock); } ~Excl() { ReleaseSRWLockExclusive(&lock); } };
 
 std::deque<Entry> history;     // oldest first
-std::vector<Entry> bookmarks;  // in the order they were added
 long long nextId = 1;
+bookmarks::List bms([] { return nextId++; });   // in the order they were added
 bool histDirty = false, bmDirty = false, dlDirty = false;
 bool incognito = false;        // nothing is recorded or saved (see LoadBookmarksReadOnly)
 std::wstring histFile, bmFile, dlFile;
@@ -59,257 +59,24 @@ long long UnixMs() {
     return (long long)((((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime) / 10000) - 11644473600000LL;
 }
 
-std::string Utf8(const std::wstring& w) {
-    if (w.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), nullptr, 0, nullptr, nullptr);
-    std::string s(n, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, w.data(), (int)w.size(), s.data(), n, nullptr, nullptr);
-    return s;
-}
+using listtext::Clean;
+using listtext::Esc;
+using listtext::Json;
+using listtext::Lower;
+using listtext::Unesc;
 
-std::wstring Wide(const std::string& s) {
-    if (s.empty()) return {};
-    int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
-    std::wstring w(n, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
-    return w;
-}
-
-std::wstring Lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
-
-std::wstring Clean(const std::wstring& s, size_t max) {
-    std::wstring o;
-    for (wchar_t c : s) o += (c < 0x20) ? L' ' : c;
-    if (o.size() > max) o.resize(max);
-    return o;
-}
-
-std::string Esc(const std::wstring& w) {
-    std::string o;
-    for (char c : Utf8(w)) {
-        switch (c) {
-        case '\\': o += "\\\\"; break;
-        case '\t': o += "\\t"; break;
-        case '\n': o += "\\n"; break;
-        case '\r': o += "\\r"; break;
-        default: o += c;
-        }
-    }
-    return o;
-}
-
-std::wstring Unesc(const std::string& s) {
-    std::string o;
-    for (size_t i = 0; i < s.size(); i++) {
-        if (s[i] == '\\' && i + 1 < s.size()) {
-            char n = s[++i];
-            o += n == 't' ? '\t' : n == 'n' ? '\n' : n == 'r' ? '\r' : n;
-        } else o += s[i];
-    }
-    return Wide(o);
-}
-
-void Json(std::string& o, const std::wstring& w) {
-    o += '"';
-    for (char c : Utf8(w)) {
-        unsigned char u = (unsigned char)c;
-        if (c == '"') o += "\\\"";
-        else if (c == '\\') o += "\\\\";
-        else if (c == '<') o += "\\u003c";   // keep the JSON safe to inline anywhere
-        else if (u < 0x20) { char b[8]; sprintf_s(b, "\\u%04x", u); o += b; }
-        else o += c;
-    }
-    o += '"';
-}
-
+// One visit, as the history page reads it. The folder and parent fields are always empty here;
+// the page uses the same reader for the bookmarks list, which supplies them.
 void EntryJson(std::string& o, const Entry& e) {
     o += "{\"id\":" + std::to_string(e.id) + ",\"time\":" + std::to_string(e.time) +
-         ",\"folder\":" + (e.folder ? "true" : "false") + ",\"url\":";
+         ",\"folder\":false,\"url\":";
     Json(o, e.url);
     o += ",\"title\":";
     Json(o, e.title);
-    o += ",\"parent\":";
-    Json(o, e.parent);
-    o += '}';
+    o += ",\"parent\":\"\"}";
 }
 
-std::wstring TrimW(std::wstring s) {
-    size_t a = 0, b = s.size();
-    while (a < b && (s[a] == L' ' || s[a] == L'\t')) a++;
-    while (b > a && (s[b - 1] == L' ' || s[b - 1] == L'\t')) b--;
-    return s.substr(a, b - a);
-}
-
-std::wstring CleanFolderName(const std::wstring& raw) {
-    std::wstring s = Clean(raw, 120);
-    for (wchar_t& c : s) if (c == L'/' || c == L'\\') c = L'-';
-    return TrimW(std::move(s));
-}
-
-std::wstring CleanParentPath(const std::wstring& raw) {
-    std::wstring out;
-    size_t i = 0;
-    while (i < raw.size()) {
-        size_t sl = raw.find(L'/', i);
-        if (sl == std::wstring::npos) sl = raw.size();
-        std::wstring seg = CleanFolderName(raw.substr(i, sl - i));
-        if (!seg.empty()) {
-            if (!out.empty()) out += L'/';
-            out += seg;
-        }
-        i = sl + 1;
-    }
-    return out;
-}
-
-std::wstring JoinPath(const std::wstring& parent, const std::wstring& name) {
-    return parent.empty() ? name : parent + L'/' + name;
-}
-
-bool FolderExistsLocked(const std::wstring& parent, const std::wstring& name, long long ignoreId = 0) {
-    std::wstring low = Lower(name);
-    for (const Entry& e : bookmarks)
-        if (e.folder && e.id != ignoreId && Lower(e.parent) == Lower(parent) && Lower(e.title) == low) return true;
-    return false;
-}
-
-int EnsureFolderLocked(const std::wstring& path, long long tm) {
-    std::wstring clean = CleanParentPath(path);
-    if (clean.empty()) return 0;
-    int added = 0;
-    std::wstring cur;
-    size_t i = 0;
-    while (i < clean.size()) {
-        size_t sl = clean.find(L'/', i);
-        if (sl == std::wstring::npos) sl = clean.size();
-        std::wstring seg = clean.substr(i, sl - i);
-        if (!seg.empty()) {
-            if (!FolderExistsLocked(cur, seg)) {
-                Entry f;
-                f.id = nextId++;
-                f.time = tm > 0 ? tm : UnixMs();
-                f.folder = true;
-                f.title = seg;
-                f.parent = cur;
-                bookmarks.push_back(std::move(f));
-                added++;
-            }
-            cur = JoinPath(cur, seg);
-        }
-        i = sl + 1;
-    }
-    return added;
-}
-
-void EnsureAllFoldersLocked() {
-    std::vector<std::pair<std::wstring, long long>> need;
-    for (const Entry& e : bookmarks) if (!e.parent.empty()) need.emplace_back(e.parent, e.time);
-    for (const auto& p : need) EnsureFolderLocked(p.first, p.second);
-}
-
-std::string HtmlEsc(const std::wstring& w) {
-    std::string o;
-    for (char c : Utf8(w)) {
-        switch (c) {
-        case '&': o += "&amp;"; break;
-        case '<': o += "&lt;"; break;
-        case '>': o += "&gt;"; break;
-        case '"': o += "&quot;"; break;
-        default: o += c;
-        }
-    }
-    return o;
-}
-
-void AppendCodePoint(std::wstring& out, unsigned cp) {
-    if (cp == 0 || cp > 0x10FFFF) return;
-    if (cp <= 0xFFFF) { out += (wchar_t)cp; return; }
-    cp -= 0x10000;
-    out += (wchar_t)(0xD800 + (cp >> 10));
-    out += (wchar_t)(0xDC00 + (cp & 0x3FF));
-}
-
-std::wstring HtmlUnesc(const std::wstring& s) {
-    std::wstring out;
-    out.reserve(s.size());
-    for (size_t i = 0; i < s.size(); i++) {
-        if (s[i] != L'&') { out += s[i]; continue; }
-        size_t semi = s.find(L';', i + 1);
-        if (semi == std::wstring::npos || semi - i > 12) { out += s[i]; continue; }
-        std::wstring ent = s.substr(i + 1, semi - i - 1);
-        std::wstring low = Lower(ent);
-        if (low == L"amp") out += L'&';
-        else if (low == L"lt") out += L'<';
-        else if (low == L"gt") out += L'>';
-        else if (low == L"quot") out += L'"';
-        else if (low == L"apos") out += L'\'';
-        else if (low == L"nbsp") out += L' ';
-        else if (!ent.empty() && ent[0] == L'#') {
-            unsigned cp = 0;
-            if (ent.size() > 2 && (ent[1] == L'x' || ent[1] == L'X')) cp = (unsigned)wcstoul(ent.c_str() + 2, nullptr, 16);
-            else cp = (unsigned)wcstoul(ent.c_str() + 1, nullptr, 10);
-            AppendCodePoint(out, cp);
-        } else {
-            out += s[i];
-            continue;
-        }
-        i = semi;
-    }
-    return out;
-}
-
-std::wstring DecodeHtmlBytes(const std::string& raw) {
-    if (raw.size() >= 2 && (unsigned char)raw[0] == 0xFF && (unsigned char)raw[1] == 0xFE) {
-        std::wstring w((raw.size() - 2) / 2, L'\0');
-        memcpy(w.data(), raw.data() + 2, w.size() * 2);
-        return w;
-    }
-    if (raw.size() >= 2 && (unsigned char)raw[0] == 0xFE && (unsigned char)raw[1] == 0xFF) {
-        size_t n = (raw.size() - 2) / 2;
-        std::wstring w(n, L'\0');
-        for (size_t i = 0; i < n; i++) w[i] = ((unsigned char)raw[2 + i * 2] << 8) | (unsigned char)raw[3 + i * 2];
-        return w;
-    }
-    size_t off = (raw.size() >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF) ? 3 : 0;
-    return Wide(raw.substr(off));
-}
-
-std::wstring HtmlAttr(const std::wstring& tag, const wchar_t* name) {
-    std::wstring low = Lower(tag);
-    std::wstring key = Lower(name) + L"=";
-    size_t pos = 0;
-    while (pos < low.size()) {
-        size_t p = low.find(key, pos);
-        if (p == std::wstring::npos) return {};
-        if (p > 0 && iswalnum(low[p - 1])) { pos = p + 1; continue; }
-        size_t v = p + key.size();
-        while (v < tag.size() && iswspace(tag[v])) v++;
-        if (v >= tag.size()) return {};
-        if (tag[v] == L'"' || tag[v] == L'\'') {
-            wchar_t q = tag[v++];
-            size_t e = tag.find(q, v);
-            if (e == std::wstring::npos) return {};
-            return HtmlUnesc(tag.substr(v, e - v));
-        }
-        size_t e = v;
-        while (e < tag.size() && !iswspace(tag[e]) && tag[e] != L'>') e++;
-        return HtmlUnesc(tag.substr(v, e - v));
-    }
-    return {};
-}
-
-std::wstring StripTags(const std::wstring& html) {
-    std::wstring out;
-    bool inTag = false;
-    for (wchar_t c : html) {
-        if (c == L'<') inTag = true;
-        else if (c == L'>') inTag = false;
-        else if (!inTag) out += c;
-    }
-    return TrimW(HtmlUnesc(out));
-}
-
-template <class C> void ReadFile(files::Saved& file, C& out, bool isBookmarks = false) {
+void ReadHistory(files::Saved& file) {
     std::string data;
     if (file.Load(data) != files::Saved::State::Read) return;
     size_t pos = 0;
@@ -321,58 +88,30 @@ template <class C> void ReadFile(files::Saved& file, C& out, bool isBookmarks = 
         if (line.empty()) continue;
         size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
         if (t2 == std::string::npos) { file.Unrecognised(); continue; }
-        size_t t3 = isBookmarks ? line.find('\t', t2 + 1) : std::string::npos;
         Entry e;
         e.time = _atoi64(line.substr(0, t1).c_str());
         e.url = Unesc(line.substr(t1 + 1, t2 - t1 - 1));
-        e.title = Unesc(t3 == std::string::npos ? line.substr(t2 + 1) : line.substr(t2 + 1, t3 - t2 - 1));
-        if (t3 != std::string::npos) e.parent = CleanParentPath(Unesc(line.substr(t3 + 1)));
-        if (isBookmarks && e.url == L"folder://") {
-            e.folder = true;
-            e.url.clear();
-            e.title = CleanFolderName(e.title);
-            if (e.title.empty() || e.time <= 0) { file.Unrecognised(); continue; }
-        } else if (e.url.empty() || e.time <= 0) { file.Unrecognised(); continue; }
+        e.title = Unesc(line.substr(t2 + 1));
+        if (e.url.empty() || e.time <= 0) { file.Unrecognised(); continue; }
         e.id = nextId++;
-        out.push_back(std::move(e));
+        history.push_back(std::move(e));
     }
 }
 
-template <class C> bool WriteFile(files::Saved& file, const C& items) {
+bool WriteHistory(files::Saved& file, const std::deque<Entry>& items) {
     std::string data;
     for (const Entry& e : items) {
-        data += std::to_string(e.time) + '\t' + (e.folder ? "folder://" : Esc(e.url)) + '\t' + Esc(e.title);
-        if (!e.parent.empty()) data += '\t' + Esc(e.parent);
+        data += std::to_string(e.time) + '\t' + Esc(e.url) + '\t' + Esc(e.title);
         data += '\n';
     }
     return file.Save(data);
 }
 
-bool SafeUrl(const std::wstring& url) {
-    std::wstring l = Lower(url);
-    return l.rfind(L"http://", 0) == 0 || l.rfind(L"https://", 0) == 0 || l.rfind(L"file:///", 0) == 0;
-}
-
-// Case-insensitive search; needleLower must already be lower case.
-bool ContainsI(const std::wstring& hay, const std::wstring& needleLower) {
-    if (needleLower.empty()) return true;
-    if (hay.size() < needleLower.size()) return false;
-    for (size_t i = 0; i + needleLower.size() <= hay.size(); i++) {
-        size_t j = 0;
-        while (j < needleLower.size() && (wchar_t)towlower(hay[i + j]) == needleLower[j]) j++;
-        if (j == needleLower.size()) return true;
-    }
-    return false;
-}
-
-// Lower case, without the scheme, a leading "www." and trailing slashes: "github.com/user".
-std::wstring Bare(const std::wstring& url) {
-    std::wstring s = Lower(url);
-    size_t p = s.find(L"://");
-    if (p != std::wstring::npos && p < 12) s.erase(0, p + 3);
-    if (s.rfind(L"www.", 0) == 0) s.erase(0, 4);
-    while (!s.empty() && s.back() == L'/') s.pop_back();
-    return s;
+void ReadBookmarkList(files::Saved& file) {
+    std::string data;
+    if (file.Load(data) != files::Saved::State::Read) return;
+    if (!bms.Parse(data)) file.Unrecognised();
+    bms.EnsureFolders();
 }
 
 // downloads.txt: time TAB url TAB name TAB path TAB total TAB state
@@ -439,13 +178,12 @@ void Load(const std::wstring& dir) {
     histFile = dir + L"\\history.txt";
     bmFile = dir + L"\\bookmarks.txt";
     dlFile = dir + L"\\downloads.txt";
-    history.clear(); bookmarks.clear(); downloads.clear();
+    history.clear(); bms.Clear(); downloads.clear();
     histSaved = files::Saved(histFile, MAX_LIST_FILE);
     bmSaved = files::Saved(bmFile, MAX_LIST_FILE);
     dlSaved = files::Saved(dlFile, MAX_DOWNLOADS_FILE);
-    ReadFile(histSaved, history);
-    ReadFile(bmSaved, bookmarks, true);
-    EnsureAllFoldersLocked();
+    ReadHistory(histSaved);
+    ReadBookmarkList(bmSaved);
     ReadDownloads(dlSaved);
     long long cutoff = UnixMs() - HISTORY_DAYS * 24 * 60 * 60 * 1000;
     size_t before = history.size();
@@ -459,20 +197,19 @@ void LoadBookmarksReadOnly(const std::wstring& dir) {
     Excl x;
     incognito = true;
     histFile.clear(); bmFile.clear(); dlFile.clear();   // SaveIfDirty() writes nothing without a file name
-    history.clear(); bookmarks.clear(); downloads.clear();
+    history.clear(); bms.Clear(); downloads.clear();
     files::Saved onlyRead(dir + L"\\bookmarks.txt", MAX_LIST_FILE);
-    ReadFile(onlyRead, bookmarks, true);
-    EnsureAllFoldersLocked();
+    ReadBookmarkList(onlyRead);
 }
 
 bool SaveIfDirty() {
-    std::deque<Entry> h; std::vector<Entry> b; std::vector<Download> dl;
+    std::deque<Entry> h; std::string b; std::vector<Download> dl;
     bool wantH, wantB, wantD;
     {
         Excl x;
         wantH = histDirty; wantB = bmDirty; wantD = dlDirty;
         if (wantH) h = history;
-        if (wantB) b = bookmarks;
+        if (wantB) b = bms.Serialize();
         if (wantD) dl = downloads;
         histDirty = bmDirty = dlDirty = false;
     }
@@ -483,17 +220,17 @@ bool SaveIfDirty() {
     }
     if (wantH && !histFile.empty()) {
         CreateDirectoryW(histFile.substr(0, histFile.find_last_of(L'\\')).c_str(), nullptr);
-        if (!WriteFile(histSaved, h)) { ok = false; Excl x; histDirty = true; }
+        if (!WriteHistory(histSaved, h)) { ok = false; Excl x; histDirty = true; }
     }
     if (wantB && !bmFile.empty()) {
         CreateDirectoryW(bmFile.substr(0, bmFile.find_last_of(L'\\')).c_str(), nullptr);
-        if (!WriteFile(bmSaved, b)) { ok = false; Excl x; bmDirty = true; }
+        if (!bmSaved.Save(b)) { ok = false; Excl x; bmDirty = true; }
     }
     return ok;
 }
 
 bool Recordable(const std::wstring& url) {
-    return SafeUrl(url) && Lower(url).rfind(L"https://neonnet.ui/", 0) != 0 && url.size() < 8192;
+    return bookmarks::Recordable(url);
 }
 
 long long Visit(long long prevId, const std::wstring& url) {
@@ -582,65 +319,30 @@ void ClearHistory() {
 
 long long FindBookmark(const std::wstring& url) {
     Shared s;
-    for (const Entry& e : bookmarks) if (!e.folder && e.url == url) return e.id;
-    return 0;
+    return bms.Find(url);
 }
 
 long long AddBookmark(const std::wstring& url, const std::wstring& title, const std::wstring& parent) {
-    if (incognito || !Recordable(url)) return 0;
-    std::wstring p = CleanParentPath(parent);
+    if (incognito) return 0;
     Excl x;
-    if (p.empty()) {
-        for (const Entry& e : bookmarks) if (!e.folder && e.url == url) return e.id;
-    } else {
-        for (const Entry& e : bookmarks) if (!e.folder && e.url == url && Lower(e.parent) == Lower(p)) return e.id;
-    }
-    EnsureFolderLocked(p, UnixMs());
-    Entry e; e.id = nextId++; e.time = UnixMs(); e.url = url;
-    e.title = Clean(title.empty() ? url : title, 500);
-    e.parent = p;
-    bookmarks.push_back(std::move(e));
-    bmDirty = true;
-    return bookmarks.back().id;
+    size_t before = bms.Size();
+    long long id = bms.Add(url, title, parent, UnixMs());
+    if (bms.Size() != before) bmDirty = true;
+    return id;
 }
 
 long long AddFolder(const std::wstring& name, const std::wstring& parent) {
     if (incognito) return 0;
-    std::wstring n = CleanFolderName(name);
-    std::wstring p = CleanParentPath(parent);
-    if (n.empty()) return 0;
     Excl x;
-    if (FolderExistsLocked(p, n)) return 0;
-    EnsureFolderLocked(p, UnixMs());
-    Entry f;
-    f.id = nextId++; f.time = UnixMs(); f.folder = true;
-    f.title = n; f.parent = p;
-    bookmarks.push_back(std::move(f));
-    bmDirty = true;
-    return bookmarks.back().id;
+    long long id = bms.AddFolder(name, parent, UnixMs());
+    if (id) bmDirty = true;
+    return id;
 }
 
 bool DeleteBookmark(long long id) {
     Excl x;
     if (incognito) return false;
-    for (size_t i = 0; i < bookmarks.size(); i++) {
-        if (bookmarks[i].id != id) continue;
-        if (!bookmarks[i].folder) {
-            bookmarks.erase(bookmarks.begin() + i);
-            bmDirty = true;
-            return true;
-        }
-        std::wstring path = JoinPath(bookmarks[i].parent, bookmarks[i].title);
-        std::wstring prefix = Lower(path) + L"/";
-        std::wstring lowPath = Lower(path);
-        bookmarks.erase(std::remove_if(bookmarks.begin(), bookmarks.end(), [&](const Entry& e) {
-            if (e.id == id) return true;
-            std::wstring ep = Lower(e.parent);
-            return ep == lowPath || ep.rfind(prefix, 0) == 0;
-        }), bookmarks.end());
-        bmDirty = true;
-        return true;
-    }
+    if (bms.Delete(id)) { bmDirty = true; return true; }
     return false;
 }
 
@@ -648,40 +350,8 @@ bool EditBookmark(long long id, const std::wstring& title, const std::wstring& u
                   const std::wstring& parent, bool updateParent) {
     if (incognito) return false;
     Excl x;
-    size_t idx = bookmarks.size();
-    for (size_t i = 0; i < bookmarks.size(); i++) if (bookmarks[i].id == id) { idx = i; break; }
-    if (idx == bookmarks.size()) return false;
-
-    std::wstring targetParent = updateParent ? CleanParentPath(parent) : bookmarks[idx].parent;
-    if (bookmarks[idx].folder) {
-        std::wstring newName = CleanFolderName(title);
-        if (newName.empty()) return false;
-        std::wstring oldPath = JoinPath(bookmarks[idx].parent, bookmarks[idx].title);
-        std::wstring lowOld = Lower(oldPath), lowTarget = Lower(targetParent);
-        if (lowTarget == lowOld || lowTarget.rfind(lowOld + L"/", 0) == 0) return false;
-        if (FolderExistsLocked(targetParent, newName, id)) return false;
-        EnsureFolderLocked(targetParent, UnixMs());
-        bookmarks[idx].title = newName;
-        bookmarks[idx].parent = targetParent;
-        std::wstring newPath = JoinPath(targetParent, newName);
-        if (newPath != oldPath) {
-            std::wstring oldPrefix = lowOld + L"/";
-            for (Entry& e : bookmarks) {
-                std::wstring ep = Lower(e.parent);
-                if (ep == lowOld) e.parent = newPath;
-                else if (ep.rfind(oldPrefix, 0) == 0) e.parent = newPath + e.parent.substr(oldPath.size());
-            }
-        }
-        bmDirty = true;
-        return true;
-    }
-    if (!Recordable(url)) return false;
-    EnsureFolderLocked(targetParent, UnixMs());
-    bookmarks[idx].title = Clean(title.empty() ? url : title, 500);
-    bookmarks[idx].url = url;
-    bookmarks[idx].parent = targetParent;
-    bmDirty = true;
-    return true;
+    if (bms.Edit(id, title, url, parent, updateParent, UnixMs())) { bmDirty = true; return true; }
+    return false;
 }
 
 bool EditBookmark(long long id, const std::wstring& title, const std::wstring& url) {
@@ -689,250 +359,50 @@ bool EditBookmark(long long id, const std::wstring& title, const std::wstring& u
 }
 
 std::string BookmarksJson() {
-    std::string o = "[";
     Shared s;
-    for (size_t i = 0; i < bookmarks.size(); i++) {
-        if (i) o += ',';
-        EntryJson(o, bookmarks[i]);
-    }
-    return o + "]";
+    return bms.Json();
 }
 
 std::string BookmarksBarJson(const std::wstring& parent) {
-    std::wstring p = Lower(CleanParentPath(parent));
-    std::string o = "[";
-    bool first = true;
     Shared s;
-    for (const Entry& e : bookmarks) {
-        if (Lower(e.parent) != p) continue;
-        if (!first) o += ',';
-        first = false;
-        o += "{\"id\":" + std::to_string(e.id) + ",\"folder\":" + (e.folder ? "true" : "false") +
-             ",\"title\":";
-        Json(o, e.title);
-        o += ",\"url\":";
-        Json(o, e.url);
-        o += ",\"path\":";
-        Json(o, e.folder ? JoinPath(e.parent, e.title) : L"");
-        o += '}';
-    }
-    return o + "]";
-}
-
-static void ExportFolderHtml(std::string& o, const std::vector<Entry>& all, const std::wstring& parent, int depth) {
-    std::string pad(depth * 4, ' ');
-    std::wstring lowP = Lower(parent);
-    for (const Entry& e : all) {
-        if (Lower(e.parent) != lowP) continue;
-        std::string sec = std::to_string(std::max(0LL, e.time / 1000));
-        if (e.folder) {
-            o += pad + "<DT><H3 ADD_DATE=\"" + sec + "\" LAST_MODIFIED=\"" + sec + "\">" + HtmlEsc(e.title) + "</H3>\n";
-            o += pad + "<DL><p>\n";
-            ExportFolderHtml(o, all, JoinPath(e.parent, e.title), depth + 1);
-            o += pad + "</DL><p>\n";
-        } else {
-            o += pad + "<DT><A HREF=\"" + HtmlEsc(e.url) + "\" ADD_DATE=\"" + sec + "\">" + HtmlEsc(e.title.empty() ? e.url : e.title) + "</A>\n";
-        }
-    }
+    return bms.BarJson(parent);
 }
 
 std::string ExportBookmarksHtml() {
-    std::vector<Entry> snap;
-    {
-        Shared s;
-        snap = bookmarks;
-    }
-    std::string now = std::to_string(std::max(0LL, UnixMs() / 1000));
-    std::string o =
-        "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n"
-        "<!-- This is an automatically generated file.\n"
-        "     It will be read and overwritten.\n"
-        "     DO NOT EDIT! -->\n"
-        "<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n"
-        "<TITLE>Bookmarks</TITLE>\n"
-        "<H1>Bookmarks</H1>\n"
-        "<DL><p>\n"
-        "    <DT><H3 ADD_DATE=\"" + now + "\" LAST_MODIFIED=\"" + now + "\" PERSONAL_TOOLBAR_FOLDER=\"true\">Bookmarks bar</H3>\n"
-        "    <DL><p>\n";
-    ExportFolderHtml(o, snap, L"", 2);
-    o += "    </DL><p>\n</DL><p>\n";
-    return o;
+    Shared s;
+    return bms.ExportHtml(UnixMs());
 }
 
 bool ImportBookmarksHtml(const std::string& html, int& addedBookmarks, int& addedFolders) {
     addedBookmarks = 0; addedFolders = 0;
     if (incognito) return false;
-    std::wstring w = DecodeHtmlBytes(html);
-    if (w.empty()) return false;
-
-    std::vector<std::wstring> stack;
-    std::wstring pendingFolder;
-    bool pendingToolbar = false;
-    long long pendingTime = 0;
-    long long now = UnixMs();
-
     Excl x;
-    auto hasBookmark = [&](const std::wstring& url, const std::wstring& parent) {
-        std::wstring lowP = Lower(parent);
-        for (const Entry& e : bookmarks) if (!e.folder && e.url == url && Lower(e.parent) == lowP) return true;
-        return false;
-    };
-
-    for (size_t i = 0; i < w.size();) {
-        size_t lt = w.find(L'<', i);
-        if (lt == std::wstring::npos) break;
-        size_t gt = w.find(L'>', lt + 1);
-        if (gt == std::wstring::npos) break;
-        std::wstring tag = w.substr(lt + 1, gt - lt - 1);
-        i = gt + 1;
-
-        size_t n0 = 0;
-        while (n0 < tag.size() && iswspace(tag[n0])) n0++;
-        size_t n1 = n0;
-        while (n1 < tag.size() && !iswspace(tag[n1]) && tag[n1] != L'/') n1++;
-        std::wstring name = Lower(tag.substr(n0, n1 - n0));
-        if (name.empty() && n0 < tag.size() && tag[n0] == L'/') {
-            n1 = n0 + 1;
-            while (n1 < tag.size() && !iswspace(tag[n1])) n1++;
-            name = Lower(tag.substr(n0, n1 - n0));
-        }
-
-        if (name == L"h3") {
-            size_t close = std::wstring::npos;
-            for (size_t p = i; (p = w.find(L'<', p)) != std::wstring::npos; p++) {
-                if (p + 4 < w.size() && Lower(w.substr(p, 4)) == L"</h3") { close = p; break; }
-            }
-            if (close != std::wstring::npos) {
-                pendingFolder = CleanFolderName(StripTags(w.substr(i, close - i)));
-                pendingToolbar = Lower(HtmlAttr(tag, L"PERSONAL_TOOLBAR_FOLDER")) == L"true";
-                long long sec = _wtoi64(HtmlAttr(tag, L"ADD_DATE").c_str());
-                pendingTime = sec > 0 ? sec * 1000 : now;
-                size_t endGt = w.find(L'>', close);
-                if (endGt != std::wstring::npos) i = endGt + 1;
-            }
-        } else if (name == L"dl") {
-            std::wstring cur = stack.empty() ? L"" : stack.back();
-            if (!pendingFolder.empty()) {
-                // Top-level PERSONAL_TOOLBAR_FOLDER maps directly to NeonNet's Bookmarks bar (root)
-                if (pendingToolbar && cur.empty()) {
-                    stack.push_back(L"");
-                } else {
-                    std::wstring nextPath = JoinPath(cur, pendingFolder);
-                    addedFolders += EnsureFolderLocked(nextPath, pendingTime);
-                    stack.push_back(nextPath);
-                }
-                pendingFolder.clear();
-                pendingToolbar = false;
-            } else {
-                stack.push_back(cur);
-            }
-        } else if (name == L"/dl") {
-            if (!stack.empty()) stack.pop_back();
-            pendingFolder.clear();
-            pendingToolbar = false;
-        } else if (name == L"a") {
-            size_t close = std::wstring::npos;
-            for (size_t p = i; (p = w.find(L'<', p)) != std::wstring::npos; p++) {
-                if (p + 3 < w.size() && Lower(w.substr(p, 3)) == L"</a") { close = p; break; }
-            }
-            if (close != std::wstring::npos) {
-                std::wstring href = TrimW(HtmlAttr(tag, L"href"));
-                std::wstring title = StripTags(w.substr(i, close - i));
-                long long sec = _wtoi64(HtmlAttr(tag, L"ADD_DATE").c_str());
-                long long tm = sec > 0 ? sec * 1000 : now;
-                std::wstring cur = stack.empty() ? L"" : stack.back();
-                if (Recordable(href) && !hasBookmark(href, cur)) {
-                    addedFolders += EnsureFolderLocked(cur, tm);
-                    Entry e; e.id = nextId++; e.time = tm; e.url = href;
-                    e.title = Clean(title.empty() ? href : title, 500);
-                    e.parent = cur;
-                    bookmarks.push_back(std::move(e));
-                    addedBookmarks++;
-                }
-                size_t endGt = w.find(L'>', close);
-                if (endGt != std::wstring::npos) i = endGt + 1;
-            }
-        }
-    }
+    bool ok = bms.ImportHtml(html, UnixMs(), addedBookmarks, addedFolders);
     if (addedBookmarks > 0 || addedFolders > 0) bmDirty = true;
-    return true;
+    return ok;
 }
 
 // Address bar suggestions: bookmarks and history entries that contain every word of the
-// query in their address or title, one row per address, best first. The score favours an
-// address that starts with the typed text, then bookmarks, then pages visited often and lately.
+// query in their address or title, one row per address, best first. suggest.cpp ranks them.
 std::string SuggestJson(const std::wstring& query, size_t limit) {
-    std::vector<std::wstring> tokens;
+    std::vector<suggest::Item> bmItems, histItems;
     {
-        std::wstring q = Lower(query), cur;
-        for (wchar_t c : q) {
-            if (c == L' ' || c == L'\t') { if (!cur.empty()) { tokens.push_back(cur); cur.clear(); } }
-            else cur += c;
-        }
-        if (!cur.empty()) tokens.push_back(cur);
+        Shared s;
+        for (const bookmarks::Item& e : bms.Items())
+            if (!e.folder) bmItems.push_back({ e.url, e.title, 0 });
+        for (const Entry& e : history) histItems.push_back({ e.url, e.title, e.time });
     }
-    if (tokens.empty() || tokens.size() > 5 || query.size() > 200) return "[]";
-    std::wstring typed = Bare(query);
-
-    struct Cand { std::wstring url, title; bool bookmark = false; int count = 0; long long last = 0; double score = 0; };
-    std::vector<Cand> cands;
-    std::unordered_map<std::wstring, size_t> index;
-    auto matches = [&](const std::wstring& url, const std::wstring& title) {
-        for (const auto& t : tokens) if (!ContainsI(url, t) && !ContainsI(title, t)) return false;
-        return true;
-    };
-    auto slot = [&](const std::wstring& url) -> Cand& {
-        std::wstring key = url;
-        while (!key.empty() && key.back() == L'/') key.pop_back();
-        auto it = index.find(key);
-        if (it != index.end()) return cands[it->second];
-        index[key] = cands.size();
-        cands.emplace_back();
-        cands.back().url = url;
-        return cands.back();
-    };
-
-    Shared s;
-    for (const Entry& e : bookmarks) {
-        if (e.folder || !matches(e.url, e.title)) continue;
-        Cand& c = slot(e.url);
-        c.bookmark = true;
-        if (!e.title.empty()) c.title = e.title;
-    }
-    for (const Entry& e : history) {
-        if (!matches(e.url, e.title)) continue;
-        Cand& c = slot(e.url);
-        c.count++;
-        if (e.time > c.last) { c.last = e.time; if (!e.title.empty() && c.title.empty()) c.title = e.title; }
-    }
-
-    long long now = UnixMs();
-    for (Cand& c : cands) {
-        std::wstring bare = Bare(c.url);
-        std::wstring host = bare.substr(0, bare.find(L'/'));
-        double sc = 0;
-        if (!typed.empty() && bare.rfind(typed, 0) == 0) sc += 60;
-        else if (host.rfind(tokens[0], 0) == 0) sc += 45;
-        else if (host.find(tokens[0]) != std::wstring::npos) sc += 25;
-        std::wstring spaced = L" " + c.title;
-        for (const auto& t : tokens) if (ContainsI(spaced, L" " + t)) { sc += 8; break; }
-        if (c.bookmark) sc += 25;
-        sc += std::min(c.count, 25) * 1.2;
-        if (c.last > 0) sc += 20.0 * std::exp(-((now - c.last) / 86400000.0) / 10.0);
-        c.score = sc;
-    }
-    size_t n = std::min(limit, cands.size());
-    std::partial_sort(cands.begin(), cands.begin() + n, cands.end(), [](const Cand& a, const Cand& b) { return a.score > b.score; });
+    std::vector<suggest::Hit> hits = suggest::Rank(query, limit, bmItems, histItems, UnixMs());
 
     std::string o = "[";
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < hits.size(); i++) {
         if (i) o += ',';
         o += "{\"bookmark\":";
-        o += cands[i].bookmark ? "true" : "false";
+        o += hits[i].bookmark ? "true" : "false";
         o += ",\"url\":";
-        Json(o, cands[i].url);
+        Json(o, hits[i].url);
         o += ",\"title\":";
-        Json(o, cands[i].title);
+        Json(o, hits[i].title);
         o += '}';
     }
     return o + "]";

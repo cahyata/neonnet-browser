@@ -226,6 +226,9 @@ void CommandsTests();   // commands_test.cpp
 void RequestsTests();   // requests_test.cpp
 void DownloadsTests();  // downloads_test.cpp
 void FilesTests();   // files_test.cpp
+void BookmarksTests();   // bookmarks_test.cpp
+void ListTextTests();    // listtext_test.cpp
+void SuggestTests();     // suggest_test.cpp
 void ProxiesTests();   // proxies_test.cpp
 void PasswordsTests();   // passwords_test.cpp
 void PermissionsTests();   // permissions_test.cpp
@@ -266,6 +269,9 @@ int main() {
     RequestsTests();
     DownloadsTests();
     FilesTests();
+    BookmarksTests();
+    ListTextTests();
+    SuggestTests();
     ProxiesTests();
     PasswordsTests();
     PermissionsTests();
