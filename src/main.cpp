@@ -6814,7 +6814,9 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
         incogMutex = CreateMutexW(nullptr, FALSE, L"Local\\NeonNetIncognitoSession");
         incogOwner = incogMutex && GetLastError() != ERROR_ALREADY_EXISTS;
     }
-    if (g.incognito ? incogOwner : firstInstance) {
+    // the first process of its kind (normal or incognito) owns the profile; a later one hands its URL over and exits
+    const bool ownsProfile = g.incognito ? incogOwner : firstInstance;
+    if (ownsProfile) {
         std::thread([] { PrefetchCefRuntime(); }).detach();
     }
     LoadSettings();
@@ -6896,7 +6898,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
         if (!restored) ShowWindow(g.hwnd, nShow == SW_HIDE ? SW_SHOWNORMAL : nShow);
         UpdateWindow(g.hwnd);
     };
-    if (g.incognito ? incogOwner : firstInstance) showMainWindow();
+    if (ownsProfile) showMainWindow();
 
     if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
         // another NeonNet already owns the profile; it got our URL via OnAlreadyRunningAppRelaunch
