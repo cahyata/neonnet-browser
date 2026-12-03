@@ -239,6 +239,7 @@ void ClearingTests();   // clearing_test.cpp
 void PerfPanelTests();   // perfpanel_test.cpp
 void ReactionsTests();   // reactions_test.cpp
 void ProxyconnTests();   // proxyconn_test.cpp
+void PwcaptureTests();   // pwcapture_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
 void CtxMenuTests();   // ctxmenu_test.cpp
 void UpdStateTests();   // updstate_test.cpp
@@ -276,6 +277,7 @@ int main() {
     PerfPanelTests();
     ReactionsTests();
     ProxyconnTests();
+    PwcaptureTests();
     PageEffectsTests();
     CtxMenuTests();
     UpdStateTests();

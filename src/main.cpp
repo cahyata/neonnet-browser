@@ -59,6 +59,7 @@
 #include "newtab.h"
 #include "permissions.h"
 #include "passwords.h"
+#include "pwcapture.h"
 #include "proxies.h"
 #include "proxyconn.h"
 #include "secrets.h"
@@ -163,9 +164,6 @@ struct UpdateMsg {
 enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
        MENU_VIEW_SOURCE, MENU_OPEN_IMAGE_TAB, MENU_OPEN_LINK_INCOGNITO, MENU_SEARCH_SELECTION, MENU_COPY_CLEAN_LINK };
 
-// A login the user just sent, waiting to see whether it worked before NeonNet offers to save it.
-struct PwPending { std::wstring origin, user, pass; ULONGLONG at = 0; };
-
 // A tab's page and everything about it. Its id, its workspace and whether it is pinned are the
 // strip's to say (tabs::Entry, see tabs.h).
 struct Tab : tabs::Entry {
@@ -196,7 +194,7 @@ struct Tab : tabs::Entry {
     bool dirty = false;            // a text field on the page holds text the user typed: do not unload it
     bool netEnabled = false;       // DevTools Network.enable sent to this browser
     int netLimitKB = -1;           // download cap currently applied in KB/s (-1 = unlimited)
-    PwPending pw;
+    pwcapture::Pending pw;   // a login just sent, until the page says whether it worked
     webrules::HttpsUpgrade upgrade;   // HTTPS-only mode: the https address being tried instead of an http one
     std::wstring icon;             // address of the page's favicon (http/https), shown in the tab strip
     bool readerMode = false;       // reader mode overlay active on this tab
@@ -2384,6 +2382,20 @@ static ctxmenu::Facts MenuFacts(CefRefPtr<CefContextMenuParams> params) {
     return facts;
 }
 
+// The window as pwcapture sees it: the saved logins, the setting and the clock.
+struct PwHost final : pwcapture::Host {
+    std::vector<std::wstring> Users(const std::wstring& origin) override { return passwords::Users(origin); }
+    bool Find(const std::wstring& origin, const std::wstring& user, std::wstring& pass) override {
+        return passwords::Find(origin, user, pass);
+    }
+    bool Never(const std::wstring& origin) override { return passwords::Never(origin); }
+    bool Same(const std::wstring& origin, const std::wstring& user, const std::wstring& pass) override {
+        return passwords::Same(origin, user, pass);
+    }
+    bool SavePasswordsOn() override { return On(Setting::SavePasswords); }
+    unsigned long long NowMs() override { return GetTickCount64(); }
+};
+
 class Client : public CefClient, public CefLifeSpanHandler, public CefDisplayHandler, public CefLoadHandler,
                public CefKeyboardHandler, public CefDownloadHandler, public CefContextMenuHandler,
                public CefRequestHandler, public CefFindHandler, public CefJSDialogHandler, public CefPermissionHandler,
@@ -2889,49 +2901,39 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         Tab* t = TabOf(browser);   // there is one: only a tab may use passwords
         const std::wstring origin = OriginOf(from.url);
         if (origin.empty()) return;
-        std::string kind = a->GetString(0);
-        auto reply = [&](const char* k, const std::wstring& x) {
-            CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("nn.pw");
-            CefRefPtr<CefListValue> l = m->GetArgumentList();
-            l->SetString(0, k); l->SetString(1, x); l->SetString(2, std::wstring());
-            return m;
-        };
-        auto wipe = [](PwPending& p) { if (!p.pass.empty()) SecureZeroMemory(&p.pass[0], p.pass.size() * sizeof(wchar_t)); p = PwPending(); };
-        auto ask = [&]() {
-            if (t->pw.origin.empty() || GetTickCount64() - t->pw.at > 25000) { wipe(t->pw); return; }
-            auto* r = new DlgReq;
-            r->kind = DlgReq::PWSAVE; r->tabId = t->id(); r->origin = t->pw.origin; r->defText = t->pw.user; r->secret = t->pw.pass;
-            wipe(t->pw);
-            if (!QueueDialog(r)) {}   // QueueDialog deletes r when it fails
-        };
-        if (kind == "list") {
-            std::vector<std::wstring> users = passwords::Users(origin);
-            if (users.empty()) return;
-            std::wstring j = L"[";
-            for (size_t i = 0; i < users.size(); i++) { if (i) j += L","; j += JsonStr(users[i]); }
-            frame->SendProcessMessage(PID_RENDERER, reply("list", j + L"]"));
-        } else if (kind == "get") {
-            std::wstring user = a->GetString(1).ToWString(), pass;
-            if (!passwords::Find(origin, user, pass)) return;
-            CefRefPtr<CefProcessMessage> m = reply("fill", user);
-            m->GetArgumentList()->SetString(2, pass);
-            frame->SendProcessMessage(PID_RENDERER, m);
-            SecureZeroMemory(&pass[0], pass.size() * sizeof(wchar_t));
-        } else if (kind == "submit") {
-            if (!On(Setting::SavePasswords) || passwords::Never(origin)) return;
+        const std::wstring kind = a->GetString(0).ToWString();
+        std::wstring arg1, arg2;
+        if (kind == L"get") {
+            arg1 = a->GetString(1).ToWString();
+        } else if (kind == L"submit") {
             CefRefPtr<CefValue> v = CefParseJSON(a->GetString(1), JSON_PARSER_RFC);
             if (!v || v->GetType() != VTYPE_DICTIONARY) return;
             CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-            std::wstring u = d->GetString("u").ToWString(), p = d->GetString("p").ToWString();
-            if (p.empty() || p.size() > 500 || u.size() > 300 || passwords::Same(origin, u, p)) return;
-            wipe(t->pw);
-            t->pw.origin = origin; t->pw.user = u; t->pw.pass = p; t->pw.at = GetTickCount64();
-        } else if (kind == "ok") {
-            ask();   // the login form went away on the same page
-        } else if (kind == "page") {
-            if (t->pw.origin.empty()) return;
-            if (a->GetString(1) == "0") ask(); else wipe(t->pw);   // a new page with no password field: the login worked
+            arg1 = d->GetString("u").ToWString(); arg2 = d->GetString("p").ToWString();
+        } else if (kind == L"page") {
+            arg1 = a->GetString(1).ToWString();
         }
+        PwHost host;
+        pwcapture::Result r = pwcapture::Handle(host, origin, kind, arg1, arg2, t->pw);
+        if (r.reply.kind == L"list") {
+            CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("nn.pw");
+            CefRefPtr<CefListValue> l = m->GetArgumentList();
+            l->SetString(0, "list"); l->SetString(1, r.reply.text); l->SetString(2, std::wstring());
+            frame->SendProcessMessage(PID_RENDERER, m);
+        } else if (r.reply.kind == L"fill") {
+            CefRefPtr<CefProcessMessage> m = CefProcessMessage::Create("nn.pw");
+            CefRefPtr<CefListValue> l = m->GetArgumentList();
+            l->SetString(0, "fill"); l->SetString(1, r.reply.user); l->SetString(2, r.reply.pass);
+            frame->SendProcessMessage(PID_RENDERER, m);
+        }
+        if (!r.reply.pass.empty()) SecureZeroMemory(&r.reply.pass[0], r.reply.pass.size() * sizeof(wchar_t));
+        if (!r.ask.origin.empty()) {
+            auto* req = new DlgReq;
+            req->kind = DlgReq::PWSAVE; req->tabId = t->id(); req->origin = r.ask.origin;
+            req->defText = r.ask.user; req->secret = r.ask.pass;
+            if (!QueueDialog(req)) {}   // QueueDialog deletes req when it fails
+        }
+        if (!r.ask.pass.empty()) SecureZeroMemory(&r.ask.pass[0], r.ask.pass.size() * sizeof(wchar_t));
     }
     // The renderer reports videos this build cannot play and sites that ask for DRM.
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefProcessId,
