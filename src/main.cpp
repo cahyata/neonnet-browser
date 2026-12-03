@@ -86,6 +86,7 @@
 #include "perfpanel.h"
 #include "crash.h"
 #include "userscripts.h"
+#include "winui.h"
 #include "browserreg.h"
 #include <windowsx.h>   // after CEF headers: its macros (GetFirstChild...) clash with cef_dom.h
 
@@ -284,10 +285,6 @@ struct App {
     std::wstring notice;   // the status bar notice
     // auto update (its state is in upd, see updstate.h)
     updstate::Machine upd{ APP_VERSION };
-    HWND toastHwnd = nullptr;
-    std::wstring toastText;
-    ULONGLONG toastShownAt = 0;
-    BYTE toastAlpha = 0;
     bool updRelaunch = false;
     std::atomic<bool> updCancel{ false };
     HANDLE updThread = nullptr;
@@ -304,6 +301,9 @@ using sites::HostPortKey;
 using sites::OriginOf;
 using sites::SiteOf;
 using sites::SplitUrl;
+using winui::MenuItem;
+using winui::DlgState;
+using winui::DlgField;
 
 // One of NeonNet's own pages, however the address is written. Web pages may not open them.
 static bool IsOwnPageAddress(const std::wstring& url) {
@@ -769,7 +769,7 @@ static void Place(CefRefPtr<CefBrowser> b, const RECT& r, bool visible, bool rai
     }
 }
 
-static void PositionToast();
+static winui::Env UiEnv();
 
 static void Layout() {
     if (!g.hwnd) return;
@@ -834,7 +834,7 @@ static void Layout() {
     }
     UpdateRegion();
     InvalidateRect(g.hwnd, nullptr, FALSE);
-    if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) PositionToast();
+    if (winui::ToastShown()) winui::PositionToast(UiEnv());
 }
 
 static void InvalidateStatus() { RECT s = StatusRect(); InvalidateRect(g.hwnd, &s, FALSE); }
@@ -1119,6 +1119,29 @@ static pageeffects::Snapshot PageEffectsNow() {
     s.smoothStep = settings::Number(Setting::SmoothStep);
     s.smoothTime = settings::Number(Setting::SmoothTime);
     return s;
+}
+
+// What the owner-drawn windows (menu, dialog, toast) take from the app.
+static winui::Env UiEnv() {
+    winui::Env e;
+    e.owner = g.hwnd;
+    e.inst = g.hmod;
+    e.closing = &g.closing;
+    e.scale = S;
+    e.contentRect = ContentRect;
+    e.scanlines = [] { return pageeffects::ScanlinesOn(PageEffectsNow()); };
+    e.reducedMotion = [] { return On(Setting::ReducedMotion); };
+    e.face = L"Consolas";
+    e.theme.bg = BgCol;
+    e.theme.menuBg = MenuBgCol;
+    e.theme.text = TextCol;
+    e.theme.muted = MutedCol;
+    e.theme.dim = DimCol;
+    e.theme.yellow = YellowCol;
+    e.theme.separator = SepCol;
+    e.theme.accent = Accent;
+    e.theme.secondary = SecondaryAccent;
+    return e;
 }
 
 static void RunUserscripts(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> frame, userscripts::RunAt phase) {
@@ -2045,13 +2068,6 @@ static void OpenDevTools(Tab* t, CefPoint at) {
     }
     t->browser->GetHost()->ShowDevTools(wi, new DevToolsClient(t->id()), CefBrowserSettings(), at);
 }
-
-// One row of a NeonNet-themed menu (the ≡ menu and the right-click menu; see RunMenu below).
-struct MenuItem {
-    int cmd = 0;              // 0 = separator
-    std::wstring text, keys;
-    bool disabled = false, checked = false;
-};
 
 // A right-click menu taken over from Chromium: its rows, and the callback that gets the choice.
 struct CtxMenu {
@@ -3793,7 +3809,7 @@ static DWORD WINAPI UpdateThread(LPVOID arg) {
     return 0;
 }
 
-static void ShowToast(const std::wstring& text);
+static void ShowToast(const std::wstring& text) { winui::ShowToast(UiEnv(), text); }
 
 static void ShowNotice(const std::wstring& text) {
     g.notice = text;
@@ -4743,665 +4759,6 @@ static bool HandleShortcutKey(bool ctrl, bool shift, bool alt, bool repeat, int 
     return false;
 }
 
-// ---------------------------------------------------------------------------
-// The ≡ menu: a popup window painted in the NeonNet theme (a native menu cannot be
-// recolored or given clipped corners). RunMenu() runs its own message loop, like
-// TrackPopupMenu, and returns the chosen command or 0.
-
-struct MenuState {
-    std::vector<MenuItem> items;
-    std::vector<RECT> rows;
-    HFONT font = nullptr;
-    int hot = -1, result = 0;
-    bool done = false, tracking = false;
-    std::wstring title = L"SYSTEM MENU";
-};
-
-static const COLORREF C_MENU_BG = RGB(0x0a, 0x04, 0x20);
-static const COLORREF C_TEXT = RGB(0xe8, 0xd8, 0xff);
-static const COLORREF C_DIM = RGB(0x4d, 0x3a, 0x73);
-static const COLORREF C_SEP = RGB(0x5c, 0x1c, 0x5e);
-static const int MENU_CUT_DIP = 10;
-static ULONGLONG g_menuClosedAt = 0;
-
-static bool Selectable(const MenuState& st, int i) {
-    return i >= 0 && i < (int)st.items.size() && st.items[i].cmd && !st.items[i].disabled;
-}
-
-static int MenuHit(const MenuState& st, POINT p) {
-    for (size_t i = 0; i < st.rows.size(); i++)
-        if (PtInRect(&st.rows[i], p) && Selectable(st, (int)i)) return (int)i;
-    return -1;
-}
-
-// Thin dark lines over the window, like the CRT effect of the rest of the UI.
-static void PaintScanlines(HDC mem, int w, int h) {
-    if (pageeffects::ScanlinesOn(PageEffectsNow())) {
-        BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), 1, 1, 1, 32, BI_RGB };
-        void* bits = nullptr;
-        HBITMAP dot = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        if (dot && bits) {
-            *(DWORD*)bits = 0x2E000000;   // black, alpha 0.18 (premultiplied)
-            HDC dd = CreateCompatibleDC(mem);
-            HGDIOBJ od = SelectObject(dd, dot);
-            BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
-            int step = std::max(3, S(3));
-            for (int y = 2; y < h; y += step) GdiAlphaBlend(mem, 0, y, w, 1, dd, 0, 0, 1, 1, bf);
-            SelectObject(dd, od); DeleteDC(dd);
-        }
-        if (dot) DeleteObject(dot);
-    }
-}
-
-static void PaintMenu(HWND hwnd, MenuState& st, HDC hdc) {
-    RECT rc; GetClientRect(hwnd, &rc);
-    int w = rc.right, h = rc.bottom, c = S(MENU_CUT_DIP);
-    HDC mem = CreateCompatibleDC(hdc);
-    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
-    HGDIOBJ oldBmp = SelectObject(mem, bmp);
-    HBRUSH bg = CreateSolidBrush(MenuBgCol()); FillRect(mem, &rc, bg); DeleteObject(bg);
-    SelectObject(mem, st.font);
-    SetBkMode(mem, TRANSPARENT);
-
-    // header
-    RECT hr{ S(14), S(6), w - S(14), S(26) };
-    SetTextColor(mem, YellowCol());
-    std::wstring head = L"> " + st.title;
-    DrawTextW(mem, head.c_str(), -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    for (size_t i = 0; i < st.items.size(); i++) {
-        const MenuItem& it = st.items[i];
-        RECT r = st.rows[i];
-        if (!it.cmd) {
-            HPEN pen = CreatePen(PS_SOLID, 1, SepCol());
-            HGDIOBJ op = SelectObject(mem, pen);
-            int y = (r.top + r.bottom) / 2;
-            MoveToEx(mem, r.left + S(10), y, nullptr); LineTo(mem, r.right - S(10), y);
-            SelectObject(mem, op); DeleteObject(pen);
-            continue;
-        }
-        bool hot = (int)i == st.hot;
-        if (hot) {
-            // highlighted row with a clipped right edge, like the tabs
-            RECT f{ r.left + S(4), r.top, r.right - S(4), r.bottom };
-            int k = S(7);
-            POINT pts[5] = { {f.left, f.top}, {f.right - k, f.top}, {f.right, f.top + k}, {f.right, f.bottom}, {f.left, f.bottom} };
-            HBRUSH hb = CreateSolidBrush(SecondaryAccent());
-            HRGN rg = CreatePolygonRgn(pts, 5, WINDING);
-            FillRgn(mem, rg, hb);
-            DeleteObject(rg); DeleteObject(hb);
-        }
-        COLORREF tc = it.disabled ? DimCol() : hot ? MenuBgCol() : TextCol();
-        COLORREF kc = it.disabled ? DimCol() : hot ? MenuBgCol() : MutedCol();
-        if (it.checked) {
-            RECT cr{ r.left + S(12), r.top, r.left + S(30), r.bottom };
-            SetTextColor(mem, hot ? MenuBgCol() : Accent());
-            DrawTextW(mem, L"\x25A0", -1, &cr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        }
-        RECT tr{ r.left + S(32), r.top, r.right - S(16), r.bottom };
-        SetTextColor(mem, tc);
-        DrawTextW(mem, it.text.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        SetTextColor(mem, kc);
-        DrawTextW(mem, it.keys.c_str(), -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    }
-
-    PaintScanlines(mem, w, h);
-
-    // frame: pink outline following the clipped corners (top-right and bottom-left)
-    HPEN pink = CreatePen(PS_SOLID, 1, Accent());
-    HGDIOBJ op = SelectObject(mem, pink);
-    POINT pts[7] = { {0, 0}, {w - c - 1, 0}, {w - 1, c}, {w - 1, h - 1}, {c, h - 1}, {0, h - c - 1}, {0, 0} };
-    Polyline(mem, pts, 7);
-    SelectObject(mem, op); DeleteObject(pink);
-
-    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, oldBmp); DeleteObject(bmp); DeleteDC(mem);
-}
-
-static void MenuMoveHot(HWND hwnd, MenuState& st, int dir) {
-    int n = (int)st.items.size();
-    int i = st.hot;
-    for (int k = 0; k < n; k++) {
-        i = (i < 0) ? (dir > 0 ? 0 : n - 1) : (i + dir + n) % n;
-        if (Selectable(st, i)) { st.hot = i; break; }
-    }
-    InvalidateRect(hwnd, nullptr, FALSE);
-}
-
-static LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    auto* st = (MenuState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    switch (msg) {
-    case WM_NCCREATE:
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lp)->lpCreateParams);
-        break;
-    case WM_ERASEBKGND: return 1;
-    case WM_PAINT: {
-        PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
-        if (st) PaintMenu(hwnd, *st, hdc);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_MOUSEMOVE: {
-        if (!st) break;
-        if (!st->tracking) {
-            TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
-            st->tracking = TrackMouseEvent(&tme) != FALSE;
-        }
-        int hot = MenuHit(*st, { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-        if (hot != st->hot) { st->hot = hot; InvalidateRect(hwnd, nullptr, FALSE); }
-        return 0;
-    }
-    case WM_MOUSELEAVE:
-        if (st) { st->tracking = false; st->hot = -1; InvalidateRect(hwnd, nullptr, FALSE); }
-        return 0;
-    case WM_LBUTTONUP:
-        if (st) {
-            int i = MenuHit(*st, { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-            if (i >= 0) { st->result = st->items[i].cmd; st->done = true; }
-        }
-        return 0;
-    case WM_KEYDOWN:
-        if (!st) break;
-        if (wp == VK_DOWN || wp == VK_TAB) MenuMoveHot(hwnd, *st, 1);
-        else if (wp == VK_UP) MenuMoveHot(hwnd, *st, -1);
-        else if (wp == VK_HOME) { st->hot = -1; MenuMoveHot(hwnd, *st, 1); }
-        else if (wp == VK_END) { st->hot = -1; MenuMoveHot(hwnd, *st, -1); }
-        else if ((wp == VK_RETURN || wp == VK_SPACE) && Selectable(*st, st->hot)) { st->result = st->items[st->hot].cmd; st->done = true; }
-        else if (wp == VK_ESCAPE || wp == VK_MENU || wp == VK_F10) st->done = true;
-        return 0;
-    case WM_SYSKEYDOWN:
-        if (st) st->done = true;
-        return 0;
-    case WM_ACTIVATE:
-        if (LOWORD(wp) == WA_INACTIVE && st) st->done = true;   // clicked somewhere else
-        return 0;
-    case WM_MOUSEACTIVATE: return MA_ACTIVATE;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-// rightTop: screen point where the menu's top-right corner goes (the ≡ menu), or with
-// anchorLeft its top-left corner (the right-click menu).
-static int RunMenu(std::vector<MenuItem> items, POINT rightTop, const wchar_t* title = L"SYSTEM MENU", bool anchorLeft = false) {
-    static bool registered = false;
-    if (!registered) {
-        WNDCLASSEXW wc{ sizeof(wc) };
-        wc.style = CS_DROPSHADOW;
-        wc.lpfnWndProc = MenuProc;
-        wc.hInstance = g.hmod;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.lpszClassName = L"NeonNetMenu";
-        registered = RegisterClassExW(&wc) != 0;
-    }
-    MenuState st;
-    st.items = std::move(items);
-    st.title = title;
-    st.font = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
-
-    // measure
-    HDC dc = GetDC(g.hwnd);
-    HGDIOBJ of = SelectObject(dc, st.font);
-    int textW = 0, keysW = 0;
-    for (auto& it : st.items) {
-        SIZE s;
-        if (GetTextExtentPoint32W(dc, it.text.c_str(), (int)it.text.size(), &s)) textW = std::max(textW, (int)s.cx);
-        if (!it.keys.empty() && GetTextExtentPoint32W(dc, it.keys.c_str(), (int)it.keys.size(), &s)) keysW = std::max(keysW, (int)s.cx);
-    }
-    SelectObject(dc, of);
-    ReleaseDC(g.hwnd, dc);
-    int w = S(32) + textW + S(40) + keysW + S(16);
-    int y = S(30);
-    for (auto& it : st.items) {
-        int rh = it.cmd ? S(28) : S(11);
-        st.rows.push_back({ 0, y, w, y + rh });
-        y += rh;
-    }
-    int h = y + S(8);
-
-    // keep it on the monitor
-    MONITORINFO mi{ sizeof(mi) };
-    GetMonitorInfoW(MonitorFromPoint(rightTop, MONITOR_DEFAULTTONEAREST), &mi);
-    int x = anchorLeft ? std::max((int)mi.rcWork.left, (int)std::min(rightTop.x, mi.rcWork.right - w))
-                       : std::max((int)mi.rcWork.left, (int)std::min(rightTop.x, mi.rcWork.right) - w);
-    int top = std::max((int)mi.rcWork.top, (int)std::min(rightTop.y, mi.rcWork.bottom - h));
-
-    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"NeonNetMenu", L"", WS_POPUP,
-                                x, top, w, h, g.hwnd, nullptr, g.hmod, &st);
-    if (!hwnd) { DeleteObject(st.font); return 0; }
-    int c = S(MENU_CUT_DIP);
-    POINT rp[6] = { {0, 0}, {w - c, 0}, {w, c}, {w, h}, {c, h}, {0, h - c} };
-    SetWindowRgn(hwnd, CreatePolygonRgn(rp, 6, WINDING), FALSE);
-    ShowWindow(hwnd, SW_SHOW);
-    SetForegroundWindow(hwnd);
-    SetFocus(hwnd);
-
-    MSG m;
-    while (!st.done && !g.closing) {
-        BOOL r = GetMessageW(&m, nullptr, 0, 0);
-        if (r <= 0) { if (r == 0) PostQuitMessage((int)m.wParam); break; }
-        // keys typed while the menu is open belong to the menu
-        if (m.message >= WM_KEYFIRST && m.message <= WM_KEYLAST && m.hwnd != hwnd) m.hwnd = hwnd;
-        TranslateMessage(&m);
-        DispatchMessageW(&m);
-    }
-    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-    DestroyWindow(hwnd);
-    DeleteObject(st.font);
-    g_menuClosedAt = GetTickCount64();
-    if (!g.closing) SetForegroundWindow(g.hwnd);
-    return st.result;
-}
-
-// ---------------------------------------------------------------------------
-// Dialogs in the NeonNet theme: page alerts, permission prompts, sign-in.
-// One window type: a title, a message, optional text boxes and buttons, drawn like the menus.
-
-struct DlgField { std::wstring label, value; HWND edit = nullptr; RECT labelR{}, boxR{}; };
-struct DlgButton { std::wstring text; int id = 0; RECT r{}; };
-struct DlgState {
-    std::wstring title, message;
-    std::vector<DlgField> fields;
-    std::vector<DlgButton> buttons;   // left to right
-    int defId = 0, cancelId = 0;      // answers for Enter and Esc
-    HFONT font = nullptr;
-    HBRUSH editBrush = nullptr;
-    RECT msgR{};
-    int hot = -1, result = 0;
-    bool done = false, tracking = false;
-};
-
-static void PaintDialog(HWND hwnd, DlgState& st, HDC hdc) {
-    RECT rc; GetClientRect(hwnd, &rc);
-    int w = rc.right, h = rc.bottom, c = S(MENU_CUT_DIP);
-    HDC mem = CreateCompatibleDC(hdc);
-    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
-    HGDIOBJ oldBmp = SelectObject(mem, bmp);
-    HBRUSH bg = CreateSolidBrush(MenuBgCol()); FillRect(mem, &rc, bg); DeleteObject(bg);
-    SelectObject(mem, st.font);
-    SetBkMode(mem, TRANSPARENT);
-
-    RECT hr{ S(18), S(8), w - S(18), S(30) };
-    SetTextColor(mem, YellowCol());
-    std::wstring head = L"> " + st.title;
-    DrawTextW(mem, head.c_str(), -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-
-    SetTextColor(mem, TextCol());
-    DrawTextW(mem, st.message.c_str(), -1, &st.msgR, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
-
-    for (auto& f : st.fields) {
-        SetTextColor(mem, MutedCol());
-        DrawTextW(mem, f.label.c_str(), -1, &f.labelR, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        HBRUSH eb = CreateSolidBrush(BgCol()); FillRect(mem, &f.boxR, eb); DeleteObject(eb);
-        HPEN pen = CreatePen(PS_SOLID, 1, SecondaryAccent());
-        HGDIOBJ op = SelectObject(mem, pen);
-        HGDIOBJ ob = SelectObject(mem, GetStockObject(NULL_BRUSH));
-        Rectangle(mem, f.boxR.left, f.boxR.top, f.boxR.right, f.boxR.bottom);
-        SelectObject(mem, ob); SelectObject(mem, op); DeleteObject(pen);
-    }
-
-    for (size_t i = 0; i < st.buttons.size(); i++) {
-        const DlgButton& b = st.buttons[i];
-        bool hot = (int)i == st.hot, def = b.id == st.defId;
-        int k = S(7);
-        POINT pts[5] = { {b.r.left, b.r.top}, {b.r.right - k, b.r.top}, {b.r.right, b.r.top + k}, {b.r.right, b.r.bottom}, {b.r.left, b.r.bottom} };
-        HRGN rg = CreatePolygonRgn(pts, 5, WINDING);
-        HBRUSH fill = CreateSolidBrush(hot ? SecondaryAccent() : def ? Accent() : MenuBgCol());
-        FillRgn(mem, rg, fill);
-        if (!hot && !def) { HBRUSH fr = CreateSolidBrush(MutedCol()); FrameRgn(mem, rg, fr, 1, 1); DeleteObject(fr); }
-        DeleteObject(fill); DeleteObject(rg);
-        SetTextColor(mem, hot || def ? MenuBgCol() : TextCol());
-        RECT tr = b.r;
-        DrawTextW(mem, b.text.c_str(), -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    }
-
-    PaintScanlines(mem, w, h);
-    HPEN pink = CreatePen(PS_SOLID, 1, Accent());
-    HGDIOBJ op = SelectObject(mem, pink);
-    POINT pts[7] = { {0, 0}, {w - c - 1, 0}, {w - 1, c}, {w - 1, h - 1}, {c, h - 1}, {0, h - c - 1}, {0, 0} };
-    Polyline(mem, pts, 7);
-    SelectObject(mem, op); DeleteObject(pink);
-
-    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, oldBmp); DeleteObject(bmp); DeleteDC(mem);
-}
-
-// ---------------------------------------------------------------------------
-// Brief neon toast in the top-right corner of the viewport (2 seconds).
-
-static HFONT ToastFont() {
-    return CreateFontW(-S(12), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                       CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
-}
-
-static void PaintToast(HWND hwnd, HDC hdc) {
-    RECT rc; GetClientRect(hwnd, &rc);
-    int w = rc.right, h = rc.bottom, c = S(MENU_CUT_DIP);
-    if (w <= 0 || h <= 0) return;
-
-    HDC mem = CreateCompatibleDC(hdc);
-    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
-    HGDIOBJ oldBmp = SelectObject(mem, bmp);
-
-    HBRUSH bg = CreateSolidBrush(MenuBgCol());
-    FillRect(mem, &rc, bg);
-    DeleteObject(bg);
-
-    // Left neon accent stripe
-    RECT stripe{ 0, 0, S(4), h };
-    HBRUSH sb = CreateSolidBrush(SecondaryAccent());
-    FillRect(mem, &stripe, sb);
-    DeleteObject(sb);
-
-    HFONT font = ToastFont();
-    HGDIOBJ oldFont = SelectObject(mem, font);
-    SetBkMode(mem, TRANSPARENT);
-
-    RECT pr{ S(12), 0, S(28), h };
-    SetTextColor(mem, SecondaryAccent());
-    DrawTextW(mem, L">", -1, &pr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT tr{ S(26), 0, w - S(14), h };
-    SetTextColor(mem, TextCol());
-    DrawTextW(mem, g.toastText.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
-
-    SelectObject(mem, oldFont);
-    DeleteObject(font);
-
-    PaintScanlines(mem, w, h);
-
-    HPEN border = CreatePen(PS_SOLID, 1, Accent());
-    HGDIOBJ op = SelectObject(mem, border);
-    POINT pts[7] = { {0, 0}, {w - c - 1, 0}, {w - 1, c}, {w - 1, h - 1}, {c, h - 1}, {0, h - c - 1}, {0, 0} };
-    Polyline(mem, pts, 7);
-    SelectObject(mem, op);
-    DeleteObject(border);
-
-    BitBlt(hdc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, oldBmp); DeleteObject(bmp); DeleteDC(mem);
-}
-
-static LRESULT CALLBACK ToastProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    switch (msg) {
-    case WM_ERASEBKGND: return 1;
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hwnd, &ps);
-        PaintToast(hwnd, hdc);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_TIMER:
-        if (wp == 1) {
-            ULONGLONG elapsed = GetTickCount64() - g.toastShownAt;
-            if (elapsed >= 2000) {
-                KillTimer(hwnd, 1);
-                g.toastAlpha = 0;
-                ShowWindow(hwnd, SW_HIDE);
-            } else if (elapsed >= 1700 && !On(Setting::ReducedMotion)) {
-                BYTE next = (BYTE)std::max(0, std::min(242, (int)(242 * (2000 - elapsed) / 300)));
-                if (next != g.toastAlpha) {
-                    g.toastAlpha = next;
-                    SetLayeredWindowAttributes(hwnd, 0, g.toastAlpha, LWA_ALPHA);
-                }
-            }
-        }
-        return 0;
-    case WM_NCHITTEST: return HTTRANSPARENT;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-static void PositionToast() {
-    if (!g.toastHwnd || !g.hwnd) return;
-    if (g.closing || IsIconic(g.hwnd) || !IsWindowVisible(g.hwnd) || g.toastText.empty()) {
-        ShowWindow(g.toastHwnd, SW_HIDE);
-        return;
-    }
-    RECT cr = ContentRect();
-    int cw = cr.right - cr.left, ch = cr.bottom - cr.top;
-    if (cw < S(120) || ch < S(60)) {
-        ShowWindow(g.toastHwnd, SW_HIDE);
-        return;
-    }
-
-    HDC dc = GetDC(g.hwnd);
-    HFONT font = ToastFont();
-    HGDIOBJ of = SelectObject(dc, font);
-    RECT mr{ 0, 0, 0, 0 };
-    DrawTextW(dc, g.toastText.c_str(), -1, &mr, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
-    SelectObject(dc, of);
-    DeleteObject(font);
-    ReleaseDC(g.hwnd, dc);
-
-    int maxW = std::max(S(160), cw - S(32));
-    int w = std::min(maxW, std::max(S(140), (int)(mr.right - mr.left) + S(44)));
-    int h = S(34);
-    int c = S(MENU_CUT_DIP);
-
-    POINT tr{ cr.right, cr.top };
-    ClientToScreen(g.hwnd, &tr);
-    int x = tr.x - w - S(16);
-    int y = tr.y + S(14);
-
-    POINT rp[6] = { {0, 0}, {w - c, 0}, {w, c}, {w, h}, {c, h}, {0, h - c} };
-    SetWindowRgn(g.toastHwnd, CreatePolygonRgn(rp, 6, WINDING), FALSE);
-    SetWindowPos(g.toastHwnd, HWND_TOP, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-}
-
-static void ShowToast(const std::wstring& text) {
-    if (!g.hwnd || g.closing || text.empty()) return;
-    static bool registered = false;
-    if (!registered) {
-        WNDCLASSEXW wc{ sizeof(wc) };
-        wc.style = CS_DROPSHADOW;
-        wc.lpfnWndProc = ToastProc;
-        wc.hInstance = g.hmod;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.lpszClassName = L"NeonNetToast";
-        registered = RegisterClassExW(&wc) != 0;
-    }
-    if (!g.toastHwnd) {
-        g.toastHwnd = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
-            L"NeonNetToast", L"", WS_POPUP, 0, 0, 10, 10, g.hwnd, nullptr, g.hmod, nullptr);
-        if (!g.toastHwnd) return;
-    }
-    g.toastText = text;
-    g.toastAlpha = 242;
-    g.toastShownAt = GetTickCount64();
-    SetLayeredWindowAttributes(g.toastHwnd, 0, g.toastAlpha, LWA_ALPHA);
-    PositionToast();
-    InvalidateRect(g.toastHwnd, nullptr, FALSE);
-    SetTimer(g.toastHwnd, 1, 40, nullptr);
-}
-
-static int DlgButtonAt(const DlgState& st, POINT p) {
-    for (size_t i = 0; i < st.buttons.size(); i++) if (PtInRect(&st.buttons[i].r, p)) return (int)i;
-    return -1;
-}
-
-static LRESULT CALLBACK DialogProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    auto* st = (DlgState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-    switch (msg) {
-    case WM_NCCREATE:
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCTW*)lp)->lpCreateParams);
-        break;
-    case WM_ERASEBKGND: return 1;
-    case WM_PAINT: {
-        PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
-        if (st) PaintDialog(hwnd, *st, hdc);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_CTLCOLOREDIT: {
-        if (!st) break;
-        HDC dc = (HDC)wp;
-        SetTextColor(dc, SecondaryAccent()); SetBkColor(dc, BgCol());
-        return (LRESULT)st->editBrush;
-    }
-    case WM_MOUSEMOVE: {
-        if (!st) break;
-        if (!st->tracking) {
-            TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
-            st->tracking = TrackMouseEvent(&tme) != FALSE;
-        }
-        int hot = DlgButtonAt(*st, { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-        if (hot != st->hot) { st->hot = hot; InvalidateRect(hwnd, nullptr, FALSE); }
-        return 0;
-    }
-    case WM_MOUSELEAVE:
-        if (st) { st->tracking = false; st->hot = -1; InvalidateRect(hwnd, nullptr, FALSE); }
-        return 0;
-    case WM_LBUTTONUP:
-        if (st) {
-            int i = DlgButtonAt(*st, { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) });
-            if (i >= 0) { st->result = st->buttons[i].id; st->done = true; }
-        }
-        return 0;
-    case WM_MOUSEACTIVATE: return MA_ACTIVATE;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
-// Shows the dialog and runs a message loop until it is answered. Returns the id of the button
-// pressed (or cancelId for Esc, or when NeonNet is closing); the text boxes are read back into st.
-static int RunDialog(DlgState& st) {
-    static bool registered = false;
-    if (!registered) {
-        WNDCLASSEXW wc{ sizeof(wc) };
-        wc.style = CS_DROPSHADOW;
-        wc.lpfnWndProc = DialogProc;
-        wc.hInstance = g.hmod;
-        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-        wc.lpszClassName = L"NeonNetDialog";
-        registered = RegisterClassExW(&wc) != 0;
-    }
-    st.font = CreateFontW(-S(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                          CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
-    st.editBrush = CreateSolidBrush(BgCol());
-
-    // layout
-    int W = S(480), pad = S(18);
-    HDC dc = GetDC(g.hwnd);
-    HGDIOBJ of = SelectObject(dc, st.font);
-    RECT mr{ 0, 0, W - 2 * pad, 0 };
-    if (!st.message.empty()) DrawTextW(dc, st.message.c_str(), -1, &mr, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
-    int mh = std::min((int)mr.bottom, S(260));
-    int y = S(40);
-    st.msgR = { pad, y, W - pad, y + mh };
-    y += mh + (mh ? S(14) : 0);
-    for (auto& f : st.fields) {
-        if (!f.label.empty()) { f.labelR = { pad, y, W - pad, y + S(18) }; y += S(20); }
-        f.boxR = { pad, y, W - pad, y + S(30) };
-        y += S(40);
-    }
-    y += S(4);
-    int bh = S(32), gap = S(10), total = 0;
-    for (auto& b : st.buttons) {
-        SIZE sz{}; GetTextExtentPoint32W(dc, b.text.c_str(), (int)b.text.size(), &sz);
-        b.r = { 0, y, std::max(S(96), (int)sz.cx + S(40)), y + bh };
-        total += b.r.right + gap;
-    }
-    SelectObject(dc, of);
-    ReleaseDC(g.hwnd, dc);
-    int x = W - pad - (total - gap);
-    for (auto& b : st.buttons) { int bw = b.r.right; b.r.left = x; b.r.right = x + bw; x += bw + gap; }
-    int H = y + bh + S(20);
-
-    // centred over the window
-    RECT wr{}; GetWindowRect(g.hwnd, &wr);
-    MONITORINFO mi{ sizeof(mi) };
-    GetMonitorInfoW(MonitorFromWindow(g.hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-    int px = std::max((int)mi.rcWork.left, std::min((int)((wr.left + wr.right - W) / 2), (int)mi.rcWork.right - W));
-    int py = std::max((int)mi.rcWork.top, std::min((int)((wr.top + wr.bottom - H) / 3), (int)mi.rcWork.bottom - H));
-
-    static bool dimReg = false;
-    if (!dimReg) {
-        WNDCLASSEXW dwc{ sizeof(dwc) };
-        dwc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
-            if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
-            if (m == WM_ERASEBKGND) {
-                RECT r{}; GetClientRect(h, &r);
-                HBRUSH b = CreateSolidBrush(RGB(4, 6, 14));
-                FillRect((HDC)w, &r, b);
-                DeleteObject(b);
-                return 1;
-            }
-            return DefWindowProcW(h, m, w, l);
-        };
-        dwc.hInstance = g.hmod;
-        dwc.lpszClassName = L"NeonNetDimmer";
-        dimReg = RegisterClassExW(&dwc) != 0;
-    }
-    HWND dimHwnd = nullptr;
-    if (IsWindowVisible(g.hwnd) && !IsIconic(g.hwnd)) {
-        RECT cr = ContentRect();
-        MapWindowPoints(g.hwnd, nullptr, (POINT*)&cr, 2);
-        if (cr.right > cr.left && cr.bottom > cr.top) {
-            dimHwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"NeonNetDimmer", L"",
-                                      WS_POPUP, cr.left, cr.top, cr.right - cr.left, cr.bottom - cr.top,
-                                      g.hwnd, nullptr, g.hmod, nullptr);
-            if (dimHwnd) {
-                SetLayeredWindowAttributes(dimHwnd, 0, 180, LWA_ALPHA);
-                ShowWindow(dimHwnd, SW_SHOWNOACTIVATE);
-            }
-        }
-    }
-
-    EnableWindow(g.hwnd, FALSE);   // modal: the window behind does nothing until the dialog is answered
-    HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"NeonNetDialog", L"", WS_POPUP, px, py, W, H, dimHwnd ? dimHwnd : g.hwnd, nullptr, g.hmod, &st);
-    if (!hwnd) { if (dimHwnd) DestroyWindow(dimHwnd); EnableWindow(g.hwnd, TRUE); DeleteObject(st.font); DeleteObject(st.editBrush); return st.cancelId; }
-    int cut = S(MENU_CUT_DIP);
-    POINT rp[6] = { {0, 0}, {W - cut, 0}, {W, cut}, {W, H}, {cut, H}, {0, H - cut} };
-    SetWindowRgn(hwnd, CreatePolygonRgn(rp, 6, WINDING), FALSE);
-    for (auto& f : st.fields) {
-        f.edit = CreateWindowExW(0, L"EDIT", f.value.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
-                                 f.boxR.left + S(8), f.boxR.top + S(6), f.boxR.right - f.boxR.left - S(16), S(19), hwnd, nullptr, g.hmod, nullptr);
-        SendMessageW(f.edit, WM_SETFONT, (WPARAM)st.font, TRUE);
-    }
-    ShowWindow(hwnd, SW_SHOW);
-    SetForegroundWindow(hwnd);
-    if (!st.fields.empty()) { SetFocus(st.fields[0].edit); SendMessageW(st.fields[0].edit, EM_SETSEL, 0, -1); }
-    else SetFocus(hwnd);
-
-    MSG m;
-    while (!st.done && !g.closing) {
-        BOOL r = GetMessageW(&m, nullptr, 0, 0);
-        if (r <= 0) { if (r == 0) PostQuitMessage((int)m.wParam); break; }
-        if (m.message == WM_KEYDOWN) {
-            if (m.wParam == VK_RETURN) { st.result = st.defId; st.done = true; continue; }
-            if (m.wParam == VK_ESCAPE) { st.result = st.cancelId; st.done = true; continue; }
-            if (m.wParam == VK_TAB && st.fields.size() > 1) {
-                size_t cur = 0;
-                for (size_t i = 0; i < st.fields.size(); i++) if (GetFocus() == st.fields[i].edit) cur = i;
-                size_t nx = (cur + (GetKeyState(VK_SHIFT) < 0 ? st.fields.size() - 1 : 1)) % st.fields.size();
-                SetFocus(st.fields[nx].edit); SendMessageW(st.fields[nx].edit, EM_SETSEL, 0, -1);
-                continue;
-            }
-        }
-        // keys typed while the dialog is open belong to the dialog
-        if (m.message >= WM_KEYFIRST && m.message <= WM_KEYLAST && GetAncestor(m.hwnd, GA_ROOT) != hwnd)
-            m.hwnd = st.fields.empty() ? hwnd : st.fields[0].edit;
-        TranslateMessage(&m);
-        DispatchMessageW(&m);
-    }
-    if (!st.done) st.result = st.cancelId;
-    for (auto& f : st.fields) {
-        int n = GetWindowTextLengthW(f.edit);
-        f.value.assign((size_t)n + 1, L'\0');
-        GetWindowTextW(f.edit, &f.value[0], n + 1);
-        f.value.resize((size_t)n);
-    }
-    if (dimHwnd) DestroyWindow(dimHwnd);
-    EnableWindow(g.hwnd, TRUE);
-    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
-    DestroyWindow(hwnd);
-    DeleteObject(st.font); DeleteObject(st.editBrush);
-    if (!g.closing) SetForegroundWindow(g.hwnd);
-    return st.result;
-}
-
 static void ToggleCaretBrowsing() {
     CefRefPtr<CefRequestContext> ctx = g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext();
     CefRefPtr<CefValue> curVal = ctx->GetPreference("settings.a11y.caretbrowsing.enabled");
@@ -5413,7 +4770,7 @@ static void ToggleCaretBrowsing() {
         st.message = L"Turn on Caret Browsing?\nYou can navigate web pages and select text with the keyboard cursor.\nPress F7 again at any time to turn it off.";
         st.buttons = { { L"TURN ON", 1 }, { L"CANCEL", 0 } };
         st.defId = 1; st.cancelId = 0;
-        if (RunDialog(st) != 1) return;
+        if (winui::RunDialog(UiEnv(), st) != 1) return;
     }
     CefRefPtr<CefValue> v = CefValue::Create();
     v->SetBool(next);
@@ -5508,7 +4865,7 @@ static void ShowDlgReq(DlgReq& r) {
         st.buttons = { { L"ALLOW", 1 }, { L"BLOCK", 2 } }; st.defId = 2; st.cancelId = 0;   // Enter blocks: the safe answer
         break;
     }
-    int res = RunDialog(st);
+    int res = winui::RunDialog(UiEnv(), st);
 
     switch (r.kind) {
     case DlgReq::ALERT: case DlgReq::CONFIRM: r.js->Continue(res == 1, CefString()); break;
@@ -5547,7 +4904,7 @@ static void OnDialogMsg(std::unique_ptr<DlgReq> r) {
 static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     // A click on ≡ while the menu is open first closes it (the menu loses focus);
     // that same click must not open it again.
-    if (GetTickCount64() - g_menuClosedAt < 250) return;
+    if (GetTickCount64() - winui::MenuClosedAt() < 250) return;
     std::vector<MenuItem> m;
     auto add = [&](Cmd cmd, std::wstring text, std::wstring keys = L"", bool disabled = false, bool checked = false) {
         MenuItem it; it.cmd = (int)cmd; it.text = std::move(text); it.keys = std::move(keys); it.disabled = disabled; it.checked = checked;
@@ -5593,14 +4950,14 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     auto px = [&](double css) { return (int)lround(css * ratio); };
     POINT p{ c.right - px(cssRightGap), c.top + px(cssY) + px(2) };
     ClientToScreen(g.hwnd, &p);
-    int cmd = RunMenu(std::move(m), p);
+    int cmd = winui::RunMenu(UiEnv(), std::move(m), p);
     if (cmd) ExecCmd((Cmd)cmd);
 }
 
 // Right-click on a tab in the strip. cssX/cssY: the click inside the toolbar page, in CSS pixels.
 static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
     Tab* t = FindTab(id);
-    if (!t || GetTickCount64() - g_menuClosedAt < 250) return;
+    if (!t || GetTickCount64() - winui::MenuClosedAt() < 250) return;
     enum { T_PIN = 1, T_DUP, T_MUTE, T_SPLIT, T_SWAP, T_CLOSE_OTHERS, T_CLOSE, T_NEW_WS, T_MOVE_BASE = 100 };
     std::vector<MenuItem> m;
     auto add = [&](int cmd, std::wstring text, bool disabled = false) {
@@ -5636,7 +4993,7 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
     if (!(ratio >= 0.5 && ratio <= 8)) ratio = g.dpi / 96.0;
     POINT p{ c.left + (int)lround(cssX * ratio), c.top + (int)lround(cssY * ratio) };
     ClientToScreen(g.hwnd, &p);
-    int cmd = RunMenu(std::move(m), p, L"TAB", true);
+    int cmd = winui::RunMenu(UiEnv(), std::move(m), p, L"TAB", true);
     if (g.closing || !FindTab(id)) return;
     if (cmd >= T_MOVE_BASE && cmd < T_MOVE_BASE + (int)moveTargets.size()) {
         MoveTabToWorkspace(id, moveTargets[cmd - T_MOVE_BASE]);
@@ -5663,7 +5020,7 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
 
 static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
     const tabs::Workspace* w = g.strip.FindWorkspace(wsId);
-    if (!w || GetTickCount64() - g_menuClosedAt < 250) return;
+    if (!w || GetTickCount64() - winui::MenuClosedAt() < 250) return;
     enum { W_SWITCH = 1, W_EDIT, W_NEW, W_DEL };
     std::vector<MenuItem> m;
     auto add = [&](int cmd, std::wstring text, bool disabled = false) {
@@ -5680,7 +5037,7 @@ static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
     if (!(ratio >= 0.5 && ratio <= 8)) ratio = g.dpi / 96.0;
     POINT p{ c.left + (int)lround(cssX * ratio), c.top + (int)lround(cssY * ratio) };
     ClientToScreen(g.hwnd, &p);
-    int cmd = RunMenu(std::move(m), p, L"WORKSPACE", true);
+    int cmd = winui::RunMenu(UiEnv(), std::move(m), p, L"WORKSPACE", true);
     if (g.closing) return;
     switch (cmd) {
     case W_SWITCH: SwitchWorkspace(wsId); break;
@@ -5698,7 +5055,7 @@ static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
 
 // Right-click on a bookmarks bar item (or the bar itself).
 static void ShowBookmarkMenu(long long id, bool isFolder, const std::wstring& url, int cssX, int cssY, double ratio) {
-    if (GetTickCount64() - g_menuClosedAt < 250) return;
+    if (GetTickCount64() - winui::MenuClosedAt() < 250) return;
     enum { B_OPEN = 1, B_NEWTAB, B_DEL, B_MGR, B_HIDE };
     std::vector<MenuItem> m;
     auto add = [&](int cmd, std::wstring text, bool disabled = false) {
@@ -5721,7 +5078,7 @@ static void ShowBookmarkMenu(long long id, bool isFolder, const std::wstring& ur
     if (!(ratio >= 0.5 && ratio <= 8)) ratio = g.dpi / 96.0;
     POINT p{ c.left + (int)lround(cssX * ratio), c.top + (int)lround(cssY * ratio) };
     ClientToScreen(g.hwnd, &p);
-    int cmd = RunMenu(std::move(m), p, L"BOOKMARK", true);
+    int cmd = winui::RunMenu(UiEnv(), std::move(m), p, L"BOOKMARK", true);
     if (g.closing) return;
     switch (cmd) {
     case B_OPEN: if (Tab* a = Active()) if (a->browser && store::Recordable(url)) { a->browser->GetMainFrame()->LoadURL(url); FocusPage(); } break;
@@ -5844,8 +5201,8 @@ static clearing::Run& ClearRun() {
 
 static void ShowContextMenu(std::unique_ptr<CtxMenu> m) {
     if (g.closing) { m->callback->Cancel(); return; }
-    if (GetTickCount64() - g_menuClosedAt < 150) { m->callback->Cancel(); return; }   // the click that closed another menu
-    int cmd = RunMenu(std::move(m->items), m->at, L"CONTEXT", true);
+    if (GetTickCount64() - winui::MenuClosedAt() < 150) { m->callback->Cancel(); return; }   // the click that closed another menu
+    int cmd = winui::RunMenu(UiEnv(), std::move(m->items), m->at, L"CONTEXT", true);
     if (cmd > 0) m->callback->Continue(cmd, EVENTFLAG_NONE);
     else m->callback->Cancel();
 }
@@ -6775,7 +6132,7 @@ static void BroadcastThemeAccent() {
         DarkenBrowserWindow(g.hwnd);
         InvalidateRect(g.hwnd, nullptr, TRUE);
     }
-    if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
+    winui::RepaintToast();
     SendState();
     std::wstring js = L"(()=>{document.documentElement.classList.toggle('light'," +
                       std::wstring(On(Setting::LightMode) ? L"true" : L"false") +
@@ -6847,7 +6204,7 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
     if (plan.state) SendState();
     if (plan.repaintStatus) {
         InvalidateStatus();
-        if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) InvalidateRect(g.toastHwnd, nullptr, FALSE);
+        winui::RepaintToast();
     }
     if (plan.perfTimer) UpdatePerfTimer();
     if (!plan.notice.empty()) ShowNotice(plan.notice);
@@ -7464,7 +6821,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOVE: case WM_MOVING:
         if (g.chrome) g.chrome->GetHost()->NotifyMoveOrResizeStarted();
         if (Tab* a = Active()) if (a->browser) a->browser->GetHost()->NotifyMoveOrResizeStarted();
-        if (g.toastHwnd && IsWindowVisible(g.toastHwnd)) PositionToast();
+        if (winui::ToastShown()) winui::PositionToast(UiEnv());
         break;
     case WM_DPICHANGED: {
         g.dpi = HIWORD(wp); MakeFont();
