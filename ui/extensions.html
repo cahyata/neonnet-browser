@@ -429,9 +429,7 @@ pageLanguage({
   'No browser extensions match "{0}".': 'Tidak ada ekstensi browser yang cocok dengan "{0}".',
   'Unnamed extension': 'Ekstensi tanpa nama',
   'Options': 'Opsi',
-  'Open': 'Buka',
   'Options for {0}': 'Opsi untuk {0}',
-  'Open {0}': 'Buka {0}',
   'Could not open page.': 'Halaman tidak bisa dibuka.',
   'Userscripts': 'Userscript',
   'USERSCRIPTS (.USER.JS) IN NEONNET': 'USERSCRIPT (.USER.JS) DI NEONNET',
@@ -662,7 +660,7 @@ function renderChromeExt(){
       card.appendChild(desc);
     }
 
-    if(ext.hasOptions || ext.hasPopup){
+    if(ext.hasOptions){
       const foot = document.createElement('div');
       foot.className = 'card-foot';
       const btns = document.createElement('div');
@@ -674,15 +672,6 @@ function renderChromeExt(){
         opt.setAttribute('aria-label', tr('Options for {0}', label));
         opt.onclick = () => openChromeExtPage(ext.id, 'options', opt);
         btns.appendChild(opt);
-      }
-
-      if(ext.hasPopup){
-        const openBtn = document.createElement('button');
-        openBtn.className = 'cyan';
-        openBtn.textContent = tr('Open');
-        openBtn.setAttribute('aria-label', tr('Open {0}', label));
-        openBtn.onclick = () => openChromeExtPage(ext.id, 'popup', openBtn);
-        btns.appendChild(openBtn);
       }
 
       foot.appendChild(btns);

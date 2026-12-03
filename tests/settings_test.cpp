@@ -244,6 +244,7 @@ void DlJobsTests();   // dljobs_test.cpp
 void ExtdlTests();    // extdl_test.cpp
 void ExtlistTests();  // extlist_test.cpp
 void ExtscanTests();  // extscan_test.cpp
+void ExtpopupTests();  // extpopup_test.cpp
 void SleepTests();   // sleep_test.cpp
 void ClearingTests();   // clearing_test.cpp
 void PerfPanelTests();   // perfpanel_test.cpp
@@ -297,6 +298,7 @@ int main() {
     ExtdlTests();
     ExtlistTests();
     ExtscanTests();
+    ExtpopupTests();
     SleepTests();
     ClearingTests();
     PerfPanelTests();

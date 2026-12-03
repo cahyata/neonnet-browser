@@ -86,6 +86,7 @@
 #include "extdl.h"
 #include "extlist.h"
 #include "extscan.h"
+#include "extpopup.h"
 #include "updater.h"
 #include "updfetch.h"
 #include "updstate.h"
@@ -232,6 +233,11 @@ struct App {
     CefRefPtr<CefBrowser> panel;
     std::atomic<int> panelId{ 0 };
     bool panelOpen = false, creatingPanel = false, panelReady = false;
+    // the popup of one extension, shown under the toolbar (see extpopup.h)
+    CefRefPtr<CefBrowser> extPopup;
+    std::atomic<int> extPopupId{ 0 };
+    bool creatingExtPopup = false;
+    extpopup::Session extSession;
     CefRefPtr<CefBrowser> dockBrowsers[3];
     std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
     DWORD dockPids[3]{};
@@ -555,6 +561,10 @@ static Tab* TabOf(CefRefPtr<CefBrowser> b) {
 }
 static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && b->GetIdentifier() == g.chromeId.load(); }
 static bool IsPanel(CefRefPtr<CefBrowser> b) { return b && g.panelId.load() && b->GetIdentifier() == g.panelId.load(); }
+static bool IsExtPopup(CefRefPtr<CefBrowser> b) { return b && g.extPopupId.load() && b->GetIdentifier() == g.extPopupId.load(); }
+static void ExtPopupEvent(extpopup::Event e);
+static extpopup::Rect ExtBounds();
+static void RunExtPopupPlan(const extpopup::Plan& p, const std::wstring& url);
 // The sender of a message as the browser process knows it (see requests.h). Safe on any thread. A tab is
 // reported as Other, because only the window thread knows the tabs: see PageSender().
 static requests::Sender SenderOf(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) {
@@ -757,6 +767,7 @@ static winui::Env UiEnv();
 
 static void Layout() {
     if (!g.hwnd) return;
+    if (g.extPopup) ExtPopupEvent(extpopup::Event::WindowResized);
     if (g.panel) {
         Place(g.panel, PanelRect(), g.panelOpen && !g.fullscreen);
         if (HWND pw = g.panel->GetHost()->GetWindowHandle()) {
@@ -1676,7 +1687,7 @@ static void RestoreTab(Tab* t);   // below: gives an unloaded tab its page back
 static void ShowActiveTab(int previous, bool focus) {
     Tab* sel = Active();
     if (!sel) return;
-    if (sel->id() != previous) { HideFind(FindTab(previous)); g_kbCapturing = false; }
+    if (sel->id() != previous) { HideFind(FindTab(previous)); g_kbCapturing = false; ExtPopupEvent(extpopup::Event::TabSelected); }
     sel->lastActive = GetTickCount64();
     if (sel->discarded) RestoreTab(sel);
     if (g.fsElement) { g.fsElement = false; UpdateFullscreen(); }
@@ -2405,6 +2416,7 @@ public:
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
 
     void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
+        if (g.extPopup && !IsExtPopup(browser)) ExtPopupEvent(extpopup::Event::ClickOutside);
         if (!IsChrome(browser) && g.dropNeed > 0) {
             g.dropNeed = 0; g.dropX0 = 0; g.dropX1 = 0; g.dropY0 = 0;
             UpdateChromeRegion();
@@ -2522,6 +2534,7 @@ public:
         ApplyEffects(browser, pageeffects::OnBrowserCreated(PageEffectsNow()));
         DarkenBrowserWindow(browser->GetHost()->GetWindowHandle());
         if (g.creatingChrome) { g.chrome = browser; g.chromeId = browser->GetIdentifier(); return; }
+        if (g.creatingExtPopup) { g.extPopup = browser; g.extPopupId = browser->GetIdentifier(); return; }
         if (g.creatingPanel) {
             g.panel = browser; g.panelId = browser->GetIdentifier();
             if (HWND pw = browser->GetHost()->GetWindowHandle()) {
@@ -2556,6 +2569,7 @@ public:
             [bid](const CefRefPtr<CefBrowser>& b) { return b->GetIdentifier() == bid; }), g_all.end());
         if (IsChrome(browser)) { g.chrome = nullptr; g.chromeId = 0; }
         else if (IsPanel(browser)) { g.panel = nullptr; g.panelId = 0; }
+        else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.extPopupId = 0; g.extSession.Closed(); }   // the page closed itself
         else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; g.dockUnread[di] = 0; }
         else if (Tab* t = TabOf(browser)) {
             t->browser = nullptr;
@@ -2745,7 +2759,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
                                                                    bool is_navigation, bool, const CefString&, bool&) override {
         if (!browser) return nullptr;
         int bid = browser->GetIdentifier();
-        if (bid == g.chromeId.load() || bid == g.panelId.load()) return nullptr;
+        if (bid == g.chromeId.load() || bid == g.panelId.load() || bid == g.extPopupId.load()) return nullptr;
         const webrules::Protections on{ On(Setting::BlockAds), On(Setting::BlockTrackers), On(Setting::StrictReferrer) };
         RequestOfBrowser facts(browser, request);
         webrules::Verdict v = webrules::CheckRequest(request->GetURL().ToString(), is_navigation, on, facts);
@@ -2799,6 +2813,8 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     // --- keyboard ---
     bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& e, CefEventHandle, bool*) override {
         if (e.type != KEYEVENT_RAWKEYDOWN) return false;
+        // Escape closes an open extension popup first, whichever browser has the keyboard
+        if (e.windows_key_code == VK_ESCAPE && g.extPopup) { ExtPopupEvent(extpopup::Event::Escape); FocusPage(); return true; }
         if (g_kbCapturing && browser) {
             std::wstring curUrl = browser->GetMainFrame() ? browser->GetMainFrame()->GetURL().ToWString() : L"";
             if (curUrl.rfind(SETTINGS_PAGE, 0) == 0) return false;
@@ -2961,6 +2977,14 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         }
         return true;
     }
+        if (message->GetName() == "nn.extpopup.size") {
+            if (IsExtPopup(browser)) {
+                CefRefPtr<CefListValue> a = message->GetArgumentList();
+                // the page measures in CSS pixels, the rules work in device pixels
+                RunExtPopupPlan(g.extSession.Resize(MulDiv(a->GetInt(0), (int)g.dpi, 96), MulDiv(a->GetInt(1), (int)g.dpi, 96), ExtBounds(), (int)g.dpi), L"");
+            }
+            return true;
+        }
         if (message->GetName() == "nn.pw") { OnPw(browser, frame, message->GetArgumentList()); return true; }
         if (message->GetName() != "nn.media") return false;
         const std::wstring kind = message->GetArgumentList()->GetString(0);
@@ -4252,6 +4276,7 @@ static void CleanMemory() {
     };
     gc(g.chrome);
     gc(g.panel);
+    gc(g.extPopup);
     for (int i = 0; i < 3; i++) gc(g.dockBrowsers[i]);
     for (Tab* t : AllTabs()) gc(t->browser);
     if (g.hwnd) SetTimer(g.hwnd, TIMER_TRIM, 900, nullptr);
@@ -4280,6 +4305,62 @@ static void SetPanelOpen(bool open) {
     UpdatePerfTimer();
     SendState();
     if (!open) FocusPage();
+}
+
+// ---- the extension popup: extpopup::Session decides, these carry it out ----
+
+static extpopup::Rect ExtBounds() {
+    const RECT r = ContentRect();
+    return { r.left, r.top, r.right, r.bottom };
+}
+
+static void CloseExtPopup() {
+    if (!g.extPopup) return;
+    CefRefPtr<CefBrowser> b = g.extPopup;
+    g.extPopup = nullptr; g.extPopupId = 0;   // OnBeforeClose of this browser then finds nothing to do
+    b->GetHost()->CloseBrowser(true);
+}
+
+static void RunExtPopupPlan(const extpopup::Plan& p, const std::wstring& url) {
+    const RECT r{ p.rect.left, p.rect.top, p.rect.right, p.rect.bottom };
+    if (p.close) CloseExtPopup();
+    if (p.open && !g.extPopup) {
+        // Tagged for the render process (see NeonApp::OnBrowserCreated), in the profile's own context, where the
+        // extensions are installed. It starts empty: extpopup::PopupScript() has to be registered as a "new
+        // document" script before the extension's page is loaded, because chrome.tabs is there only after that.
+        CefRefPtr<CefDictionaryValue> extra = CefDictionaryValue::Create();
+        extra->SetBool("nnExtPopup", true);
+        g.creatingExtPopup = true;
+        CefBrowserHost::CreateBrowserSync(ChildInfo(r), g_client.get(), L"about:blank", BrowserSettings(), extra, g.reqCtx);
+        g.creatingExtPopup = false;
+        if (g.extPopup) {
+            CefRefPtr<CefDictionaryValue> script = CefDictionaryValue::Create();
+            std::string pageUrl;
+            if (Tab* a = Active()) if (a->browser && a->browser->GetMainFrame()) pageUrl = a->browser->GetMainFrame()->GetURL().ToString();
+            script->SetString("source", extpopup::PopupScriptFor(pageUrl));
+            g.extPopup->GetHost()->ExecuteDevToolsMethod(0, "Page.enable", nullptr);
+            g.extPopup->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", script);
+            FocusPage();   // a new browser counts as the last active window: the page goes back to being it, before the script asks
+            g.extPopup->GetMainFrame()->LoadURL(url);
+            Place(g.extPopup, r, true, true);
+        } else g.extSession.Closed();
+    } else if (p.move && g.extPopup) {
+        Place(g.extPopup, r, true, true);
+    }
+}
+
+static void ExtPopupEvent(extpopup::Event e) {
+    RunExtPopupPlan(g.extSession.On(e, ExtBounds(), (int)g.dpi), L"");
+}
+
+// A request from the toolbar. What is opened is built from an extension that is listed, never from an address
+// the toolbar names.
+static void OpenExtPopup(const std::wstring& id, int anchorRightCss) {
+    if (g.incognito || g.closing) return;
+    const std::wstring url = extlist::PageUrl(extscan::Installed(ProfileDir()), id, L"popup");
+    if (url.empty()) return;
+    const int anchor = MulDiv(std::max(0, anchorRightCss), (int)g.dpi, 96);
+    RunExtPopupPlan(g.extSession.Request(id, anchor, ExtBounds(), (int)g.dpi), url);
 }
 
 static void EnsureWaHeader();
@@ -5078,6 +5159,11 @@ static void OnChromeCommand(const std::wstring& msg) {
     else if (cmd == L"exec") {
         if (const Cmd id = commands::FromName(arg); id != Cmd::None) ExecCmd(id);
     }
+    else if (cmd == L"extpopup") {
+        // the toolbar's extensions list: the extension, then the x of its button's right edge (CSS px)
+        const size_t nl = arg.find(L'\n');
+        if (nl != std::wstring::npos) OpenExtPopup(arg.substr(0, nl), _wtoi(arg.c_str() + nl + 1));
+    }
     else if (cmd == L"perf") ExecCmd(Cmd::Performance);
     else if (cmd.rfind(L"perf.", 0) == 0) OnPerfCommand(cmd, arg);
     else if (cmd == L"home") ExecCmd(Cmd::Home);
@@ -5409,12 +5495,34 @@ public:
     IMPLEMENT_REFCOUNTING(PwReporter);
 };
 
+// Renderer process: the size the extension popup page wants, reported by the script of extpopup::PopupScript().
+class ExtPopupSize : public CefV8Handler {
+public:
+    bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& args, CefRefPtr<CefV8Value>&, CefString&) override {
+        CefRefPtr<CefV8Context> ctx = CefV8Context::GetCurrentContext();
+        if (!ctx || !ctx->GetFrame() || !ctx->GetFrame()->IsMain() || args.size() != 2) return true;
+        for (const auto& a : args) if (!a->IsInt() && !a->IsUInt() && !a->IsDouble()) return true;
+        CefRefPtr<CefProcessMessage> msg = CefProcessMessage::Create("nn.extpopup.size");
+        msg->GetArgumentList()->SetInt(0, (int)args[0]->GetDoubleValue());
+        msg->GetArgumentList()->SetInt(1, (int)args[1]->GetDoubleValue());
+        ctx->GetFrame()->SendProcessMessage(PID_BROWSER, msg);
+        return true;
+    }
+    IMPLEMENT_REFCOUNTING(ExtPopupSize);
+};
+static std::set<int> g_extPopupBrowsers;   // renderer process: the browsers made for an extension popup
+
 class NeonApp : public CefApp, public CefBrowserProcessHandler, public CefRenderProcessHandler {
 public:
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
     CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
-    void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override {
+    void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra) override {
+        if (extra && extra->HasKey("nnExtPopup")) g_extPopupBrowsers.insert(browser->GetIdentifier());
+    }
+    void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override { g_extPopupBrowsers.erase(browser->GetIdentifier()); }
+
+    void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override {
         if (frame->IsMain()) {
             // Which process runs this tab: the performance panel measures and limits it.
             CefRefPtr<CefProcessMessage> pm = CefProcessMessage::Create("nn.pid");
@@ -5422,6 +5530,12 @@ public:
             frame->SendProcessMessage(PID_BROWSER, pm);
         }
         std::string url = frame->GetURL();
+        if (frame->IsMain() && url.rfind("chrome-extension://", 0) == 0 && g_extPopupBrowsers.count(browser->GetIdentifier())) {
+            // The popup of an extension reports the size it wants through this (see extpopup::PopupScript(), which
+            // the browser process adds as a "new document" script: chrome.tabs does not exist yet at this point).
+            context->GetGlobal()->SetValue("__nnExtPopupSize", CefV8Value::CreateFunction("size", new ExtPopupSize()), V8_PROPERTY_ATTRIBUTE_NONE);
+            return;
+        }
         if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return;
         if (url.rfind("https://chrome.neonnet.ui/", 0) == 0) return;
         bool isUi = url.rfind("https://neonnet.ui/", 0) == 0;
