@@ -237,6 +237,7 @@ struct App {
     CefRefPtr<CefBrowser> extPopup;
     std::atomic<int> extPopupId{ 0 };
     bool creatingExtPopup = false;
+    bool openingExtPopup = false;   // the panel is being set up: focus moving to the page is part of that, not a click outside
     extpopup::Session extSession;
     CefRefPtr<CefBrowser> dockBrowsers[3];
     std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
@@ -2416,7 +2417,7 @@ public:
     CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
 
     void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
-        if (g.extPopup && !IsExtPopup(browser)) ExtPopupEvent(extpopup::Event::ClickOutside);
+        if (g.extPopup && !g.openingExtPopup && !IsExtPopup(browser)) ExtPopupEvent(extpopup::Event::ClickOutside);
         if (!IsChrome(browser) && g.dropNeed > 0) {
             g.dropNeed = 0; g.dropX0 = 0; g.dropX1 = 0; g.dropY0 = 0;
             UpdateChromeRegion();
@@ -4333,16 +4334,18 @@ static void RunExtPopupPlan(const extpopup::Plan& p, const std::wstring& url) {
         g.creatingExtPopup = true;
         CefBrowserHost::CreateBrowserSync(ChildInfo(r), g_client.get(), L"about:blank", BrowserSettings(), extra, g.reqCtx);
         g.creatingExtPopup = false;
-        if (g.extPopup) {
+        if (CefRefPtr<CefBrowser> pop = g.extPopup) {
+            g.openingExtPopup = true;
             CefRefPtr<CefDictionaryValue> script = CefDictionaryValue::Create();
             std::string pageUrl;
             if (Tab* a = Active()) if (a->browser && a->browser->GetMainFrame()) pageUrl = a->browser->GetMainFrame()->GetURL().ToString();
             script->SetString("source", extpopup::PopupScriptFor(pageUrl));
-            g.extPopup->GetHost()->ExecuteDevToolsMethod(0, "Page.enable", nullptr);
-            g.extPopup->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", script);
+            pop->GetHost()->ExecuteDevToolsMethod(0, "Page.enable", nullptr);
+            pop->GetHost()->ExecuteDevToolsMethod(0, "Page.addScriptToEvaluateOnNewDocument", script);
             FocusPage();   // a new browser counts as the last active window: the page goes back to being it, before the script asks
-            g.extPopup->GetMainFrame()->LoadURL(url);
-            Place(g.extPopup, r, true, true);
+            pop->GetMainFrame()->LoadURL(url);
+            g.openingExtPopup = false;
+            if (g.extPopup == pop) Place(pop, r, true, true);
         } else g.extSession.Closed();
     } else if (p.move && g.extPopup) {
         Place(g.extPopup, r, true, true);
