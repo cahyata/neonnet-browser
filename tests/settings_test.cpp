@@ -240,6 +240,7 @@ void PerfPanelTests();   // perfpanel_test.cpp
 void ReactionsTests();   // reactions_test.cpp
 void ProxyconnTests();   // proxyconn_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
+void CtxMenuTests();   // ctxmenu_test.cpp
 void UpdStateTests();   // updstate_test.cpp
 void SessionTests();   // session_test.cpp
 void PopupsTests();    // popups_test.cpp
@@ -276,6 +277,7 @@ int main() {
     ReactionsTests();
     ProxyconnTests();
     PageEffectsTests();
+    CtxMenuTests();
     UpdStateTests();
     SessionTests();
     PopupsTests();

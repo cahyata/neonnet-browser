@@ -70,6 +70,7 @@
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
+#include "ctxmenu.h"
 #include "reactions.h"
 #include "pageeffects.h"
 #include "popups.h"
@@ -2330,6 +2331,59 @@ static void CopyCleanUrlToClipboard(const std::wstring& url) {
         : L"COPIED LINK (ALREADY CLEAN)");
 }
 
+// NeonNet's context menu ids, in the module's terms (the enum near the top keeps the numbers).
+static int MenuIdFor(ctxmenu::Id id) {
+    switch (id) {
+    case ctxmenu::Id::OpenLinkTab: return MENU_OPEN_LINK_TAB;
+    case ctxmenu::Id::Inspect: return MENU_INSPECT;
+    case ctxmenu::Id::OpenPlayer: return MENU_OPEN_PLAYER;
+    case ctxmenu::Id::ViewSource: return MENU_VIEW_SOURCE;
+    case ctxmenu::Id::OpenImageTab: return MENU_OPEN_IMAGE_TAB;
+    case ctxmenu::Id::OpenLinkIncognito: return MENU_OPEN_LINK_INCOGNITO;
+    case ctxmenu::Id::SearchSelection: return MENU_SEARCH_SELECTION;
+    case ctxmenu::Id::CopyCleanLink: return MENU_COPY_CLEAN_LINK;
+    case ctxmenu::Id::None: return 0;
+    }
+    return 0;
+}
+
+static ctxmenu::Id MenuIdOf(int command) {
+    switch (command) {
+    case MENU_OPEN_LINK_TAB: return ctxmenu::Id::OpenLinkTab;
+    case MENU_INSPECT: return ctxmenu::Id::Inspect;
+    case MENU_OPEN_PLAYER: return ctxmenu::Id::OpenPlayer;
+    case MENU_VIEW_SOURCE: return ctxmenu::Id::ViewSource;
+    case MENU_OPEN_IMAGE_TAB: return ctxmenu::Id::OpenImageTab;
+    case MENU_OPEN_LINK_INCOGNITO: return ctxmenu::Id::OpenLinkIncognito;
+    case MENU_SEARCH_SELECTION: return ctxmenu::Id::SearchSelection;
+    case MENU_COPY_CLEAN_LINK: return ctxmenu::Id::CopyCleanLink;
+    default: return ctxmenu::Id::None;
+    }
+}
+
+// What the module reads from the context menu parameters and the window.
+static ctxmenu::Facts MenuFacts(CefRefPtr<CefContextMenuParams> params) {
+    ctxmenu::Facts facts;
+    const int flags = params->GetTypeFlags();
+    facts.page = (flags & CM_TYPEFLAG_PAGE) != 0;
+    facts.link = (flags & CM_TYPEFLAG_LINK) != 0;
+    facts.media = (flags & CM_TYPEFLAG_MEDIA) != 0;
+    facts.selection = (flags & CM_TYPEFLAG_SELECTION) != 0;
+    facts.editable = (flags & CM_TYPEFLAG_EDITABLE) != 0;
+    facts.linkUrl = params->GetLinkUrl().ToWString();
+    facts.sourceUrl = params->GetSourceUrl().ToWString();
+    switch (params->GetMediaType()) {
+    case CM_MEDIATYPE_IMAGE: facts.mediaKind = ctxmenu::Media::Image; break;
+    case CM_MEDIATYPE_VIDEO: facts.mediaKind = ctxmenu::Media::Video; break;
+    case CM_MEDIATYPE_AUDIO: facts.mediaKind = ctxmenu::Media::Audio; break;
+    default: break;
+    }
+    facts.selectionText = params->GetSelectionText().ToWString();
+    facts.incognitoWindow = g.incognito;
+    facts.engineName = engines::Current().name;
+    return facts;
+}
+
 class Client : public CefClient, public CefLifeSpanHandler, public CefDisplayHandler, public CefLoadHandler,
                public CefKeyboardHandler, public CefDownloadHandler, public CefContextMenuHandler,
                public CefRequestHandler, public CefFindHandler, public CefJSDialogHandler, public CefPermissionHandler,
@@ -2799,41 +2853,20 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             if (!(params->GetTypeFlags() & CM_TYPEFLAG_EDITABLE)) model->Clear();
             return;
         }
-        // Items are inserted at the top, last group first. Chromium's own items for these actions are
-        // hidden when the menu is shown (ReplacedByNeonNet), because they would open stray windows.
-        int flags = params->GetTypeFlags();
-        std::wstring link = params->GetLinkUrl().ToWString();
-        bool httpLink = link.rfind(L"http://", 0) == 0 || link.rfind(L"https://", 0) == 0;
-        cef_context_menu_media_type_t media = params->GetMediaType();
-        std::wstring src = params->GetSourceUrl().ToWString();
-        bool httpSrc = src.rfind(L"http://", 0) == 0 || src.rfind(L"https://", 0) == 0;
-        if ((media == CM_MEDIATYPE_VIDEO || media == CM_MEDIATYPE_AUDIO) && httpSrc) {
-            model->InsertItemAt(0, MENU_OPEN_PLAYER, "Open in system player");
-            model->InsertSeparatorAt(1);
+        // ctxmenu decides the items; the model only receives them. Chromium's own items for these
+        // actions are hidden when the menu is shown (ReplacedByNeonNet), because they would open
+        // stray windows.
+        const ctxmenu::Plan plan = ctxmenu::For(MenuFacts(params));
+        int at = 0;
+        for (const ctxmenu::Item& item : plan.top) {
+            if (item.separator) model->InsertSeparatorAt(at++);
+            else model->InsertItemAt(at++, MenuIdFor(item.id), item.label);
         }
-        if (media == CM_MEDIATYPE_IMAGE && httpSrc) {
-            model->InsertItemAt(0, MENU_OPEN_IMAGE_TAB, "Open image in new tab");
-            model->InsertSeparatorAt(1);
+        if (plan.separatorWhenNotEmpty && model->GetCount() > 0) model->AddSeparator();
+        for (const ctxmenu::Item& item : plan.bottom) {
+            if (item.separator) model->AddSeparator();
+            else model->AddItem(MenuIdFor(item.id), item.label);
         }
-        if (!link.empty()) {
-            int at = 0;
-            model->InsertItemAt(at++, MENU_OPEN_LINK_TAB, "Open link in new tab");
-            if (!g.incognito && httpLink) model->InsertItemAt(at++, MENU_OPEN_LINK_INCOGNITO, "Open link in incognito window");
-            if (httpLink) model->InsertItemAt(at++, MENU_COPY_CLEAN_LINK, "Copy clean link");
-            model->InsertSeparatorAt(at);
-        }
-        std::wstring sel = params->GetSelectionText().ToWString();
-        if ((flags & CM_TYPEFLAG_SELECTION) && !sel.empty()) {
-            // one line, shortened, for the menu text
-            for (auto& c : sel) if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
-            if (sel.size() > 28) { sel.resize(27); sel += L"\x2026"; }
-            model->InsertItemAt(0, MENU_SEARCH_SELECTION, L"Search " + engines::Current().name + L" for \"" + sel + L"\"");
-            model->InsertSeparatorAt(1);
-        }
-        if (model->GetCount() > 0) model->AddSeparator();
-        if ((flags & CM_TYPEFLAG_PAGE) && !(flags & (CM_TYPEFLAG_LINK | CM_TYPEFLAG_MEDIA | CM_TYPEFLAG_SELECTION | CM_TYPEFLAG_EDITABLE)))
-            model->AddItem(MENU_VIEW_SOURCE, "View page source");
-        model->AddItem(MENU_INSPECT, "Inspect");
     }
     // Show the right-click menu in the NeonNet theme instead of Chromium's native menu. The rows are
     // copied now (the model must not be kept); the menu itself runs from the window procedure.
@@ -2961,47 +2994,41 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     }
     bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> params,
                               int command_id, EventFlags) override {
-        if (command_id == MENU_OPEN_LINK_TAB) {
-            std::wstring link = params->GetLinkUrl().ToWString();
-            if (link.rfind(L"http", 0) == 0) CreateTab(link, false);
-            return true;
-        }
-        if (command_id == MENU_VIEW_SOURCE) {
-            std::wstring u = browser->GetMainFrame()->GetURL().ToWString();
-            if (u.rfind(L"http", 0) == 0 || u.rfind(L"file:", 0) == 0) CreateTab(L"view-source:" + u, true);
-            return true;
-        }
-        if (command_id == MENU_OPEN_IMAGE_TAB) {
-            std::wstring u = params->GetSourceUrl().ToWString();
-            if (u.rfind(L"http", 0) == 0) CreateTab(u, false);
-            return true;
-        }
-        if (command_id == MENU_OPEN_LINK_INCOGNITO) {
-            std::wstring u = params->GetLinkUrl().ToWString();
-            if (u.rfind(L"http", 0) == 0) LaunchIncognito(u);
-            return true;
-        }
-        if (command_id == MENU_COPY_CLEAN_LINK) {
-            std::wstring u = params->GetLinkUrl().ToWString();
-            if (u.rfind(L"http", 0) == 0) CopyCleanUrlToClipboard(u);
-            return true;
-        }
-        if (command_id == MENU_SEARCH_SELECTION) {
-            std::wstring q = params->GetSelectionText().ToWString();
-            if (!q.empty() && q.size() < 2000) CreateTab(SearchUrlFor(q), false);
-            return true;
-        }
-        if (command_id == MENU_OPEN_PLAYER) {
+        ctxmenu::Facts facts = MenuFacts(params);
+        facts.pageUrl = browser->GetMainFrame()->GetURL().ToWString();
+        const ctxmenu::Action action = ctxmenu::Command(MenuIdOf(command_id), facts);
+        if (!action.handled) return false;
+        switch (action.action) {
+        case ctxmenu::Id::OpenLinkTab:
+            if (!action.url.empty()) CreateTab(action.url, false);
+            break;
+        case ctxmenu::Id::ViewSource:
+            if (!action.url.empty()) CreateTab(action.url, true);
+            break;
+        case ctxmenu::Id::OpenImageTab:
+            if (!action.url.empty()) CreateTab(action.url, false);
+            break;
+        case ctxmenu::Id::OpenLinkIncognito:
+            if (!action.url.empty()) LaunchIncognito(action.url);
+            break;
+        case ctxmenu::Id::CopyCleanLink:
+            if (!action.url.empty()) CopyCleanUrlToClipboard(action.url);
+            break;
+        case ctxmenu::Id::SearchSelection:
+            if (!action.url.empty()) CreateTab(SearchUrlFor(action.url), false);
+            break;
+        case ctxmenu::Id::OpenPlayer:
             // Download a temporary copy (marked by its URL, see OnBeforeDownload) and hand it to the system player.
-            DlJobs().ExpectPlayerCopy(params->GetSourceUrl().ToWString());
-            browser->GetHost()->StartDownload(params->GetSourceUrl());
-            return true;
-        }
-        if (command_id == MENU_INSPECT) {
+            DlJobs().ExpectPlayerCopy(action.url);
+            browser->GetHost()->StartDownload(CefString(action.url));
+            break;
+        case ctxmenu::Id::Inspect:
             if (Tab* t = TabOf(browser)) OpenDevTools(t, CefPoint(params->GetXCoord(), params->GetYCoord()));
-            return true;
+            break;
+        case ctxmenu::Id::None:
+            break;
         }
-        return false;
+        return true;
     }
 
     IMPLEMENT_REFCOUNTING(Client);
