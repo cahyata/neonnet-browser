@@ -583,6 +583,31 @@ std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<S
     return out;
 }
 
+void Overlay(std::vector<Entry>& entries, std::map<std::wstring, bool>& wanted) {
+    // Chromium writes its preferences lazily, so the list read from disk can still show "on" for
+    // several seconds after the user turned the extension off (or the other way round). `wanted`
+    // holds each switch still waiting for the profile to catch up: an entry that already agrees is
+    // dropped from it, because there is nothing left to correct, and the rest show the asked state.
+    for (Entry& e : entries) {
+        const auto it = wanted.find(e.id);
+        if (it == wanted.end()) continue;
+        if (e.enabled == it->second) wanted.erase(it);
+        else e.enabled = it->second;
+    }
+    // An id that is no longer listed is an extension removed in the meantime.
+    for (auto it = wanted.begin(); it != wanted.end();) {
+        bool listed = false;
+        for (const Entry& e : entries) {
+            if (e.id == it->first) {
+                listed = true;
+                break;
+            }
+        }
+        if (listed) ++it;
+        else it = wanted.erase(it);
+    }
+}
+
 std::wstring PageUrl(const std::vector<Entry>& entries, const std::wstring& id, const std::wstring& page) {
     if (page == L"manage" && id.empty()) return L"chrome://extensions/";
     for (const Entry& e : entries) {

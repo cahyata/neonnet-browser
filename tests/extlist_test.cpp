@@ -482,6 +482,40 @@ void PngDataUrlRules() {
     CHECK(extlist::PngDataUrl(tooBig).empty());
 }
 
+void OverlayCorrectsStaleEntries() {
+    extlist::Entry a;
+    a.id = ID_A;
+    a.enabled = false;
+    extlist::Entry b;
+    b.id = ID_B;
+    b.enabled = true;
+    std::vector<extlist::Entry> entries{ a, b };
+    std::map<std::wstring, bool> wanted{ { ID_A, true }, { ID_B, false } };
+
+    // The file still holds the old state: the list shows the asked one and keeps waiting.
+    extlist::Overlay(entries, wanted);
+    CHECK(entries[0].enabled && !entries[1].enabled);
+    CHECK(wanted.size() == 2);
+
+    // The file caught up: the entries agree, so the ids leave the waiting list.
+    entries[0].enabled = true;
+    entries[1].enabled = false;
+    extlist::Overlay(entries, wanted);
+    CHECK(entries[0].enabled && !entries[1].enabled && wanted.empty());
+
+    // An id that is not listed (the extension was removed) leaves the waiting list too.
+    wanted[ID_A] = false;
+    wanted[L"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"] = true;
+    extlist::Overlay(entries, wanted);
+    CHECK(!entries[0].enabled && !entries[1].enabled);
+    CHECK(wanted.size() == 1 && wanted.count(ID_A) == 1);
+
+    // Nothing wanted changes nothing.
+    std::map<std::wstring, bool> none;
+    extlist::Overlay(entries, none);
+    CHECK(!entries[0].enabled && !entries[1].enabled && none.empty());
+}
+
 }  // namespace
 
 void ExtlistTests() {
@@ -497,4 +531,5 @@ void ExtlistTests() {
     IconPickingAndSanitization();
     PngDataUrlRules();
     PermissionsAndSiteAccessAreReadFromTheManifest();
+    OverlayCorrectsStaleEntries();
 }

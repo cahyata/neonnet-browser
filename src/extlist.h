@@ -6,6 +6,7 @@
 // No CEF, no Win32 window code and no direct file reads: every function takes text and returns
 // results, so tests/extlist_test.cpp checks all rules without touching disk.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,11 @@ struct Source {
 };
 
 std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<Source>& sources);
+// Shows the switches that are still waiting for the profile file to catch up: Chromium writes its
+// preferences lazily, so a list read right after a switch can be seconds out of date. For each entry
+// whose id is in `wanted`, an entry that already agrees has its id erased from `wanted`; otherwise the
+// entry takes the wanted state. Ids in `wanted` that no entry has (the extension is gone) are erased.
+void Overlay(std::vector<Entry>& entries, std::map<std::wstring, bool>& wanted);
 // The address to open for one of the listed extensions, or "" when the request names none of them.
 // `page`: "options" and "popup" give the extension's own page (only when its manifest has one),
 // "manage" Chromium's page for that extension, where it is turned off or removed. The page never
