@@ -2995,7 +2995,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     bool OnContextMenuCommand(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>, CefRefPtr<CefContextMenuParams> params,
                               int command_id, EventFlags) override {
         ctxmenu::Facts facts = MenuFacts(params);
-        facts.pageUrl = browser->GetMainFrame()->GetURL().ToWString();
+        if (CefRefPtr<CefFrame> main = browser->GetMainFrame()) facts.pageUrl = main->GetURL().ToWString();
         const ctxmenu::Action action = ctxmenu::Command(MenuIdOf(command_id), facts);
         if (!action.handled) return false;
         switch (action.action) {
