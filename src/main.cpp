@@ -84,6 +84,8 @@
 #include "downloads.h"
 #include "dljobs.h"
 #include "extdl.h"
+#include "extlist.h"
+#include "extscan.h"
 #include "updater.h"
 #include "updfetch.h"
 #include "updstate.h"
@@ -3280,6 +3282,9 @@ static void OnProxyChanged() {
 
 // The answer to one /api request that requests::Check() accepted. It runs on the thread that module
 // names: what only reads arrives on the IO thread, every change on the window thread.
+// The folder that holds Chromium's profile (the one passed to CEF as root_cache_path).
+static std::wstring ProfileDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Profile"; }
+
 static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std::string& body) {
     using requests::Api;
     ApiAnswer a;
@@ -3367,6 +3372,19 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
         break;
     }
     case Api::SitePermClear: permissions::Clear(); SendState(); break;
+
+    // Only what is installed is listed, and the page names an extension and a kind of page, never an
+    // address: extlist::PageUrl() builds it from a listed extension. An incognito window has none.
+    case Api::ChromeExt:
+        a.body = g.incognito ? "[]" : extlist::ToJson(extscan::Installed(ProfileDir()));
+        break;
+    case Api::ChromeExtOpen: {
+        const std::wstring url = extlist::PageUrl(extscan::Installed(ProfileDir()), QueryParam(query, L"id"), QueryParam(query, L"page"));
+        if (url.empty()) return fail("no such page", 404);
+        CreateTab(url, true);
+        break;
+    }
+    case Api::ChromeExtStore: CreateTab(extlist::StoreUrl(), true); break;
 
     case Api::Userscripts: a.body = userscripts::ListJson(); break;
     case Api::UserscriptSave: {

@@ -36,6 +36,7 @@ enum class Api {
     Passwords, PasswordDelete, PasswordNeverRemove, PasswordClear,
     SitePerms, SitePermSet, SitePermReset, SitePermClear,
     Userscripts, UserscriptSave, UserscriptToggle, UserscriptDelete,
+    ChromeExt, ChromeExtOpen, ChromeExtStore,
     Proxy, ProxyToggle, ProxySelect, ProxyTest, ProxyWebRtc, ProxySave, ProxyDelete,
     Settings, SettingSet,
     Keybindings, KeybindingCapture, KeybindingSet, KeybindingReset,

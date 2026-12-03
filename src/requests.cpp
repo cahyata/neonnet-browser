@@ -8,6 +8,7 @@ namespace {
 
 constexpr const char* NO_INCOGNITO_BOOKMARKS = "{\"error\":\"incognito\"}";
 constexpr const char* NO_INCOGNITO_PROFILES = "{\"error\":\"incognito cannot modify saved profiles\"}";
+constexpr const char* NO_INCOGNITO_EXTENSIONS = "{\"error\":\"incognito has no extensions\"}";
 constexpr const char* NO_INCOGNITO_SHORTCUTS = "{\"error\":\"incognito cannot modify keybindings\"}";
 
 struct Route {
@@ -51,6 +52,9 @@ constexpr Route ROUTES[] = {
     { L"userscripts/save",      Api::UserscriptSave,      WIN },
     { L"userscripts/toggle",    Api::UserscriptToggle,    WIN },
     { L"userscripts/delete",    Api::UserscriptDelete,    WIN },
+    { L"chromeext",             Api::ChromeExt,          NET },
+    { L"chromeext/open",        Api::ChromeExtOpen,      WIN, NO_INCOGNITO_EXTENSIONS },
+    { L"chromeext/store",       Api::ChromeExtStore,     WIN, NO_INCOGNITO_EXTENSIONS },
     { L"proxy",                 Api::Proxy,               NET },
     { L"proxy/toggle",          Api::ProxyToggle,         WIN },
     { L"proxy/select",          Api::ProxySelect,         WIN },
