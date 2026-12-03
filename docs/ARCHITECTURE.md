@@ -88,6 +88,8 @@ The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a 
 
 **App → UI:** `SendState()` runs `window.__nn({...})` in the chrome browser with the full state: tabs (id, title, loading), active tab, URL, canBack, canFwd, loading, scan, max, canStar, starred, find, findCase, findText, search. The UI re-renders from that state. Two smaller messages exist: `findResult` (match count and selected match) and `focusFind`.
 
+The state JSON is built by `src/chromestate.h` / `chromestate.cpp` (`chromestate::Build()`), which has no CEF and no window code: `main.cpp` gathers a `chromestate::View` from the window, the tab strip, the store, the settings, the engines, the proxy and the download list, and the module writes the keys in their order and quotes them. It keeps the small rules the toolbar would otherwise hold: forward is off on an error page, a tab's icon is sent only while favicons are on, zoom is a percent, the bookmarks bar is `[]` while it is off, and the window caption falls back to "New tab" (`chromestate::WindowTitle()`). `tests/chromestate_test.cpp` pins the exact text, its escaping (it keeps `<` as it is and escapes U+2028 and U+2029, unlike `listtext::Json()`) and those rules.
+
 **Channel security:** `https://neonnet.ui/` is served by the app's own scheme handler, so these requests never reach the network. `/cmd` is accepted from the toolbar and, for its own `perf.*` commands, from the performance panel (checked by browser id). Web pages in tabs cannot send commands.
 
 **API security:** `/api/...` changes settings and data, so three things must hold.
