@@ -71,6 +71,7 @@
 #include "commands.h"
 #include "chromestate.h"
 #include "profileprefs.h"
+#include "straywin.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -3035,6 +3036,24 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
     IMPLEMENT_REFCOUNTING(Client);
 };
 
+// Chromium opens a browser window of its own after an extension is installed (see straywin.h). It is
+// no CefBrowser, so it is caught as a window of this process that is shown or renamed, when the rule says stray.
+static HWINEVENTHOOK g_strayHook = nullptr;
+
+static void CALLBACK StrayWindowEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+    if (!hwnd || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
+    if (event != EVENT_OBJECT_SHOW && event != EVENT_OBJECT_NAMECHANGE) return;
+    if (hwnd == g.hwnd) return;
+    straywin::Facts f;
+    wchar_t buf[256];
+    f.className.assign(buf, GetClassNameW(hwnd, buf, 256));
+    f.title.assign(buf, GetWindowTextW(hwnd, buf, 256));
+    f.topLevel = GetAncestor(hwnd, GA_PARENT) == GetDesktopWindow();
+    f.hasOwner = GetWindow(hwnd, GW_OWNER) != nullptr;
+    f.visible = IsWindowVisible(hwnd) != FALSE;
+    f.captioned = (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+    if (straywin::IsStray(f)) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+}
 static CefRefPtr<Client> g_client;
 static CefRefPtr<CefClient> MainClient() { return g_client.get(); }
 
@@ -6869,6 +6888,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
                              CW_USEDEFAULT, CW_USEDEFAULT, S(1280), S(820), nullptr, nullptr, g.hmod, nullptr);
     if (!g.hwnd) return 1;
     g.dpi = GetDpiForWindow(g.hwnd);
+    g_strayHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_NAMECHANGE, nullptr, StrayWindowEvent, GetCurrentProcessId(), 0, WINEVENT_OUTOFCONTEXT);
     MakeFont();
     DWORD corner = 1;  // DWMWCP_DONOTROUND
     DwmSetWindowAttribute(g.hwnd, 33, &corner, sizeof(corner));
@@ -6942,6 +6962,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     // not depend on CefShutdown() returning normally.
     UpdateShutdown();
     if (incogOwner) StartIncognitoCleanup();   // the whole incognito session goes with the window
+    if (g_strayHook) UnhookWinEvent(g_strayHook);
     CefShutdown();
     if (incogOwner) PurgeDir(incogDir);        // normally never reached, see StartIncognitoCleanup()
     if (incogMutex) CloseHandle(incogMutex);
