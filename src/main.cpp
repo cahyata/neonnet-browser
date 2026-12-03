@@ -72,6 +72,7 @@
 #include "clearing.h"
 #include "reactions.h"
 #include "pageeffects.h"
+#include "popups.h"
 #include "session.h"
 #include "requests.h"
 #include "downloads.h"
@@ -2413,34 +2414,35 @@ public:
                        const CefString&, CefLifeSpanHandler::WindowOpenDisposition disp, bool, const CefPopupFeatures&,
                        CefWindowInfo& windowInfo, CefRefPtr<CefClient>& client, CefBrowserSettings& settings,
                        CefRefPtr<CefDictionaryValue>&, bool*) override {
-        if (IsUiBrowser(browser) || g.closing) return true;   // the chrome UI never opens popups
-        const bool ownOpener = frame && IsOwnPageAddress(frame->GetURL().ToWString());
-        if (!ownOpener && IsOwnPageAddress(target_url.ToWString())) return true;
-        if (IsWaPanel(browser)) {
-            std::wstring u = target_url.ToWString();
-            if (!u.empty() && (u.rfind(L"http://", 0) == 0 || u.rfind(L"https://", 0) == 0)) {
-                CreateTab(u, true, -1);
-            }
-            return true;
-        }
-        if (disp == CEF_WOD_OFF_THE_RECORD) {
-            std::wstring u = target_url.ToWString();
-            if (!u.empty()) { if (g.incognito) CreateTab(u, true, -1); else LaunchIncognito(u); }
-            return true;
-        }
+        popups::Facts facts;
+        facts.fromUi = IsUiBrowser(browser);
+        facts.closing = g.closing;
+        facts.ownOpener = frame && IsOwnPageAddress(frame->GetURL().ToWString());
+        facts.targetUrl = target_url.ToWString();
+        facts.targetIsOwnPage = IsOwnPageAddress(facts.targetUrl);
+        facts.openerIsWaPanel = IsWaPanel(browser);
+        facts.offTheRecord = disp == CEF_WOD_OFF_THE_RECORD;
+        facts.thisWindowIncognito = g.incognito;
         if (browser && browser->GetMainFrame()) {
-            std::wstring openerOrigin = OriginOf(browser->GetMainFrame()->GetURL().ToWString());
-            if (!openerOrigin.empty() && permissions::Get(openerOrigin, L"popups") == permissions::BLOCK) {
-                std::wstring h = sites::HostOf(openerOrigin);
-                for (auto& c : h) c = (wchar_t)towupper(c);
-                ShowNotice(L"POP-UP BLOCKED: " + h);
-                return true;
+            const std::wstring openerOrigin = OriginOf(browser->GetMainFrame()->GetURL().ToWString());
+            if (!openerOrigin.empty()) {
+                facts.openerPopupsBlocked = permissions::Get(openerOrigin, L"popups") == permissions::BLOCK;
+                facts.openerHost = sites::HostOf(openerOrigin);
+                for (auto& c : facts.openerHost) c = (wchar_t)towupper(c);
             }
+        }
+        const popups::Popup popup = popups::ForPopup(facts);
+        switch (popup.decision) {
+        case popups::Decision::Refuse: return true;
+        case popups::Decision::OpenTab: CreateTab(popup.url, true, -1); return true;
+        case popups::Decision::LaunchIncognito: LaunchIncognito(popup.url); return true;
+        case popups::Decision::RefuseWithNotice: ShowNotice(popup.notice); return true;
+        case popups::Decision::HostAsTab: break;
         }
         // Keep the popup (so window.opener works for logins) but host it as a new tab.
         auto tab = std::make_unique<Tab>();
-        tab->url = target_url.ToWString();
-        tab->webOpened = !ownOpener;
+        tab->url = popup.url;
+        tab->webOpened = popup.webOpened;
         HideFind(Active());
         g.pendingPopups.push_back(g.strip.Open(std::move(tab), true));
         windowInfo = ChildInfo(ContentRect());
@@ -2688,11 +2690,13 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         std::wstring url = request->GetURL().ToWString();
         // A web page may not take a window to NeonNet's own pages. What NeonNet loads itself, and
         // going back or forward, may.
-        if (IsOwnPageAddress(url) && !(request->GetTransitionType() & (TT_DIRECT_LOAD_FLAG | TT_FORWARD_BACK_FLAG))) {
-            const std::wstring from = frame->GetURL().ToWString();
-            const bool blank = from.empty() || from == L"about:blank";
-            if (!IsOwnPageAddress(from) && (!blank || (t && t->webOpened))) return true;
-        }
+        popups::Browse browse;
+        browse.targetIsOwnPage = IsOwnPageAddress(url);
+        browse.fromUrl = frame->GetURL().ToWString();
+        browse.openerIsOwnPage = IsOwnPageAddress(browse.fromUrl);
+        browse.directOrHistory = (request->GetTransitionType() & (TT_DIRECT_LOAD_FLAG | TT_FORWARD_BACK_FLAG)) != 0;
+        browse.webOpened = t && t->webOpened;
+        if (popups::RefuseBrowse(browse)) return true;
         if (!t) return false;
         const webrules::Navigation nav{ url, request->GetMethod() == "GET", On(Setting::StripTracking), On(Setting::HttpsOnly) };
         const webrules::Redirect redirect = webrules::CheckNavigation(nav, g.httpAllow, t->upgrade);
@@ -2704,7 +2708,11 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
 
     bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& target_url,
                           CefRequestHandler::WindowOpenDisposition target_disposition, bool) override {
-        if (frame && !IsOwnPageAddress(frame->GetURL().ToWString()) && IsOwnPageAddress(target_url.ToWString())) return true;
+        // A web page may not open one of NeonNet's own pages in a window of its own.
+        if (frame) {
+            const bool openerIsOwnPage = IsOwnPageAddress(frame->GetURL().ToWString());
+            if (popups::RefuseOpenFromWeb(openerIsOwnPage, IsOwnPageAddress(target_url.ToWString()))) return true;
+        }
         return HandleOpenDisposition(target_url, target_disposition, IsUiBrowser(browser));
     }
 

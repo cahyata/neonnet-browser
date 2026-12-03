@@ -242,6 +242,7 @@ void ProxyconnTests();   // proxyconn_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
 void UpdStateTests();   // updstate_test.cpp
 void SessionTests();   // session_test.cpp
+void PopupsTests();    // popups_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -277,6 +278,7 @@ int main() {
     PageEffectsTests();
     UpdStateTests();
     SessionTests();
+    PopupsTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

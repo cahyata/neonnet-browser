@@ -462,6 +462,10 @@ Ctrl+F sets `g.findOpen`, which makes `ChromeRect()` `FIND_DIP` (34 DIP) taller,
 
 The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose UI files that could be changed from outside.
 
+## New windows and own pages
+
+`src/popups.h` / `popups.cpp` decide what becomes of a window a page asks for (`OnBeforePopup`), and whether a web page may take its window to one of NeonNet's own pages (`OnBeforeBrowse`, `OnOpenURLFromTab`). The module has no CEF and no window code: `main.cpp` says what it knows (`IsUiBrowser()`, `g.closing`, `IsOwnPageAddress()`, `IsWaPanel()`, the disposition, `g.incognito`, and the opener's origin with its `popups` site permission) and carries the answer out (`CreateTab()`, `LaunchIncognito()`, `ShowNotice()`, the tab strip, `ChildInfo()`). The checks run in one order: the chrome UI and a closing window refuse; a web page may not open one of NeonNet's own pages; the WhatsApp panel opens a non-empty http(s) address as a foreground tab and refuses the popup either way; an off-the-record window opens the address as a tab in this window when it is already incognito, otherwise in a new incognito window; an origin whose `popups` permission is blocked gets the notice "POP-UP BLOCKED: <HOST>"; otherwise the popup is kept, so `window.opener` works for logins, and hosted as a new tab (`Tab::webOpened` is set when the web, not one of NeonNet's own pages, opened it). A load of one of NeonNet's own pages is refused for a web page, except a direct load or going back or forward, and except from a blank tab until the web has opened it. `tests/popups_test.cpp` checks every branch in that order, including which check wins.
+
 ## Tab lifecycle
 
 | Event | What happens |
