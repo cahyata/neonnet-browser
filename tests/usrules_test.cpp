@@ -263,11 +263,21 @@ void WhatRunsWhere() {
     CHECK(!Runs(Matching(L"<all_urls>"), L"https://chrome.neonnet.ui/chrome.html"));
     CHECK(!Runs(Matching(L"<all_urls>"), L"HTTPS://NEONNET.UI/HISTORY.HTML"));
     CHECK(!Runs(Matching(L"<all_urls>"), L"https://CHROME.NEONNET.UI/chrome.html"));
-    // current behaviour: the rule is a prefix test for the address with the trailing slash.
-    CHECK(Runs(Matching(L"<all_urls>"), L"https://neonnet.ui"));
-    CHECK(Runs(Matching(L"<all_urls>"), L"https://chrome.neonnet.ui"));
-    CHECK(Runs(Matching(L"<all_urls>"), L"http://neonnet.ui/history.html"));
+    // the rule is on the host, not on the start of the text: any scheme, port, trailing dot,
+    // missing slash or `user@`, and any host under neonnet.ui
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://neonnet.ui"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://chrome.neonnet.ui"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"http://neonnet.ui/history.html"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://neonnet.ui:443/history.html"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://neonnet.ui./history.html"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://neonnet.ui?x=1"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://evil.com@neonnet.ui/history.html"));
+    CHECK(!Runs(Matching(L"<all_urls>"), L"https://other.neonnet.ui/x"));
+    // a site that only looks like it still runs
     CHECK(Runs(Matching(L"<all_urls>"), L"https://neonnet.ui.evil.com/"));
+    CHECK(Runs(Matching(L"<all_urls>"), L"https://xneonnet.ui/"));
+    CHECK(Runs(Matching(L"<all_urls>"), L"https://neonnet.uix/"));
+    CHECK(Runs(Matching(L"<all_urls>"), L"https://neonnet.ui@evil.com/"));
     CHECK(Runs(Matching(L"<all_urls>"), L"https://evil.com/?https://neonnet.ui/"));
 }
 
@@ -362,10 +372,13 @@ void MetadataBlocks() {
     CHECK(s.name == L"CRLF");
     CHECK(s.matches.size() == 1 && s.matches[0] == L"https://a.example/*");
 
-    // current behaviour: a UTF-8 BOM leaves the first line unrecognised, so no block is read.
-    s = ParseMeta("\xEF\xBB\xBF// ==UserScript==\n// @name With BOM\n// ==/UserScript==\n");
+    // a UTF-8 BOM in front of the block is skipped, as Notepad writes one
+    s = ParseMeta("\xEF\xBB\xBF// ==UserScript==\n// @name With BOM\n// @match https://a.example/*\n// ==/UserScript==\n");
+    CHECK(s.name == L"With BOM");
+    CHECK(s.matches.size() == 1 && s.matches[0] == L"https://a.example/*");
+    // only at the very start: one further in does not open a block
+    s = ParseMeta("// x\n\xEF\xBB\xBF// ==UserScript==\n// @name Late\n// ==/UserScript==\n");
     CHECK(s.name == L"Untitled script");
-    CHECK(s.matches.empty());
 
     // An unterminated block is read to the end of the file.
     s = ParseMeta("// ==UserScript==\n// @name Unterminated\n// @match https://a.example/*\n");

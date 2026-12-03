@@ -151,11 +151,24 @@ bool MatchPattern(const std::wstring& rawPat, const std::wstring& url) {
     return WildcardMatch(pPath, uPath, false);
 }
 
+namespace {
+
+// NeonNet's own pages: neonnet.ui and every host under it, over either scheme, with or without a
+// port, a path, a trailing dot or `user@` in front of the host.
+bool IsOwnPageHost(std::wstring host) {
+    while (!host.empty() && host.back() == L'.') host.pop_back();
+    static const std::wstring own = L"neonnet.ui";
+    if (host == own) return true;
+    return host.size() > own.size() && host.compare(host.size() - own.size() - 1, std::wstring::npos, L"." + own) == 0;
+}
+
+}  // namespace
+
 bool MatchesUrl(const userscripts::Script& s, const std::wstring& url) {
-    std::wstring low = listtext::Lower(url);
-    if (low.rfind(L"http://", 0) != 0 && low.rfind(L"https://", 0) != 0) return false;
+    std::wstring scheme, host, path;
+    if (!SplitHttpUrl(url, scheme, host, path)) return false;
     // Never allow userscripts to run on NeonNet's internal privileged UI pages.
-    if (low.rfind(L"https://neonnet.ui/", 0) == 0 || low.rfind(L"https://chrome.neonnet.ui/", 0) == 0) return false;
+    if (IsOwnPageHost(host)) return false;
 
     for (const auto& ex : s.excludes) {
         if (MatchPattern(ex, url)) return false;
@@ -173,6 +186,7 @@ userscripts::Script ParseMeta(const std::string& utf8Code) {
     userscripts::Script s;
     std::wstring w = listtext::Wide(utf8Code);
     size_t pos = 0;
+    if (!w.empty() && w[0] == 0xFEFF) pos = 1;   // a UTF-8 BOM (Notepad writes one) is not part of the first line
     bool inBlock = false;
     while (pos < w.size()) {
         size_t end = w.find(L'\n', pos);
