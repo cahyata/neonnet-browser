@@ -135,7 +135,7 @@ docs/        documentation
 
 - DRM video and audio (Netflix, Disney+, the Spotify web player) does not play.
 - Some video and audio formats, such as AVI, WMV and FLV, do not play in NeonNet. They need your own media player.
-- Chrome Web Store extensions can be installed (open the store and choose **Add to Chrome**), and each one with a popup gets a button in the toolbar's extensions menu (the puzzle icon) that opens it as a panel; options are on the Extensions page (Ctrl+Shift+E). Turn an extension off or remove it on Chromium's own extensions page, which the **Manage** button opens. They are not available in incognito windows, and they are not updated automatically yet. Account sync is not supported. Userscripts cover many extension use cases.
+- Chrome Web Store extensions can be installed (open the store and choose **Add to Chrome**), and each one with a popup gets a button in the toolbar's extensions menu (the puzzle icon) that opens it as a panel; options are on the Extensions page (Ctrl+Shift+E). Turn an extension off or on in its Details dialog or remove it on Chromium's own extensions page, which the **Manage** button opens. They are not available in incognito windows, and they are not updated automatically yet. Account sync is not supported. Userscripts cover many extension use cases.
 - Sites that ask for a user name and password through HTTP sign-in do not load.
 
 ## Documentation
