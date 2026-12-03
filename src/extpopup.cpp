@@ -221,9 +221,13 @@ const char* PopupScript() {
       try {
         if (typeof window.__nnExtPopupSize !== 'function') return;
         if (typeof document === 'undefined' || !document || !document.documentElement) return;
+        // The size the page declares for itself: its body box. The root's scroll size would never be smaller
+        // than the panel is now (a block is as wide as its window), so the panel could only grow.
         var root = document.documentElement;
-        var w = Math.ceil(Math.max(root.scrollWidth || 0, root.offsetWidth || 0));
-        var h = Math.ceil(Math.max(root.scrollHeight || 0, root.offsetHeight || 0));
+        var box = document.body || root;
+        var rect = box.getBoundingClientRect();
+        var w = Math.ceil(Math.max(box.scrollWidth || 0, rect.right || 0));
+        var h = Math.ceil(Math.max(box.scrollHeight || 0, rect.bottom || 0));
         if (w !== lastW || h !== lastH) {
           lastW = w;
           lastH = h;
