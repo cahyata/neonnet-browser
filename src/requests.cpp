@@ -55,6 +55,7 @@ constexpr Route ROUTES[] = {
     { L"chromeext",             Api::ChromeExt,          NET },
     { L"chromeext/open",        Api::ChromeExtOpen,      WIN, NO_INCOGNITO_EXTENSIONS },
     { L"chromeext/store",       Api::ChromeExtStore,     WIN, NO_INCOGNITO_EXTENSIONS },
+    { L"chromeext/enable",      Api::ChromeExtEnable,    WIN, NO_INCOGNITO_EXTENSIONS },
     { L"proxy",                 Api::Proxy,               NET },
     { L"proxy/toggle",          Api::ProxyToggle,         WIN },
     { L"proxy/select",          Api::ProxySelect,         WIN },

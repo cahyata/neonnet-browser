@@ -46,8 +46,10 @@
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
 #include "include/cef_command_line.h"
+#include "include/cef_devtools_message_observer.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
+#include "include/cef_registration.h"
 #include "include/cef_sandbox_win.h"
 #include "include/cef_scheme.h"
 #include "include/cef_urlrequest.h"
@@ -86,6 +88,7 @@
 #include "extdl.h"
 #include "extlist.h"
 #include "extscan.h"
+#include "extctl.h"
 #include "extpopup.h"
 #include "updater.h"
 #include "updfetch.h"
@@ -154,7 +157,7 @@ static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection dow
 
 static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_NOTICE = 4, TIMER_SAVE = 5,
                       TIMER_ALERT = 6, TIMER_TEMP = 7, TIMER_PERF = 8, TIMER_TRIM = 9, TIMER_AUDIO = 10,
-                      TIMER_SESSION = 11, TIMER_NET = 12;
+                      TIMER_SESSION = 11, TIMER_NET = 12, TIMER_EXTCTL = 13;
 
 enum DlAction { DLA_CANCEL = 1, DLA_OPEN, DLA_SHOW, DLA_RETRY, DLA_ROOT_FOLDER };
 
@@ -239,6 +242,14 @@ struct App {
     bool creatingExtPopup = false;
     bool openingExtPopup = false;   // the panel is being set up: focus moving to the page is part of that, not a click outside
     extpopup::Session extSession;
+    // the hidden chrome://extensions browser that turns extensions on and off (see extctl.h)
+    CefRefPtr<CefBrowser> extCtl;
+    std::atomic<int> extCtlId{ 0 };
+    bool creatingExtCtl = false;
+    CefRefPtr<CefRegistration> extCtlReg;
+    std::vector<std::pair<std::wstring, bool>> extCtlQueue;   // switches waiting for the page to be ready
+    int extCtlTries = 0;
+    extctl::Pending extPending;
     CefRefPtr<CefBrowser> dockBrowsers[3];
     std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
     DWORD dockPids[3]{};
@@ -560,6 +571,10 @@ static Tab* TabOf(CefRefPtr<CefBrowser> b) {
     for (Tab* t : AllTabs()) if (t->browser && t->browser->GetIdentifier() == bid) return t;
     return nullptr;
 }
+static std::mutex g_extEnabledMu;
+static std::map<std::wstring, bool> g_extEnabled;   // extension id -> enabled, guarded by g_extEnabledMu
+static bool IsExtCtl(CefRefPtr<CefBrowser> b) { return b && g.extCtlId.load() && b->GetIdentifier() == g.extCtlId.load(); }
+static void SetExtensionEnabled(const std::wstring& id, bool on);
 static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && b->GetIdentifier() == g.chromeId.load(); }
 static bool IsPanel(CefRefPtr<CefBrowser> b) { return b && g.panelId.load() && b->GetIdentifier() == g.panelId.load(); }
 static bool IsExtPopup(CefRefPtr<CefBrowser> b) { return b && g.extPopupId.load() && b->GetIdentifier() == g.extPopupId.load(); }
@@ -2536,6 +2551,7 @@ public:
         DarkenBrowserWindow(browser->GetHost()->GetWindowHandle());
         if (g.creatingChrome) { g.chrome = browser; g.chromeId = browser->GetIdentifier(); return; }
         if (g.creatingExtPopup) { g.extPopup = browser; g.extPopupId = browser->GetIdentifier(); return; }
+        if (g.creatingExtCtl) { g.extCtl = browser; g.extCtlId = browser->GetIdentifier(); return; }
         if (g.creatingPanel) {
             g.panel = browser; g.panelId = browser->GetIdentifier();
             if (HWND pw = browser->GetHost()->GetWindowHandle()) {
@@ -2570,6 +2586,7 @@ public:
             [bid](const CefRefPtr<CefBrowser>& b) { return b->GetIdentifier() == bid; }), g_all.end());
         if (IsChrome(browser)) { g.chrome = nullptr; g.chromeId = 0; }
         else if (IsPanel(browser)) { g.panel = nullptr; g.panelId = 0; }
+        else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.extCtlId = 0; g.extCtlReg = nullptr; g.extCtlQueue.clear(); }
         else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.extPopupId = 0; g.extSession.Closed(); }   // the page closed itself
         else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; g.dockUnread[di] = 0; }
         else if (Tab* t = TabOf(browser)) {
@@ -2760,7 +2777,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
                                                                    bool is_navigation, bool, const CefString&, bool&) override {
         if (!browser) return nullptr;
         int bid = browser->GetIdentifier();
-        if (bid == g.chromeId.load() || bid == g.panelId.load() || bid == g.extPopupId.load()) return nullptr;
+        if (bid == g.chromeId.load() || bid == g.panelId.load() || bid == g.extPopupId.load() || bid == g.extCtlId.load()) return nullptr;
         const webrules::Protections on{ On(Setting::BlockAds), On(Setting::BlockTrackers), On(Setting::StrictReferrer) };
         RequestOfBrowser facts(browser, request);
         webrules::Verdict v = webrules::CheckRequest(request->GetURL().ToString(), is_navigation, on, facts);
@@ -3400,9 +3417,22 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
 
     // Only what is installed is listed, and the page names an extension and a kind of page, never an
     // address: extlist::PageUrl() builds it from a listed extension. An incognito window has none.
-    case Api::ChromeExt:
-        a.body = g.incognito ? "[]" : extlist::ToJson(extscan::Installed(ProfileDir()));
+    case Api::ChromeExt: {
+        if (g.incognito) { a.body = "[]"; break; }
+        std::vector<extlist::Entry> list = extscan::Installed(ProfileDir());
+        { std::lock_guard<std::mutex> lk(g_extEnabledMu); extlist::Overlay(list, g_extEnabled); }
+        a.body = extlist::ToJson(list);
         break;
+    }
+    // Starts the switch and answers at once; the page asks the list until the new state shows.
+    case Api::ChromeExtEnable: {
+        const std::wstring id = QueryParam(query, L"id");
+        bool listed = false;
+        if (extctl::ValidId(id)) for (const auto& e : extscan::Installed(ProfileDir())) listed = listed || e.id == id;
+        if (!listed) return fail("no such extension", 404);
+        SetExtensionEnabled(id, QueryParam(query, L"on") == L"1");
+        break;
+    }
     case Api::ChromeExtOpen: {
         const std::wstring url = extlist::PageUrl(extscan::Installed(ProfileDir()), QueryParam(query, L"id"), QueryParam(query, L"page"));
         if (url.empty()) return fail("no such page", 404);
@@ -4354,6 +4384,73 @@ static void RunExtPopupPlan(const extpopup::Plan& p, const std::wstring& url) {
 
 static void ExtPopupEvent(extpopup::Event e) {
     RunExtPopupPlan(g.extSession.On(e, ExtBounds(), (int)g.dpi), L"");
+}
+
+// ---- turning an extension on or off ----
+// CEF 158 has no extension API, so a hidden browser shows chrome://extensions and extctl's script runs in it
+// through the DevTools protocol (chrome.management is there). It has no window of its own to see: it is
+// 0x0 and hidden, and out of the tab, focus and request-blocking logic like the popup panel.
+
+// The answer of Runtime.evaluate comes back here, on the window thread.
+class ExtCtlObserver : public CefDevToolsMessageObserver {
+public:
+    void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int messageId, bool success, const void* result, size_t size) override {
+        std::wstring id; bool wanted = false;
+        if (!g.extPending.Take(messageId, id, wanted)) return;
+        const extctl::Outcome o = (success && result && size) ? extctl::ParseOutcome(std::string(static_cast<const char*>(result), size)) : extctl::Outcome();
+        if (!o.ok) return;   // the page keeps asking the list, sees no change and says so
+        std::lock_guard<std::mutex> lk(g_extEnabledMu);
+        g_extEnabled[id] = o.enabled;
+    }
+    IMPLEMENT_REFCOUNTING(ExtCtlObserver);
+};
+
+static void ExtCtlEnsure() {
+    if (g.extCtl) return;
+    CefRefPtr<CefDictionaryValue> extra = CefDictionaryValue::Create();
+    extra->SetBool("nnExtCtl", true);
+    g.creatingExtCtl = true;
+    CefRefPtr<CefBrowser> b = CefBrowserHost::CreateBrowserSync(ChildInfo(RECT{ 0, 0, 0, 0 }), g_client.get(), L"chrome://extensions/",
+                                                                BrowserSettings(), extra, g.reqCtx);
+    g.creatingExtCtl = false;
+    if (!b) return;
+    if (HWND w = b->GetHost()->GetWindowHandle()) {
+        SetWindowPos(w, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOACTIVATE);
+        ShowWindow(w, SW_HIDE);
+    }
+    g.extCtlReg = b->GetHost()->AddDevToolsMessageObserver(new ExtCtlObserver());
+}
+
+// Runs what is queued once the browser shows the extensions page (right after it is made it may still be
+// about:blank): until then a timer asks again, for 15 seconds.
+static void ExtCtlFlush() {
+    if (g.extCtlQueue.empty()) return;
+    ExtCtlEnsure();
+    if (!g.extCtl) { g.extCtlQueue.clear(); return; }
+    CefRefPtr<CefFrame> frame = g.extCtl->GetMainFrame();
+    if (!frame || frame->GetURL().ToString().rfind("chrome://extensions", 0) != 0) {
+        if (++g.extCtlTries > 60) { g.extCtlQueue.clear(); g.extCtlTries = 0; }
+        else SetTimer(g.hwnd, TIMER_EXTCTL, 250, nullptr);
+        return;
+    }
+    g.extCtlTries = 0;
+    for (const auto& q : g.extCtlQueue) {
+        const std::string script = extctl::SetEnabledScript(q.first, q.second);
+        if (script.empty()) continue;
+        CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+        params->SetString("expression", script);
+        params->SetBool("returnByValue", true);
+        params->SetBool("awaitPromise", true);
+        const int messageId = g.extCtl->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+        if (messageId) g.extPending.Add(messageId, q.first, q.second);
+    }
+    g.extCtlQueue.clear();
+}
+
+static void SetExtensionEnabled(const std::wstring& id, bool on) {
+    if (g.incognito || g.closing) return;
+    g.extCtlQueue.emplace_back(id, on);
+    ExtCtlFlush();
 }
 
 // A request from the toolbar. What is opened is built from an extension that is listed, never from an address
@@ -6793,6 +6890,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_AUDIO) OnAudioTimer();
         else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); SamplePerf(); PushPerf(); InvalidateStatus(); }
         else if (wp == TIMER_NET) OnNetTimer();
+        else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); ExtCtlFlush(); }
         else if (wp == TIMER_UPDATE) MaybeAutoCheck();
         else if (wp == TIMER_SAVE) { KillTimer(hwnd, TIMER_SAVE); store::SaveIfDirty(); }
         else if (wp == TIMER_SESSION) { if (!g.closing) SaveSession(); else KillTimer(hwnd, TIMER_SESSION); }

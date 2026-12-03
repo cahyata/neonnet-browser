@@ -39,7 +39,7 @@ const Expected ALL[] = {
     { L"api/userscripts", Api::Userscripts, true, true }, { L"api/userscripts/save", Api::UserscriptSave, false, true },
     { L"api/userscripts/toggle", Api::UserscriptToggle, false, true }, { L"api/userscripts/delete", Api::UserscriptDelete, false, true },
     { L"api/chromeext", Api::ChromeExt, true, true }, { L"api/chromeext/open", Api::ChromeExtOpen, false, false },
-    { L"api/chromeext/store", Api::ChromeExtStore, false, false },
+    { L"api/chromeext/store", Api::ChromeExtStore, false, false }, { L"api/chromeext/enable", Api::ChromeExtEnable, false, false },
     { L"api/proxy", Api::Proxy, true, true },{ L"api/proxy/toggle", Api::ProxyToggle, false, true },
     { L"api/proxy/select", Api::ProxySelect, false, true }, { L"api/proxy/test", Api::ProxyTest, true, true },
     { L"api/proxy/webrtc", Api::ProxyWebRtc, false, true }, { L"api/proxy/save", Api::ProxySave, false, false },
