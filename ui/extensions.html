@@ -293,6 +293,22 @@ textarea#code{
 }
 textarea#code:focus{border-color:var(--accent-secondary)}
 textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px}
+/* Extension details */
+.xd{width:min(560px,100%);overflow:auto}
+.xd-head{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.xd-icon{width:48px;height:48px;flex:none;object-fit:contain;image-rendering:auto}
+.xd-icon.none{display:flex;align-items:center;justify-content:center;border:1px solid var(--divider);color:var(--accent-secondary);font-size:22px}
+.xd-name{margin:0;font-size:17px;color:var(--text-strong);overflow-wrap:anywhere}
+.xd-sub{font-size:12px;color:var(--text-muted);margin-top:2px}
+.xd-desc{margin:0 0 12px;font-size:13px;color:var(--text)}
+.xd dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:0 0 12px;font-size:12.5px}
+.xd dt{color:var(--text-muted)}
+.xd dd{margin:0;overflow-wrap:anywhere}
+.xd h3{margin:14px 0 6px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent-secondary)}
+.xd ul{margin:0;padding-left:18px;font-size:12.5px}
+.xd li{margin:2px 0}
+.xd code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--text-muted)}
+.xd-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
 .ed-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px;flex-wrap:wrap}
 .err{color:var(--danger);font-size:12px;min-height:16px}
 
@@ -412,6 +428,22 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
   </div>
 </div>
 
+<div class="modal-bg" id="extDetail" role="dialog" aria-modal="true" aria-labelledby="xdName">
+  <div class="modal xd">
+    <div class="xd-head">
+      <div id="xdIcon"></div>
+      <div>
+        <h2 class="xd-name" id="xdName"></h2>
+        <div class="xd-sub" id="xdSub"></div>
+      </div>
+    </div>
+    <p class="xd-desc" id="xdDesc"></p>
+    <dl id="xdFacts"></dl>
+    <div id="xdAccess"></div>
+    <div class="xd-foot" id="xdFoot"></div>
+  </div>
+</div>
+
 <div id="toast">SAVED</div>
 
 <script>
@@ -430,6 +462,30 @@ pageLanguage({
   'Unnamed extension': 'Ekstensi tanpa nama',
   'Options': 'Opsi',
   'Options for {0}': 'Opsi untuk {0}',
+  'Details': 'Detail', 'Details of {0}': 'Detail {0}', 'Close': 'Tutup',
+  'Status': 'Status', 'Source': 'Sumber', 'Chrome Web Store': 'Chrome Web Store', 'Loaded from a folder': 'Dimuat dari folder',
+  'ID': 'ID', 'Manifest': 'Manifest', 'Version {0}': 'Versi {0}', 'Homepage': 'Situs web',
+  'Turned on': 'Aktif', 'Turned off': 'Dimatikan',
+  'What it can do': 'Yang bisa dilakukan', 'Websites it can reach': 'Situs yang bisa diakses',
+  'No special permissions': 'Tanpa izin khusus', 'No website access': 'Tanpa akses situs',
+  'All websites': 'Semua situs web', '+{0} more': '+{0} lainnya',
+  'Turn off or remove in Chromium': 'Matikan atau hapus di Chromium',
+  'Stores its own data': 'Menyimpan data miliknya', 'Stores unlimited data': 'Menyimpan data tanpa batas',
+  'Sees the address and title of tabs': 'Melihat alamat dan judul tab', 'Reaches the active tab when you use it': 'Mengakses tab aktif saat Anda memakainya',
+  'Runs scripts in pages': 'Menjalankan skrip di halaman', 'Blocks or changes network requests': 'Memblokir atau mengubah permintaan jaringan',
+  'Blocks or changes network requests on allowed sites': 'Memblokir atau mengubah permintaan jaringan di situs yang diizinkan',
+  'Sees which rules matched a request': 'Melihat aturan yang cocok dengan permintaan',
+  'Watches network requests': 'Mengamati permintaan jaringan', 'Holds network requests': 'Menahan permintaan jaringan',
+  'Watches page navigation': 'Mengamati perpindahan halaman', 'Reads and changes cookies': 'Membaca dan mengubah cookie',
+  'Reads and changes history': 'Membaca dan mengubah riwayat', 'Reads and changes bookmarks': 'Membaca dan mengubah bookmark',
+  'Manages downloads': 'Mengelola unduhan', 'Shows notifications': 'Menampilkan notifikasi',
+  'Adds right-click menu items': 'Menambah menu klik kanan', 'Reads the clipboard': 'Membaca clipboard',
+  'Writes to the clipboard': 'Menulis ke clipboard', 'Schedules tasks': 'Menjadwalkan tugas',
+  'Uses your signed-in account': 'Memakai akun masuk Anda', 'Manages other extensions': 'Mengelola ekstensi lain',
+  'Talks to apps on this computer': 'Berkomunikasi dengan aplikasi di komputer', 'Creates hidden pages': 'Membuat halaman tersembunyi',
+  'Shows a side panel': 'Menampilkan panel samping', 'Knows your location': 'Mengetahui lokasi Anda',
+  'Changes privacy settings': 'Mengubah pengaturan privasi', 'Sets the proxy': 'Mengatur proxy', 'Reads top sites': 'Membaca situs teratas',
+  'Knows when the computer is idle': 'Mengetahui saat komputer menganggur', 'Runs in the background': 'Berjalan di latar belakang',
   'Could not open page.': 'Halaman tidak bisa dibuka.',
   'Userscripts': 'Userscript',
   'USERSCRIPTS (.USER.JS) IN NEONNET': 'USERSCRIPT (.USER.JS) DI NEONNET',
@@ -549,6 +605,102 @@ function openChromeExtPage(id, page, btn){
   return postChromeExt('chromeext/open?' + params.join('&'), btn);
 }
 
+// ---- details of one extension ----
+// Permission names the manifest uses, in words. A name that is not here is shown as it is.
+const PERM_TEXT = { storage: 'Stores its own data', unlimitedStorage: 'Stores unlimited data', tabs: 'Sees the address and title of tabs', activeTab: 'Reaches the active tab when you use it', scripting: 'Runs scripts in pages', declarativeNetRequest: 'Blocks or changes network requests', declarativeNetRequestWithHostAccess: 'Blocks or changes network requests on allowed sites', declarativeNetRequestFeedback: 'Sees which rules matched a request', webRequest: 'Watches network requests', webRequestBlocking: 'Holds network requests', webNavigation: 'Watches page navigation', cookies: 'Reads and changes cookies', history: 'Reads and changes history', bookmarks: 'Reads and changes bookmarks', downloads: 'Manages downloads', notifications: 'Shows notifications', contextMenus: 'Adds right-click menu items', clipboardRead: 'Reads the clipboard', clipboardWrite: 'Writes to the clipboard', alarms: 'Schedules tasks', identity: 'Uses your signed-in account', management: 'Manages other extensions', nativeMessaging: 'Talks to apps on this computer', offscreen: 'Creates hidden pages', sidePanel: 'Shows a side panel', geolocation: 'Knows your location', privacy: 'Changes privacy settings', proxy: 'Sets the proxy', topSites: 'Reads top sites', idle: 'Knows when the computer is idle', background: 'Runs in the background' };
+let xdOpener = null;
+
+function xdFact(dl, name, value){
+  const dt = document.createElement('dt'); dt.textContent = name;
+  const dd = document.createElement('dd');
+  if(value instanceof Node) dd.appendChild(value); else dd.textContent = value;
+  dl.append(dt, dd);
+}
+function xdList(title, items){
+  const wrap = document.createElement('div');
+  const h = document.createElement('h3'); h.textContent = title;
+  const ul = document.createElement('ul');
+  for(const it of items){ const li = document.createElement('li'); li.append(it); ul.appendChild(li); }
+  wrap.append(h, ul);
+  return wrap;
+}
+function openExtDetail(ext, opener){
+  const label = ext.name || ext.id || tr('Unnamed extension');
+  xdOpener = opener || null;
+  $('#xdName').textContent = label;
+  $('#xdSub').textContent = ext.version ? tr('Version {0}', ext.version.replace(/^v/i, '')) : '';
+  $('#xdDesc').textContent = ext.description || '';
+  $('#xdDesc').hidden = !ext.description;
+
+  const icon = $('#xdIcon');
+  icon.textContent = '';
+  if(ext.icon && ext.icon.startsWith('data:image/png;base64,')){
+    const img = document.createElement('img'); img.className = 'xd-icon'; img.alt = ''; img.src = ext.icon;
+    icon.appendChild(img);
+  } else {
+    const ph = document.createElement('div'); ph.className = 'xd-icon none'; ph.setAttribute('aria-hidden', 'true');
+    ph.textContent = (label.trim()[0] || '?').toUpperCase();
+    icon.appendChild(ph);
+  }
+
+  const facts = $('#xdFacts'); facts.textContent = '';
+  xdFact(facts, tr('Status'), ext.enabled ? tr('Turned on') : tr('Turned off'));
+  xdFact(facts, tr('Source'), ext.fromStore ? tr('Chrome Web Store') : tr('Loaded from a folder'));
+  const idc = document.createElement('code'); idc.textContent = ext.id;
+  xdFact(facts, tr('ID'), idc);
+  if(ext.manifestVersion) xdFact(facts, tr('Manifest'), 'V' + ext.manifestVersion);
+  if(ext.homepage && /^https?:\/\//i.test(ext.homepage)){
+    const a = document.createElement('a'); a.href = ext.homepage; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = ext.homepage;
+    xdFact(facts, tr('Homepage'), a);
+  }
+
+  const access = $('#xdAccess'); access.textContent = '';
+  const perms = (ext.permissions || []).map(p => {
+    const li = document.createElement('span');
+    if(Object.prototype.hasOwnProperty.call(PERM_TEXT, p)){ li.textContent = tr(PERM_TEXT[p]); const c = document.createElement('code'); c.textContent = ' ' + p; li.appendChild(c); }
+    else li.textContent = p;
+    return li;
+  });
+  if(perms.length) access.appendChild(xdList(tr('What it can do'), perms));
+  else { const h = document.createElement('h3'); h.textContent = tr('What it can do'); const p = document.createElement('div'); p.className = 'hint-inline'; p.textContent = tr('No special permissions'); access.append(h, p); }
+
+  const hosts = ext.hosts || [];
+  if(ext.allSites || hosts.length){
+    const shown = ext.allSites ? [tr('All websites')] : hosts.slice(0, 8).map(String);
+    const items = shown.map(s => { const c = document.createElement('code'); c.textContent = s; return c; });
+    if(!ext.allSites && hosts.length > 8) items.push(tr('+{0} more', hosts.length - 8));
+    access.appendChild(xdList(tr('Websites it can reach'), items));
+  } else {
+    const h = document.createElement('h3'); h.textContent = tr('Websites it can reach');
+    const p = document.createElement('div'); p.className = 'hint-inline'; p.textContent = tr('No website access');
+    access.append(h, p);
+  }
+
+  const foot = $('#xdFoot'); foot.textContent = '';
+  if(ext.hasOptions){
+    const o = document.createElement('button'); o.textContent = tr('Options');
+    o.onclick = () => openChromeExtPage(ext.id, 'options', o);
+    foot.appendChild(o);
+  }
+  const m = document.createElement('button'); m.className = 'cyan'; m.textContent = tr('Turn off or remove in Chromium');
+  m.onclick = () => openChromeExtPage(ext.id, 'manage', m);
+  const c = document.createElement('button'); c.className = 'primary'; c.id = 'xdClose'; c.textContent = tr('Close');
+  c.onclick = closeExtDetail;
+  foot.append(m, c);
+
+  $('#extDetail').classList.add('open');
+  c.focus();
+}
+function closeExtDetail(){
+  $('#extDetail').classList.remove('open');
+  if(xdOpener && xdOpener.isConnected) xdOpener.focus();
+  xdOpener = null;
+}
+$('#extDetail').addEventListener('mousedown', e => { if(e.target === $('#extDetail')) closeExtDetail(); });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && $('#extDetail').classList.contains('open')){ e.preventDefault(); closeExtDetail(); }
+});
+
 function renderChromeExt(){
   const host = $('#ceList');
   host.textContent = '';
@@ -660,11 +812,17 @@ function renderChromeExt(){
       card.appendChild(desc);
     }
 
-    if(ext.hasOptions){
+    {
       const foot = document.createElement('div');
       foot.className = 'card-foot';
       const btns = document.createElement('div');
       btns.className = 'card-btns';
+
+      const det = document.createElement('button');
+      det.textContent = tr('Details');
+      det.setAttribute('aria-label', tr('Details of {0}', label));
+      det.onclick = () => openExtDetail(ext, det);
+      btns.appendChild(det);
 
       if(ext.hasOptions){
         const opt = document.createElement('button');
