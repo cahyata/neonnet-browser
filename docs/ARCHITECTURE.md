@@ -132,6 +132,8 @@ NeonNet is told things in three ways: its pages ask `https://neonnet.ui/api/...`
 | `https://neonnet.ui/cmd?...` | | Command channel (answers 204) |
 | `https://neonnet.ui/api/...` | | History and bookmarks data (JSON) |
 
+The scripts NeonNet runs inside web pages are resources too: `ui/yt-adskip.user.js` (`IDR_YT_ADSKIP`, the YouTube ad skipper) and `ui/reader.js` (`IDR_READER_JS`, the reader-mode overlay), both read with `LoadUi()`.
+
 Every response carries `X-Frame-Options: DENY`, so websites cannot load NeonNet's pages in a frame.
 
 **What the app puts into a page** (`UiSchemeFactory`): the design tokens and the API key at the start of `<head>`; the theme, the accessibility script and the language (`window.__nnLang`) at its end. A language change reaches open pages as a new `window.__nnLang` and a call of `window.__nnSetLang()`.
