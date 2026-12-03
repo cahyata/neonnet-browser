@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 ## [Unreleased]
 
 ### Added
-- Extensions from the Chrome Web Store can be installed: choose **Add to Chrome** in the store. The Extensions page (Ctrl+Shift+E) lists them and opens their options in a tab, and its **Manage** button opens Chromium's extensions page, where one is turned off or removed. An extension's popup opens as a panel under a puzzle button in the toolbar, over the page you are on, and closes on a click elsewhere, Escape or another tab. Extensions that other software registers system-wide (Internet Download Manager and the like), Chromium's own "Gemini in Chrome" and incognito windows stay out of this.
+- Extensions from the Chrome Web Store can be installed: choose **Add to Chrome** in the store. The Extensions page (Ctrl+Shift+E) lists them, shows what each one can do and which sites it can reach (**Details**), opens their options in a tab, and its **Manage** button opens Chromium's extensions page, where one is turned off or removed. An extension's popup opens as a panel under a puzzle button in the toolbar, over the page you are on, and closes on a click elsewhere, Escape or another tab. Extensions that other software registers system-wide (Internet Download Manager and the like), Chromium's own "Gemini in Chrome" and incognito windows stay out of this.
 
 ### Fixes
 - Side-panel dock apps now pick up changes to **Reduced motion** and **Smooth scrolling** immediately without needing to reload.
