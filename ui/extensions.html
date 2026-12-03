@@ -355,7 +355,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
     <div class="sec-head">
       <div>
         <h2 class="sec-title" id="ceTitle">Browser extensions</h2>
-        <p class="sec-sub">Turn off or remove an extension in Chromium's extensions page.</p>
+        <p class="sec-sub">Remove an extension in Chromium's extensions page.</p>
       </div>
       <div class="top-actions">
         <button class="cyan" id="ceManageBtn">Manage</button>
@@ -451,7 +451,7 @@ pageLanguage({
   'NET // EXTENSIONS': 'NET // EKSTENSI',
   'filter extensions, userscripts or websites (Ctrl+K)': 'filter ekstensi, userscript, atau situs (Ctrl+K)',
   'Browser extensions': 'Ekstensi browser',
-  "Turn off or remove an extension in Chromium's extensions page.": 'Matikan atau hapus ekstensi di halaman ekstensi Chromium.',
+  "Remove an extension in Chromium's extensions page.": 'Hapus ekstensi di halaman ekstensi Chromium.',
   'Manage': 'Kelola',
   'Get extensions': 'Dapatkan ekstensi',
   'Loading browser extensions...': 'Memuat ekstensi browser...',
@@ -465,11 +465,14 @@ pageLanguage({
   'Details': 'Detail', 'Details of {0}': 'Detail {0}', 'Close': 'Tutup',
   'Status': 'Status', 'Source': 'Sumber', 'Chrome Web Store': 'Chrome Web Store', 'Loaded from a folder': 'Dimuat dari folder',
   'ID': 'ID', 'Manifest': 'Manifest', 'Version {0}': 'Versi {0}', 'Homepage': 'Situs web',
+  'Turn off': 'Matikan', 'Turn on': 'Nyalakan', 'Working...': 'Memproses...',
   'Turned on': 'Aktif', 'Turned off': 'Dimatikan',
+  'Extension turned on': 'Ekstensi dinyalakan', 'Extension turned off': 'Ekstensi dimatikan',
+  'The extension did not change. Try again.': 'Ekstensi tidak berubah. Coba lagi.',
   'What it can do': 'Yang bisa dilakukan', 'Websites it can reach': 'Situs yang bisa diakses',
   'No special permissions': 'Tanpa izin khusus', 'No website access': 'Tanpa akses situs',
   'All websites': 'Semua situs web', '+{0} more': '+{0} lainnya',
-  'Turn off or remove in Chromium': 'Matikan atau hapus di Chromium',
+  'Remove in Chromium': 'Hapus di Chromium',
   'Stores its own data': 'Menyimpan data miliknya', 'Stores unlimited data': 'Menyimpan data tanpa batas',
   'Sees the address and title of tabs': 'Melihat alamat dan judul tab', 'Reaches the active tab when you use it': 'Mengakses tab aktif saat Anda memakainya',
   'Runs scripts in pages': 'Menjalankan skrip di halaman', 'Blocks or changes network requests': 'Memblokir atau mengubah permintaan jaringan',
@@ -609,12 +612,14 @@ function openChromeExtPage(id, page, btn){
 // Permission names the manifest uses, in words. A name that is not here is shown as it is.
 const PERM_TEXT = { storage: 'Stores its own data', unlimitedStorage: 'Stores unlimited data', tabs: 'Sees the address and title of tabs', activeTab: 'Reaches the active tab when you use it', scripting: 'Runs scripts in pages', declarativeNetRequest: 'Blocks or changes network requests', declarativeNetRequestWithHostAccess: 'Blocks or changes network requests on allowed sites', declarativeNetRequestFeedback: 'Sees which rules matched a request', webRequest: 'Watches network requests', webRequestBlocking: 'Holds network requests', webNavigation: 'Watches page navigation', cookies: 'Reads and changes cookies', history: 'Reads and changes history', bookmarks: 'Reads and changes bookmarks', downloads: 'Manages downloads', notifications: 'Shows notifications', contextMenus: 'Adds right-click menu items', clipboardRead: 'Reads the clipboard', clipboardWrite: 'Writes to the clipboard', alarms: 'Schedules tasks', identity: 'Uses your signed-in account', management: 'Manages other extensions', nativeMessaging: 'Talks to apps on this computer', offscreen: 'Creates hidden pages', sidePanel: 'Shows a side panel', geolocation: 'Knows your location', privacy: 'Changes privacy settings', proxy: 'Sets the proxy', topSites: 'Reads top sites', idle: 'Knows when the computer is idle', background: 'Runs in the background' };
 let xdOpener = null;
+let xdToken = 0; // bumped when the dialog closes or shows another extension
 
 function xdFact(dl, name, value){
   const dt = document.createElement('dt'); dt.textContent = name;
   const dd = document.createElement('dd');
   if(value instanceof Node) dd.appendChild(value); else dd.textContent = value;
   dl.append(dt, dd);
+  return dd;
 }
 function xdList(title, items){
   const wrap = document.createElement('div');
@@ -627,6 +632,7 @@ function xdList(title, items){
 function openExtDetail(ext, opener){
   const label = ext.name || ext.id || tr('Unnamed extension');
   xdOpener = opener || null;
+  const token = ++xdToken;
   $('#xdName').textContent = label;
   $('#xdSub').textContent = ext.version ? tr('Version {0}', ext.version.replace(/^v/i, '')) : '';
   $('#xdDesc').textContent = ext.description || '';
@@ -644,7 +650,7 @@ function openExtDetail(ext, opener){
   }
 
   const facts = $('#xdFacts'); facts.textContent = '';
-  xdFact(facts, tr('Status'), ext.enabled ? tr('Turned on') : tr('Turned off'));
+  const status = xdFact(facts, tr('Status'), ext.enabled ? tr('Turned on') : tr('Turned off'));
   xdFact(facts, tr('Source'), ext.fromStore ? tr('Chrome Web Store') : tr('Loaded from a folder'));
   const idc = document.createElement('code'); idc.textContent = ext.id;
   xdFact(facts, tr('ID'), idc);
@@ -677,12 +683,17 @@ function openExtDetail(ext, opener){
   }
 
   const foot = $('#xdFoot'); foot.textContent = '';
+  // Turning an extension on or off happens here now, so its button leads the row.
+  const tg = document.createElement('button');
+  tg.textContent = ext.enabled ? tr('Turn off') : tr('Turn on');
+  tg.onclick = () => setExtEnabled(ext, tg, status, token);
+  foot.appendChild(tg);
   if(ext.hasOptions){
     const o = document.createElement('button'); o.textContent = tr('Options');
     o.onclick = () => openChromeExtPage(ext.id, 'options', o);
     foot.appendChild(o);
   }
-  const m = document.createElement('button'); m.className = 'cyan'; m.textContent = tr('Turn off or remove in Chromium');
+  const m = document.createElement('button'); m.className = 'cyan'; m.textContent = tr('Remove in Chromium');
   m.onclick = () => openChromeExtPage(ext.id, 'manage', m);
   const c = document.createElement('button'); c.className = 'primary'; c.id = 'xdClose'; c.textContent = tr('Close');
   c.onclick = closeExtDetail;
@@ -692,9 +703,54 @@ function openExtDetail(ext, opener){
   c.focus();
 }
 function closeExtDetail(){
+  ++xdToken; // a wait that belongs to this dialog must not touch it any more
   $('#extDetail').classList.remove('open');
   if(xdOpener && xdOpener.isConnected) xdOpener.focus();
   xdOpener = null;
+}
+
+// ---- turning one extension on or off from the details dialog ----
+// The engine answers as soon as the change is started, and the extension flips a
+// moment later, so ask again until it reports the state we wanted.
+const XD_POLL_MS = 300, XD_POLL_TIMEOUT_MS = 6000;
+
+async function setExtEnabled(ext, btn, status, token){
+  const wanted = !ext.enabled;
+  const restore = () => { // back to the label that matches the state shown
+    btn.textContent = ext.enabled ? tr('Turn off') : tr('Turn on');
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.focus();
+  };
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  btn.textContent = tr('Working...');
+  const path = 'chromeext/enable?id=' + encodeURIComponent(ext.id) + '&on=' + (wanted ? '1' : '0');
+  const res = await postChromeExt(path, btn);
+  if(token !== xdToken){ loadChromeExt(false); return; } // the dialog moved on
+  if(res === undefined){ restore(); return; }            // postChromeExt showed why
+  btn.disabled = true; // postChromeExt re-enabled it, but the wait is not over
+  const deadline = Date.now() + XD_POLL_TIMEOUT_MS;
+  for(;;){
+    let list = null;
+    try { list = await api('chromeext'); } catch(e){}
+    if(token !== xdToken){ loadChromeExt(false); return; }
+    const now = Array.isArray(list) ? list.find(e => e.id === ext.id) : null;
+    if(now && now.enabled === wanted) break;
+    if(Date.now() >= deadline){
+      restore();
+      toast(tr('The extension did not change. Try again.'), true);
+      loadChromeExt(false);
+      return;
+    }
+    await new Promise(r => setTimeout(r, XD_POLL_MS));
+    if(token !== xdToken){ loadChromeExt(false); return; }
+  }
+  ext.enabled = wanted;
+  status.textContent = tr(wanted ? 'Turned on' : 'Turned off');
+  restore();
+  toast(tr(wanted ? 'Extension turned on' : 'Extension turned off'));
+  loadChromeExt(false);
 }
 $('#extDetail').addEventListener('mousedown', e => { if(e.target === $('#extDetail')) closeExtDetail(); });
 document.addEventListener('keydown', e => {
