@@ -50,8 +50,12 @@ Frames Compute(const Inputs& in) {
 
     // The dock takes the left edge, never narrower than 300 DIP and never more than 120 DIP
     // narrower than the chrome row. Its header and grip are cut out of that column.
-    const int dockMaxW =
-        std::max(Scale(DOCK_MIN_DIP, in.dpi), (f.chrome.right - f.chrome.left) - Scale(DOCK_KEEP_PAGE_DIP, in.dpi));
+    // It also leaves the page its 200 DIP beside the open panel, as far as the 300 DIP minimum allows.
+    const int chromeW = f.chrome.right - f.chrome.left;
+    const int panelW = (in.panelOpen && !in.fullscreen) ? Scale(PANEL_DIP, in.dpi) : 0;
+    const int dockMaxW = std::max(Scale(DOCK_MIN_DIP, in.dpi),
+                                  std::min(chromeW - Scale(DOCK_KEEP_PAGE_DIP, in.dpi),
+                                           chromeW - Scale(PAGE_MIN_DIP, in.dpi) - panelW));
     const int dockW = std::max(Scale(DOCK_MIN_DIP, in.dpi), std::min(dockMaxW, Scale(in.dockWidthDip, in.dpi)));
     f.wa = {f.chrome.left, f.chrome.bottom, f.chrome.left + dockW, f.status.top};
     f.waHeader = {f.wa.left, f.wa.top, f.wa.right, std::min(f.wa.bottom, f.wa.top + Scale(DOCK_HEADER_DIP, in.dpi))};
@@ -86,6 +90,13 @@ Frames Compute(const Inputs& in) {
         f.leftPane = f.content;
         f.rightPane = f.content;
         f.divider = {};
+    }
+
+    // A window too small for its parts leaves a part empty, never with a negative size.
+    for (Rect* r : {&f.wa, &f.waHeader, &f.waGrip, &f.waBrowser, &f.content, &f.panel, &f.leftPane, &f.divider,
+                    &f.rightPane}) {
+        r->right = std::max(r->right, r->left);
+        r->bottom = std::max(r->bottom, r->top);
     }
     return f;
 }

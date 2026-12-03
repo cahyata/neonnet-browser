@@ -148,14 +148,14 @@ void PanelAndDock() {
 }
 
 void DockWidth() {
-    // The dock is clamped to at least 300 DIP and to 120 DIP less than the chrome row.
+    // The dock is clamped to at least 300 DIP and to 200 DIP less than the chrome row (the page keeps that).
     Inputs in = In();
     in.dockWidthDip = 10;
     CHECK(Width(Compute(in).wa) == 300);
     in.dockWidthDip = 700;
     CHECK(Width(Compute(in).wa) == 700);
     in.dockWidthDip = 2000;
-    CHECK(Width(Compute(in).wa) == 1150);   // 1270 - 120
+    CHECK(Width(Compute(in).wa) == 1070);   // 1270 - 200: the page keeps its 200 DIP
     in.dockWidthDip = 0;
     CHECK(Width(Compute(in).wa) == 300);
 
@@ -317,54 +317,60 @@ void RectanglesDoNotOverlap() {
     }
 }
 
-void OddShapesAreKept() {
-    // current behaviour: a window shorter than the chrome row plus the status bar leaves the page,
-    // the dock and the panel a negative height. WM_GETMINMAXINFO (640x420) keeps this unreachable.
+void SmallWindowsLeaveEmptyPartsNotNegativeOnes() {
+    // a window shorter than the chrome row plus the status bar: the page, the dock and the panel
+    // are empty (WM_GETMINMAXINFO, 640x420, keeps this out of reach in the window)
     Inputs in = In(100, 100);
     Frames f = Compute(in);
-    CHECK(Height(f.content) == -18);
-    CHECK(Height(f.wa) == -18);
-    CHECK(Height(f.panel) == -18);
+    CHECK(Height(f.content) == 0);
+    CHECK(Height(f.wa) == 0);
+    CHECK(Height(f.panel) == 0);
     CHECK(Height(f.chromeHost) == 84);   // the host clamps its bottom up to the chrome row
 
-    // current behaviour: a window narrower than the 200 DIP the page keeps plus the panel leaves
-    // the panel a negative width, because its right edge stays on the chrome row.
+    // a window narrower than the 200 DIP the page keeps plus the panel: the panel is empty
     in = In(200, 200);
     in.panelOpen = true;
     f = Compute(in);
     CHECK(f.content.right == 205);
-    CHECK(f.panel.right == 195);
-    CHECK(Width(f.panel) == -10);
+    CHECK(Width(f.panel) == 0);
 
-    // current behaviour: the dock keeps its 300 DIP minimum in a narrow window, so it reaches past
-    // the right edge and the page (which keeps 200 DIP) starts inside it.
+    // the dock keeps its 300 DIP minimum in a narrow window, so it reaches past the right edge and
+    // the page (which keeps 200 DIP) starts inside it
     in = In(300, 400);
     in.dockOpen = true;
     f = Compute(in);
     CHECK(Width(f.wa) == 300);
-    CHECK(f.wa.right == 305);
-    CHECK(f.wa.right > f.chrome.right);       // past the right edge
-    CHECK(f.content.left == 95);              // 5 + 300 - 210: the page keeps 200 DIP
-    CHECK(f.content.left < f.wa.right);       // so the dock covers part of the page
+    CHECK(f.wa.right > f.chrome.right);
+    CHECK(f.content.left == 95);
+    CHECK(f.content.left < f.wa.right);
 
-    // current behaviour: the same happens at the smallest window the user can drag to: a 500 DIP
-    // dock and the 200 DIP the page keeps do not fit in 630 DIP, so the page starts inside the dock.
+    // at the smallest window the user can drag to, the dock gives way so that the page keeps its
+    // 200 DIP: 630 - 200 = 430 DIP of dock, not the 500 that was asked for
     in = In(640, 420);
     in.dockOpen = true;
     f = Compute(in);
-    CHECK(f.wa.right == 505);
+    CHECK(Width(f.wa) == 430);
+    CHECK(f.wa.right == 435);
     CHECK(f.content.left == 435);
-    CHECK(f.content.left < f.wa.right);
+    CHECK(Width(f.content) == 200);
+    // with the panel open too there is not room for all three: the dock keeps 300
+    in.panelOpen = true;
+    f = Compute(in);
+    CHECK(Width(f.wa) == 300);
+    // a wide window is as before
+    in = In(1280, 800);
+    in.dockOpen = true;
+    f = Compute(in);
+    CHECK(Width(f.wa) == 500);
 
-    // current behaviour: a split of a content area narrower than the 4 DIP divider and two 1 px
-    // panes leaves the right pane a negative width. The panel and dock keep the page 200 DIP wide,
-    // so this too is out of reach in the window.
+    // a split of a content area narrower than the 4 DIP divider and two 1 px panes: the right
+    // pane is empty
     in = In(10, 400);
     in.split = true;
     f = Compute(in);
     CHECK(Width(f.leftPane) == 1);
     CHECK(Width(f.divider) == 4);
-    CHECK(Width(f.rightPane) == -5);
+    CHECK(Width(f.rightPane) == 0);
 }
 
 }  // namespace
@@ -379,5 +385,5 @@ void GeometryTests() {
     DpiRounding();
     TinyWindowsStayNonNegative();
     RectanglesDoNotOverlap();
-    OddShapesAreKept();
+    SmallWindowsLeaveEmptyPartsNotNegativeOnes();
 }

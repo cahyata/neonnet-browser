@@ -14,7 +14,8 @@
 //    back to the rows it may paint (this keeps a dropdown from flashing the page through it);
 //  - the status bar is the bottom 24 DIP, inside the frame;
 //  - the dock (the WhatsApp/Instagram/Discord panel) takes the left edge from the chrome row down
-//    to the status bar, at least 300 DIP wide and at most 120 DIP narrower than the chrome row;
+//    to the status bar, at least 300 DIP wide and at most 120 DIP narrower than the chrome row and
+//    narrow enough to leave the page 200 DIP beside the panel;
 //    its header is the top 30 DIP, its grip the right 4 DIP below the header;
 //  - the content area is between the chrome row and the status bar; the performance panel takes
 //    the right 340 DIP and the dock the left, each leaving the page at least 200 DIP;
@@ -24,8 +25,8 @@
 //    content when it is narrower than two panes).
 //
 // Nothing here touches a window, CEF, a file or a lock: the sizes go in, the rectangles come out,
-// and `tests/geometry_test.cpp` pins every rule. The odd shapes the window's minimum size keeps
-// out of reach (a negative content height, a dock wider than the window) are kept as they are.
+// and `tests/geometry_test.cpp` pins every rule. A window too small for its parts leaves a part
+// empty, never with a negative size; only the 300 DIP dock minimum can still reach past the edge.
 #pragma once
 
 namespace geometry {
