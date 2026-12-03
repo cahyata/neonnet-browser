@@ -83,6 +83,7 @@
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
+#include "extdl.h"
 #include "updater.h"
 #include "updfetch.h"
 #include "updstate.h"
@@ -6298,6 +6299,8 @@ struct SavePromptReq {
 
 static std::wstring MediaDir(bool create);
 static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime);
+static std::wstring ExtTempDir(bool create);
+static std::wstring TempExtPath(const std::wstring& name);
 static bool OpenTempMedia(const std::wstring& path);
 
 class WinJobsHost : public dljobs::Host {
@@ -6320,6 +6323,8 @@ public:
         return ::TempMediaPath(name, mime);
     }
     std::wstring MediaDir() override { return ::MediaDir(false); }
+    std::wstring TempExtPath(const std::wstring& name) override { return ::TempExtPath(name); }
+    std::wstring ExtTempDir() override { return ::ExtTempDir(false); }
     bool AskMedia(unsigned cefId, const std::wstring& url, const std::wstring& name,
                   const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) override {
         auto* ask = new MediaAsk{ std::move(callback), cefId, url, name, mime };
@@ -6433,6 +6438,27 @@ static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& 
     if (dir.empty()) return {};
     wchar_t tag[24]; swprintf_s(tag, L"%llx_", GetTickCount64());
     return dir + L"\\" + tag + file;
+}
+
+// A Chrome Web Store extension is downloaded to its own folder, away from the user's files, and
+// deleted again once Chromium has installed it (dljobs::Jobs::SweepTemp()). The name comes from
+// extdl::TempName(), so it is a plain file name; the folder gets an incognito variant like the
+// player copies, so a normal window's sweep never touches this one's file.
+static std::wstring ExtTempDir(bool create) {
+    std::wstring base = KnownFolder(FOLDERID_LocalAppData);
+    if (base.empty()) return {};
+    base += std::wstring(L"\\") + APP_DIR_NAME + L"\\Temp";
+    std::wstring dir = base + (g.incognito ? L"\\crx-incognito" : L"\\crx");
+    if (create) { CreateDirectoryW(base.c_str(), nullptr); CreateDirectoryW(dir.c_str(), nullptr); }
+    return dir;
+}
+
+static std::wstring TempExtPath(const std::wstring& name) {
+    const std::wstring dir = ExtTempDir(true);
+    if (dir.empty()) return {};
+    return downloads::FreePath(dir, name, [](const std::wstring& p) {
+        return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+    });
 }
 
 static bool OpenTempMedia(const std::wstring& path) {

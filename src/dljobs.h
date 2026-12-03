@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // Running downloads: who drives each one (Chromium or the fast transfer), state transitions,
-// cancel, fallback to Chromium, shutdown, the status line summary, and temporary media copies
-// for the system player. No CEF and no window code: CEF callbacks, prompts, the store and UI
-// notifications come through seams. Tests: tests/dljobs_test.cpp.
+// cancel, fallback to Chromium, shutdown, the status line summary, temporary media copies for the
+// system player, and temporary packages for extension installs. No CEF and no window code: CEF
+// callbacks, prompts, the store and UI notifications come through seams. Tests: tests/dljobs_test.cpp.
 //
 // A Jobs belongs to one thread (NeonNet's is used on the window thread), except BumpSeq() and
 // Seq() which may be called from the IO thread.
@@ -63,6 +63,10 @@ struct Host {
     virtual std::wstring DefaultSavePath(const std::wstring& cleanName, const std::wstring& mime) = 0;
     virtual std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime) = 0;
     virtual std::wstring MediaDir() = 0;
+    // One temporary extension package, and the folder it lives in. `name` is already a file name
+    // (extdl::TempName), not a path; empty when the folder cannot be made.
+    virtual std::wstring TempExtPath(const std::wstring& name) = 0;
+    virtual std::wstring ExtTempDir() = 0;
 
     // Return true when the prompt was queued and took ownership of `callback`.
     virtual bool AskMedia(unsigned cefId, const std::wstring& url, const std::wstring& name,
@@ -158,7 +162,7 @@ public:
     bool HasActiveTemp() const;
 
 private:
-    enum class Driver { AskingSave, Probing, Fast, Cef, TempMedia };
+    enum class Driver { AskingSave, Probing, Fast, Cef, TempMedia, ExtInstall };
 
     struct Job {
         unsigned cefId = 0;
@@ -192,6 +196,7 @@ private:
                       const std::wstring& suggestedName, const std::wstring& mime,
                       long long knownTotal, std::unique_ptr<BeforeCallback> cb);
     void StartTempMedia(unsigned cefId, const std::wstring& tmpPath, std::unique_ptr<BeforeCallback> cb);
+    void StartExtInstall(unsigned cefId, const std::wstring& tmpPath, std::unique_ptr<BeforeCallback> cb);
     void StartFastOrCef(const std::shared_ptr<Job>& job);
     void StartTurboSegments(const std::shared_ptr<Job>& job, long long total);
     void FallbackToCef(const std::shared_ptr<Job>& job);
@@ -200,13 +205,19 @@ private:
     void ShowRunning();   // after one ended: the status line goes back to a download that still runs
     void HandleTempUpdate(const std::shared_ptr<Job>& job, const DownloadUpdate& upd,
                           std::unique_ptr<ItemCallback> cb, const std::wstring& name);
+    void HandleExtUpdate(const std::shared_ptr<Job>& job, const DownloadUpdate& upd);
+    int SweepMediaDir();
+    int SweepExtDir();
+    bool HasActiveExt() const;
     bool ConsumePending(std::wstring& pending, const std::wstring& url, const std::wstring& origUrl);
 
     Host& host_;
     std::map<unsigned, std::shared_ptr<Job>> jobs_;
     std::unordered_set<unsigned> ownedByFast_;
+    std::unordered_set<unsigned> extIds_;   // download ids that are an extension install
     std::map<unsigned, std::unique_ptr<ItemCallback>> earlyItemCbs_;
     std::map<std::wstring, uint64_t> tempOpened_;
+    std::map<std::wstring, uint64_t> extFinished_;   // temporary extension package -> when it finished
     std::wstring pendingPlayerUrl_;
     std::wstring pendingSaveUrl_;
     uint64_t lastPlayerReqMs_ = 0;

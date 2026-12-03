@@ -74,6 +74,8 @@ struct FakeHost : public Host {
     bool openMediaResult = true;
     Jobs* sweepWhileOpening = nullptr;   // opening a file can run the message loop, and its timers
     std::wstring mediaDir = L"C:\\Temp\\media";
+    std::wstring extDir = L"C:\\Temp\\crx";
+    bool allowExtPath = true;
 
     int saveScheduled = 0;
     int saveNow = 0;
@@ -87,6 +89,8 @@ struct FakeHost : public Host {
     std::vector<std::wstring> openedMedia;
     std::vector<std::wstring> deletedTemp;
     std::vector<std::wstring> tempFiles;
+    std::vector<std::wstring> extTempFiles;
+    std::vector<std::wstring> askedExtNames;
     std::set<std::wstring> lockedFiles;
     std::vector<bool> tempTimerCalls;
 
@@ -118,6 +122,12 @@ struct FakeHost : public Host {
         return pn.empty() ? std::wstring() : (mediaDir + L"\\100_" + pn);
     }
     std::wstring MediaDir() override { return mediaDir; }
+    std::wstring TempExtPath(const std::wstring& name) override {
+        if (!allowExtPath) return {};
+        askedExtNames.push_back(name);
+        return extDir + L"\\" + name;
+    }
+    std::wstring ExtTempDir() override { return extDir; }
 
     bool AskMedia(unsigned cefId, const std::wstring&, const std::wstring&,
                   const std::wstring&, std::unique_ptr<BeforeCallback>& callback) override {
@@ -179,7 +189,9 @@ struct FakeHost : public Host {
         return openMediaResult;
     }
     void DeleteTempFile(const std::wstring& path) override { deletedTemp.push_back(path); }
-    std::vector<std::wstring> ListTempFiles(const std::wstring&) override { return tempFiles; }
+    std::vector<std::wstring> ListTempFiles(const std::wstring& dir) override {
+        return dir == extDir ? extTempFiles : tempFiles;
+    }
     bool TryDeleteTempFile(const std::wstring& path) override {
         if (lockedFiles.count(path)) return false;
         deletedTemp.push_back(path);
@@ -599,6 +611,152 @@ void SweepWhileTheCopyIsOpened() {
     CHECK(host.deletedTemp.size() == 1 && host.deletedTemp[0] == done.fullPath);
 }
 
+// A Chrome Web Store extension is a download only Chromium sees: no row, no status line, no
+// progress, and its package goes to a temporary file.
+void WebStoreInstallKeepsOutOfTheList() {
+    FakeHost host;
+    Jobs jobs(host);
+    const std::wstring id = L"abcdefghijklmnopabcdefghijklmnop";
+    const std::wstring tmp = host.extDir + L"\\" + id + L".crx";
+
+    int cbDestroyed = 0;
+    BeforeDownload req = MakeReq(100, L"https://clients2.google.com/service/update2/crx?response=redirect",
+                                 id, L"application/x-chrome-extension", 0);
+    req.origUrl = L"https://chromewebstore.google.com/detail/x/" + id;
+    req.callback = std::make_unique<FakeBeforeCb>(&cbDestroyed);
+    jobs.OnBeforeDownload(std::move(req));
+
+    CHECK(cbDestroyed == 1);
+    CHECK(host.askedExtNames.size() == 1 && host.askedExtNames[0] == id + L".crx");
+    CHECK(host.store.empty());
+    CHECK(host.startedProbes.empty());
+    CHECK(host.tempTimerCalls.empty());
+    CHECK(jobs.CurrentStatus().text.empty() && !jobs.CurrentStatus().active);
+
+    DownloadUpdate upd;
+    upd.cefId = 100;
+    upd.fullPath = tmp;
+    upd.totalBytes = 5000;
+    upd.receivedBytes = 2000;
+    upd.percentComplete = 40;
+    upd.inProgress = true;
+    auto item = std::make_unique<FakeItemCb>();
+    const auto calls = item->calls;
+    jobs.OnDownloadUpdated(upd, std::move(item));
+    CHECK(host.store.empty());
+    CHECK(jobs.CurrentStatus().text.empty() && !jobs.CurrentStatus().active);
+    CHECK(host.tempTimerCalls.empty());
+
+    // an install can still be canceled while it runs
+    CHECK(jobs.Cancel(100));
+    CHECK(calls->cancels == 1);
+
+    upd.inProgress = false;
+    upd.complete = true;
+    upd.receivedBytes = 5000;
+    jobs.OnDownloadUpdated(upd, nullptr);
+    CHECK(host.store.empty());
+    CHECK(jobs.CurrentStatus().text.empty() && !jobs.CurrentStatus().active);
+    CHECK(host.deletedTemp.empty());   // Chromium may still read the package
+    CHECK(!host.tempTimerCalls.empty() && host.tempTimerCalls.back());
+}
+
+void ThePackageIsDeletedOnceChromiumIsDone() {
+    FakeHost host;
+    Jobs jobs(host);
+    const std::wstring id = L"ponmlkjihgfedcbaponmlkjihgfedcba";
+    const std::wstring tmp = host.extDir + L"\\" + id + L".crx";
+    jobs.OnBeforeDownload(MakeReq(101, L"https://clients2.google.com/service/update2/crx", id, L"", 0));
+
+    DownloadUpdate upd;
+    upd.cefId = 101;
+    upd.fullPath = tmp;
+    upd.complete = true;
+    jobs.OnDownloadUpdated(upd, nullptr);
+    host.extTempFiles = { tmp };
+
+    host.nowMs += 10000;   // Chromium may still be installing
+    jobs.SweepTemp();
+    CHECK(host.deletedTemp.empty());
+    CHECK(host.tempTimerCalls.back() == true);
+
+    host.nowMs += 25000;   // past the wait
+    jobs.SweepTemp();
+    CHECK(host.deletedTemp.size() == 1 && host.deletedTemp[0] == tmp);
+    CHECK(host.tempTimerCalls.back() == false);
+}
+
+void APackageWindowsHoldsIsDeletedLater() {
+    FakeHost host;
+    Jobs jobs(host);
+    const std::wstring tmp = host.extDir + L"\\held.crx";
+    jobs.OnBeforeDownload(MakeReq(102, L"https://clients2.googleusercontent.com/x.crx", L"held.crx", L"", 0));
+
+    DownloadUpdate upd;
+    upd.cefId = 102;
+    upd.fullPath = tmp;
+    upd.complete = true;
+    jobs.OnDownloadUpdated(upd, nullptr);
+    host.extTempFiles = { tmp };
+    host.nowMs += 40000;
+    host.lockedFiles.insert(tmp);
+    jobs.SweepTemp();
+    CHECK(host.deletedTemp.empty());
+    CHECK(host.tempTimerCalls.back() == true);
+
+    host.lockedFiles.clear();
+    jobs.SweepTemp();
+    CHECK(host.deletedTemp.size() == 1 && host.deletedTemp[0] == tmp);
+    CHECK(host.tempTimerCalls.back() == false);
+}
+
+void LeftoversFromAnEarlierRunAreSwept() {
+    FakeHost host;
+    Jobs jobs(host);
+    host.extTempFiles = { host.extDir + L"\\stale.crx" };
+    jobs.SweepTemp();
+    CHECK(host.deletedTemp.size() == 1 && host.deletedTemp[0] == L"C:\\Temp\\crx\\stale.crx");
+    CHECK(host.tempTimerCalls.back() == false);
+}
+
+void ACanceledInstallDropsItsPackage() {
+    FakeHost host;
+    Jobs jobs(host);
+    const std::wstring tmp = host.extDir + L"\\gone.crx";
+    jobs.OnBeforeDownload(MakeReq(103, L"https://clients2.google.com/service/update2/crx", L"gone.crx", L"", 0));
+
+    DownloadUpdate upd;
+    upd.cefId = 103;
+    upd.fullPath = tmp;
+    upd.canceled = true;
+    jobs.OnDownloadUpdated(upd, nullptr);
+    CHECK(host.deletedTemp.size() == 1 && host.deletedTemp[0] == tmp);
+    CHECK(host.store.empty());
+    CHECK(jobs.CurrentStatus().text.empty());
+}
+
+void ACrxFromAnywhereElseIsAnOrdinaryDownload() {
+    FakeHost host;
+    Jobs jobs(host);
+    jobs.OnBeforeDownload(MakeReq(104, L"https://evil.example/a.crx", L"a.crx", L"application/x-chrome-extension", 0));
+    jobs.OnBeforeDownload(MakeReq(105, L"http://clients2.google.com/service/update2/crx", L"b.crx", L"", 0));
+    jobs.OnBeforeDownload(MakeReq(106, L"https://clients2.google.com.evil.example/service/update2/crx", L"c.crx", L"", 0));
+
+    CHECK(host.askedExtNames.empty());
+    CHECK(host.store.count(104) == 1 && host.store.count(105) == 1 && host.store.count(106) == 1);
+    CHECK(host.store[104].state == StoreState::Active);
+    CHECK(host.startedProbes.size() == 3);
+}
+
+void AnInstallFallsBackWhenThereIsNoTempFolder() {
+    FakeHost host;
+    host.allowExtPath = false;
+    Jobs jobs(host);
+    jobs.OnBeforeDownload(MakeReq(107, L"https://clients2.google.com/service/update2/crx", L"x.crx", L"", 0));
+    CHECK(host.store.count(107) == 1);
+    CHECK(!host.startedProbes.empty());
+}
+
 void SeqCounter() {
     FakeHost host;
     Jobs jobs(host);
@@ -622,5 +780,12 @@ void DlJobsTests() {
     TheStatusLineKeepsARunningDownload();
     CancelRightAfterFallback();
     SweepWhileTheCopyIsOpened();
+    WebStoreInstallKeepsOutOfTheList();
+    ThePackageIsDeletedOnceChromiumIsDone();
+    APackageWindowsHoldsIsDeletedLater();
+    LeftoversFromAnEarlierRunAreSwept();
+    ACanceledInstallDropsItsPackage();
+    ACrxFromAnywhereElseIsAnOrdinaryDownload();
+    AnInstallFallsBackWhenThereIsNoTempFolder();
     SeqCounter();
 }

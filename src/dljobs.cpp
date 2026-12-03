@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 #include "dljobs.h"
+#include "extdl.h"
 #include <algorithm>
 #include <cwctype>
 
 namespace dljobs {
 
 namespace {
+
+// How long a finished extension package is left alone: Chromium reads it after the download ends.
+constexpr uint64_t EXT_KEEP_MS = 30000;
 
 std::wstring FileNameOf(const std::wstring& path) {
     size_t slash = path.find_last_of(L"\\/");
@@ -32,6 +36,15 @@ bool Jobs::ConsumePending(std::wstring& pending, const std::wstring& url, const 
 }
 
 void Jobs::OnBeforeDownload(BeforeDownload req) {
+    // An extension from the Chrome Web Store: Chromium installs the package once this download
+    // finishes, so it goes to a temporary file of its own and never into the downloads list.
+    if (!req.closing && extdl::IsWebStoreInstall(req.url, req.origUrl, req.mime)) {
+        const std::wstring tmp = host_.TempExtPath(extdl::TempName(req.suggestedName));
+        if (!tmp.empty()) {
+            StartExtInstall(req.cefId, tmp, std::move(req.callback));
+            return;
+        }
+    }
     const bool forPlayer = ConsumePending(pendingPlayerUrl_, req.url, req.origUrl);
     const bool forSave = ConsumePending(pendingSaveUrl_, req.url, req.origUrl);
     if (!forPlayer && !forSave && !req.closing &&
@@ -92,6 +105,21 @@ void Jobs::StartTempMedia(unsigned cefId, const std::wstring& tmpPath, std::uniq
         earlyItemCbs_.erase(early);
     }
     jobs_[cefId] = job;
+    if (cb) cb->Continue(tmpPath, false);
+}
+
+void Jobs::StartExtInstall(unsigned cefId, const std::wstring& tmpPath, std::unique_ptr<BeforeCallback> cb) {
+    auto job = std::make_shared<Job>();
+    job->cefId = cefId;
+    job->driver = Driver::ExtInstall;
+    job->targetPath = tmpPath;
+    auto early = earlyItemCbs_.find(cefId);
+    if (early != earlyItemCbs_.end()) {
+        job->itemCb = std::move(early->second);
+        earlyItemCbs_.erase(early);
+    }
+    jobs_[cefId] = job;
+    extIds_.insert(cefId);
     if (cb) cb->Continue(tmpPath, false);
 }
 
@@ -327,6 +355,15 @@ void Jobs::FinalizeFast(const std::shared_ptr<Job>& job, StoreState finalState) 
 }
 
 void Jobs::OnDownloadUpdated(const DownloadUpdate& upd, std::unique_ptr<ItemCallback> cb) {
+    if (extIds_.count(upd.cefId)) {
+        auto it = jobs_.find(upd.cefId);
+        if (it != jobs_.end() && it->second) {
+            if (cb) it->second->itemCb = std::move(cb);
+            HandleExtUpdate(it->second, upd);
+        }
+        return;
+    }
+
     if (ownedByFast_.count(upd.cefId)) {
         if (cb && !upd.canceled) cb->Cancel();
         earlyItemCbs_.erase(upd.cefId);
@@ -421,6 +458,21 @@ void Jobs::HandleTempUpdate(const std::shared_ptr<Job>& job, const DownloadUpdat
     host_.NotifyUi(false);
 }
 
+// An extension package is not a download the list shows: on completion Chromium still has to read
+// it, so the file is left for the sweep to delete once it is old enough and no longer held open.
+void Jobs::HandleExtUpdate(const std::shared_ptr<Job>& job, const DownloadUpdate& upd) {
+    const std::wstring tmpPath = job->targetPath;
+    if (upd.complete) {
+        jobs_.erase(upd.cefId);
+        extFinished_[tmpPath] = host_.NowMs();
+        host_.SetTempTimer(true);
+    } else if (upd.canceled || upd.interrupted) {
+        jobs_.erase(upd.cefId);
+        host_.DeleteTempFile(tmpPath);
+        host_.SetTempTimer(true);   // Windows may still have held it: the sweep retries
+    }
+}
+
 // A copy for the system player has no progress text here: it is not a download the list shows.
 void Jobs::ShowRunning() {
     for (const auto& kv : jobs_) {
@@ -442,7 +494,7 @@ bool Jobs::Cancel(unsigned cefId) {
         return true;
     }
     std::shared_ptr<Job> job = it->second;
-    if (job->driver == Driver::Cef || job->driver == Driver::TempMedia) {
+    if (job->driver == Driver::Cef || job->driver == Driver::TempMedia || job->driver == Driver::ExtInstall) {
         if (job->itemCb) job->itemCb->Cancel();
         return true;
     }
@@ -483,8 +535,12 @@ void Jobs::CloseAll() {
 }
 
 void Jobs::SweepTemp() {
+    host_.SetTempTimer(SweepMediaDir() + SweepExtDir() > 0);
+}
+
+int Jobs::SweepMediaDir() {
     const std::wstring dir = host_.MediaDir();
-    if (dir.empty() || HasActiveTemp()) return;
+    if (dir.empty() || HasActiveTemp()) return 0;
     const uint64_t now = host_.NowMs();
     int left = 0;
     for (const std::wstring& p : host_.ListTempFiles(dir)) {
@@ -499,7 +555,29 @@ void Jobs::SweepTemp() {
             left++;
         }
     }
-    host_.SetTempTimer(left > 0);
+    return left;
+}
+
+// The folder of extension packages is NeonNet's own: anything in it that is not being downloaded
+// belongs to an install that is over, or to a run that has ended.
+int Jobs::SweepExtDir() {
+    const std::wstring dir = host_.ExtTempDir();
+    if (dir.empty() || HasActiveExt()) return 0;
+    const uint64_t now = host_.NowMs();
+    int left = 0;
+    for (const std::wstring& p : host_.ListTempFiles(dir)) {
+        auto it = extFinished_.find(p);
+        if (it != extFinished_.end() && now - it->second < EXT_KEEP_MS) {
+            left++;
+            continue;
+        }
+        if (host_.TryDeleteTempFile(p)) {
+            if (it != extFinished_.end()) extFinished_.erase(it);
+        } else {
+            left++;
+        }
+    }
+    return left;
 }
 
 Status Jobs::CurrentStatus() const {
@@ -509,6 +587,13 @@ Status Jobs::CurrentStatus() const {
 bool Jobs::HasActiveTemp() const {
     for (const auto& kv : jobs_) {
         if (kv.second && kv.second->driver == Driver::TempMedia) return true;
+    }
+    return false;
+}
+
+bool Jobs::HasActiveExt() const {
+    for (const auto& kv : jobs_) {
+        if (kv.second && kv.second->driver == Driver::ExtInstall) return true;
     }
     return false;
 }
