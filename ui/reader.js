@@ -180,6 +180,7 @@
 
   function closeReader() {
     host.remove();
+    console.log('__nn_reader_closed__');   // NeonNet clears the tab's reader flag (Client::OnConsoleMessage)
     if (document.documentElement.dataset.nnOv !== undefined) {
       document.documentElement.style.overflow = document.documentElement.dataset.nnOv;
       delete document.documentElement.dataset.nnOv;

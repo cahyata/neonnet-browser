@@ -2572,6 +2572,18 @@ public:
     }
 
     // --- display ---
+    // ui/reader.js says so when the reader is closed from inside the page (ESC or its EXIT button),
+    // so that the toolbar and the next Ctrl+Alt+R do not go on believing it is open. Any page can
+    // print that line; the only effect is that its own tab stops being marked as in reader mode.
+    bool OnConsoleMessage(CefRefPtr<CefBrowser> browser, cef_log_severity_t, const CefString& message,
+                          const CefString&, int) override {
+        if (message != "__nn_reader_closed__") return false;
+        if (Tab* t = TabOf(browser); t && t->readerMode) {
+            t->readerMode = false;
+            SendState();
+        }
+        return true;
+    }
     void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
         if (int di = DockIndexOf(browser); di >= 0) {
             std::wstring s = title.ToWString();
