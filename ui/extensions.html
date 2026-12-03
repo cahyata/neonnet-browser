@@ -80,6 +80,26 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
 .about code{color:var(--success);background:rgba(53,255,160,.08);padding:1px 5px}
 .about-foot{display:flex;gap:16px;flex-wrap:wrap;color:var(--text-muted);font-size:12px;margin-top:6px}
 
+.ext-sec{margin-bottom:28px}
+.ext-sec + .ext-sec{padding-top:22px;border-top:1px solid var(--divider)}
+.sec-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:14px;
+  flex-wrap:wrap;
+}
+.sec-title{
+  margin:0;
+  font-size:15px;
+  font-weight:bold;
+  letter-spacing:1.5px;
+  text-transform:uppercase;
+  color:var(--accent-secondary);
+}
+.sec-sub{margin:4px 0 0;font-size:12px;color:var(--text-muted)}
+
 /* Filter tabs */
 .subbar{
   display:flex;
@@ -113,7 +133,7 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
   gap:10px;
   transition:border-color .15s,background .15s,opacity .15s;
 }
-.card:hover{border-color:rgba(0,229,255,.45);background:var(--surface-raised-hover)}
+.card:hover,.card:focus-within{border-color:rgba(0,229,255,.45);background:var(--surface-raised-hover)}
 .card.off{opacity:.64}
 
 .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -291,6 +311,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
   pointer-events:none;
 }
 #toast.show{opacity:1}
+#toast.is-err{background:var(--danger);color:var(--surface)}
 </style>
 </head>
 <body>
@@ -300,8 +321,8 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
     <div class="brand">&#9632; <b>NEON</b>NET // EXTENSIONS <span class="badge" id="summary">0 ACTIVE</span></div>
     <div class="addr">
       <span>&gt;&gt;</span>
-      <input id="q" spellcheck="false" autocomplete="off" placeholder="filter userscripts or websites (Ctrl+K)">
-      <button id="qClear" title="Clear filter">&#10005;</button>
+      <input id="q" spellcheck="false" autocomplete="off" placeholder="filter extensions, userscripts or websites (Ctrl+K)">
+      <button id="qClear" title="Clear filter" aria-label="Clear filter">&#10005;</button>
     </div>
     <nav class="hud-links" aria-label="NeonNet pages">
       <a class="hud-link" href="https://neonnet.ui/settings.html">SETTINGS</a>
@@ -314,40 +335,62 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 </header>
 
 <main id="main" tabindex="-1">
-  <section class="about" id="aboutBox">
-    <div class="about-head">
-      <b>USERSCRIPTS (.USER.JS) IN NEONNET</b>
-      <a class="btn cyan" href="https://greasyfork.org/en/scripts" target="_blank" rel="noopener">BROWSE GREASY FORK ↗</a>
+  <section class="ext-sec" id="ceSec" aria-labelledby="ceTitle">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title" id="ceTitle">Browser extensions</h2>
+        <p class="sec-sub">Turn off or remove an extension in Chromium's extensions page.</p>
+      </div>
+      <div class="top-actions">
+        <button class="cyan" id="ceManageBtn">Manage</button>
+        <button class="primary" id="ceStoreBtn">Get extensions</button>
+      </div>
     </div>
-    <ul>
-      <li>NeonNet runs standard <code>.user.js</code> userscripts natively (compatible with Greasy Fork, Tampermonkey &amp; Violentmonkey headers) instead of Chrome Web Store <code>.crx</code> popups.</li>
-      <li>Built-in ad &amp; tracker blocking and smooth scrolling are available directly in <a href="https://neonnet.ui/settings.html">Settings</a>.</li>
-      <li>Supported APIs: <code>@match</code>, <code>@include</code>, <code>@exclude</code>, <code>@run-at</code>, <code>GM_addStyle</code>, <code>GM_getValue</code>/<code>GM_setValue</code>, <code>GM_openInTab</code>, <code>GM_info</code>.</li>
-    </ul>
-    <div class="about-foot">
-      <span>Folder: <code>%LOCALAPPDATA%\NeonNet\userscripts\</code></span>
-      <span>Tip: Drag &amp; drop any <code>.user.js</code> file onto this page to import. Reload open tabs after changes.</span>
-    </div>
+    <div id="ceList" aria-live="polite"></div>
   </section>
 
-  <div class="banner" id="incogBanner">INCOGNITO MODE — Active scripts still run on websites, but adding, editing, toggling, or deleting scripts is disabled in incognito windows.</div>
-
-  <div class="subbar">
-    <div class="pills" id="filters">
-      <button class="pill on" data-f="all">All</button>
-      <button class="pill" data-f="on">Enabled</button>
-      <button class="pill" data-f="off">Disabled</button>
+  <section class="ext-sec" id="usSec" aria-labelledby="usTitle">
+    <div class="sec-head">
+      <div>
+        <h2 class="sec-title" id="usTitle">Userscripts</h2>
+      </div>
     </div>
-    <div class="top-actions">
-      <span class="hint-inline">Drop <code>.user.js</code> anywhere</span>
-      <button class="ghost" id="aboutBtn">? GUIDE</button>
-      <button class="cyan" id="importBtn">IMPORT</button>
-      <button class="primary" id="newBtn">+ NEW</button>
-      <input type="file" id="fileIn" accept=".user.js,.js,text/javascript" hidden>
-    </div>
-  </div>
 
-  <div id="list"></div>
+    <section class="about" id="aboutBox">
+      <div class="about-head">
+        <b>USERSCRIPTS (.USER.JS) IN NEONNET</b>
+        <a class="btn cyan" href="https://greasyfork.org/en/scripts" target="_blank" rel="noopener">BROWSE GREASY FORK ↗</a>
+      </div>
+      <ul>
+        <li>NeonNet runs standard <code>.user.js</code> userscripts natively (compatible with Greasy Fork, Tampermonkey &amp; Violentmonkey headers) instead of Chrome Web Store <code>.crx</code> popups.</li>
+        <li>Built-in ad &amp; tracker blocking and smooth scrolling are available directly in <a href="https://neonnet.ui/settings.html">Settings</a>.</li>
+        <li>Supported APIs: <code>@match</code>, <code>@include</code>, <code>@exclude</code>, <code>@run-at</code>, <code>GM_addStyle</code>, <code>GM_getValue</code>/<code>GM_setValue</code>, <code>GM_openInTab</code>, <code>GM_info</code>.</li>
+      </ul>
+      <div class="about-foot">
+        <span>Folder: <code>%LOCALAPPDATA%\NeonNet\userscripts\</code></span>
+        <span>Tip: Drag &amp; drop any <code>.user.js</code> file onto this page to import. Reload open tabs after changes.</span>
+      </div>
+    </section>
+
+    <div class="banner" id="incogBanner">INCOGNITO MODE — Active scripts still run on websites, but adding, editing, toggling, or deleting scripts is disabled in incognito windows.</div>
+
+    <div class="subbar">
+      <div class="pills" id="filters">
+        <button class="pill on" data-f="all">All</button>
+        <button class="pill" data-f="on">Enabled</button>
+        <button class="pill" data-f="off">Disabled</button>
+      </div>
+      <div class="top-actions">
+        <span class="hint-inline">Drop <code>.user.js</code> anywhere</span>
+        <button class="ghost" id="aboutBtn">? GUIDE</button>
+        <button class="cyan" id="importBtn">IMPORT</button>
+        <button class="primary" id="newBtn">+ NEW</button>
+        <input type="file" id="fileIn" accept=".user.js,.js,text/javascript" hidden>
+      </div>
+    </div>
+
+    <div id="list"></div>
+  </section>
 </main>
 
 <div class="drop-overlay">DROP .USER.JS TO IMPORT</div>
@@ -374,7 +417,23 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 <script>
 pageLanguage({
   'NET // EXTENSIONS': 'NET // EKSTENSI',
-  'filter userscripts or websites (Ctrl+K)': 'filter userscript atau situs (Ctrl+K)',
+  'filter extensions, userscripts or websites (Ctrl+K)': 'filter ekstensi, userscript, atau situs (Ctrl+K)',
+  'Browser extensions': 'Ekstensi browser',
+  "Turn off or remove an extension in Chromium's extensions page.": 'Matikan atau hapus ekstensi di halaman ekstensi Chromium.',
+  'Manage': 'Kelola',
+  'Get extensions': 'Dapatkan ekstensi',
+  'Loading browser extensions...': 'Memuat ekstensi browser...',
+  'Could not load browser extensions.': 'Ekstensi browser tidak bisa dimuat.',
+  'Retry': 'Coba lagi',
+  'No browser extensions installed yet.': 'Belum ada ekstensi browser terpasang.',
+  'No browser extensions match "{0}".': 'Tidak ada ekstensi browser yang cocok dengan "{0}".',
+  'Unnamed extension': 'Ekstensi tanpa nama',
+  'Options': 'Opsi',
+  'Open': 'Buka',
+  'Options for {0}': 'Opsi untuk {0}',
+  'Open {0}': 'Buka {0}',
+  'Could not open page.': 'Halaman tidak bisa dibuka.',
+  'Userscripts': 'Userscript',
   'USERSCRIPTS (.USER.JS) IN NEONNET': 'USERSCRIPT (.USER.JS) DI NEONNET',
   'BROWSE GREASY FORK ↗': 'JELAJAHI GREASY FORK ↗',
   'NeonNet runs standard': 'NeonNet menjalankan userscript',
@@ -403,8 +462,8 @@ pageLanguage({
   'No @match rules': 'Tidak ada aturan @match',
   '+{0} more': '+{0} lagi',
   '{0} / {1} ACTIVE': '{0} / {1} AKTIF',
-  'No extensions installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.':
-    'Belum ada ekstensi terpasang.<br>Buat skrip, atau impor berkas <b>.user.js</b> dari Greasy Fork.',
+  'No userscripts installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.':
+    'Belum ada userscript terpasang.<br>Buat skrip, atau impor berkas <b>.user.js</b> dari Greasy Fork.',
   '+ NEW SCRIPT': '+ SKRIP BARU',
   'IMPORT .USER.JS': 'IMPOR .USER.JS',
   'No extensions match "{0}".': 'Tidak ada ekstensi yang cocok dengan "{0}".',
@@ -424,7 +483,7 @@ pageLanguage({
   'Script code cannot be empty.': 'Kode skrip tidak boleh kosong.'
 }, () => {
   if($('#editor').classList.contains('open')){ editorHeading(); previewMeta($('#code').value); }
-  render();
+  renderAll();
 });
 
 const TEMPLATE = `// ==UserScript==
@@ -449,13 +508,218 @@ let filterMode = 'all';
 let editingId = 0;
 let editorTitle = ['NEW USERSCRIPT'];
 let toastTimer = 0;
+let ceStatus = 'loading';
+let ceItems = [];
+let ceError = '';
+let ceReqSeq = 0;
 
-function toast(msg){
+function toast(msg, isErr){
   const t = $('#toast');
   t.textContent = msg;
+  t.classList.toggle('is-err', !!isErr);
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 1400);
+  toastTimer = setTimeout(() => t.classList.remove('show'), isErr ? 2600 : 1400);
+}
+
+function updateSummary(){
+  const total = state.scripts.length + ceItems.length;
+  const active = state.scripts.filter(s => s.enabled).length + ceItems.filter(e => e.enabled).length;
+  $('#summary').textContent = tr('{0} / {1} ACTIVE', active, total);
+}
+
+async function postChromeExt(path, btn){
+  if(btn) btn.disabled = true;
+  try {
+    const r = await fetch('/api/' + path, { method: 'POST', cache: 'no-store' });
+    let j = {};
+    try { j = await r.json(); } catch(e){}
+    if(!r.ok || (j && j.error)) throw new Error((j && j.error) || tr('Could not open page.'));
+    return j;
+  } catch(err){
+    toast((err && err.message) || tr('Could not open page.'), true);
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+
+function openChromeStore(btn){ return postChromeExt('chromeext/store', btn); }
+function openChromeExtPage(id, page, btn){
+  const params = [];
+  if(id) params.push('id=' + encodeURIComponent(id));
+  params.push('page=' + encodeURIComponent(page));
+  return postChromeExt('chromeext/open?' + params.join('&'), btn);
+}
+
+function renderChromeExt(){
+  const host = $('#ceList');
+  host.textContent = '';
+
+  if(ceStatus === 'loading'){
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = tr('Loading browser extensions...');
+    host.appendChild(d);
+    return;
+  }
+
+  if(ceStatus === 'error'){
+    const d = document.createElement('div');
+    d.className = 'empty';
+    const msg = document.createElement('div');
+    msg.className = 'err';
+    msg.textContent = ceError || tr('Could not load browser extensions.');
+    const act = document.createElement('div');
+    act.className = 'empty-act';
+    const retry = document.createElement('button');
+    retry.className = 'cyan';
+    retry.id = 'ceRetryBtn';
+    retry.textContent = tr('Retry');
+    retry.onclick = () => loadChromeExt(true);
+    act.appendChild(retry);
+    d.append(msg, act);
+    host.appendChild(d);
+    return;
+  }
+
+  if(!ceItems.length){
+    const d = document.createElement('div');
+    d.className = 'empty';
+    const msg = document.createElement('div');
+    msg.textContent = tr('No browser extensions installed yet.');
+    const act = document.createElement('div');
+    act.className = 'empty-act';
+    const btn = document.createElement('button');
+    btn.className = 'primary';
+    btn.id = 'ceEmpStore';
+    btn.textContent = tr('Get extensions');
+    btn.onclick = () => openChromeStore(btn);
+    act.appendChild(btn);
+    d.append(msg, act);
+    host.appendChild(d);
+    return;
+  }
+
+  const query = $('#q').value.trim().toLowerCase();
+  const items = ceItems.filter(ext => {
+    if(!query) return true;
+    const hay = ((ext.name || '') + ' ' + (ext.description || '') + ' ' + (ext.version || '')).toLowerCase();
+    return hay.includes(query);
+  });
+
+  if(!items.length){
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = tr('No browser extensions match "{0}".', $('#q').value.trim());
+    host.appendChild(d);
+    return;
+  }
+
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  grid.setAttribute('role', 'list');
+
+  for(const ext of items){
+    const label = ext.name || ext.id || tr('Unnamed extension');
+    const card = document.createElement('div');
+    card.className = 'card' + (ext.enabled ? '' : ' off');
+    card.setAttribute('role', 'listitem');
+    card.tabIndex = 0;
+
+    const head = document.createElement('div');
+    head.className = 'card-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'card-title-wrap';
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    const nm = document.createElement('span');
+    nm.textContent = label;
+    title.appendChild(nm);
+
+    if(ext.version){
+      const v = document.createElement('span');
+      v.className = 'ver';
+      v.textContent = /^v/i.test(ext.version) ? ext.version : 'v' + ext.version;
+      title.appendChild(v);
+    }
+
+    if(!ext.enabled){
+      const w = document.createElement('span');
+      w.className = 'warn';
+      w.textContent = tr('Disabled');
+      title.appendChild(w);
+    }
+
+    titleWrap.appendChild(title);
+    head.appendChild(titleWrap);
+    card.appendChild(head);
+
+    if(ext.description){
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      desc.textContent = ext.description;
+      card.appendChild(desc);
+    }
+
+    if(ext.hasOptions || ext.hasPopup){
+      const foot = document.createElement('div');
+      foot.className = 'card-foot';
+      const btns = document.createElement('div');
+      btns.className = 'card-btns';
+
+      if(ext.hasOptions){
+        const opt = document.createElement('button');
+        opt.textContent = tr('Options');
+        opt.setAttribute('aria-label', tr('Options for {0}', label));
+        opt.onclick = () => openChromeExtPage(ext.id, 'options', opt);
+        btns.appendChild(opt);
+      }
+
+      if(ext.hasPopup){
+        const openBtn = document.createElement('button');
+        openBtn.className = 'cyan';
+        openBtn.textContent = tr('Open');
+        openBtn.setAttribute('aria-label', tr('Open {0}', label));
+        openBtn.onclick = () => openChromeExtPage(ext.id, 'popup', openBtn);
+        btns.appendChild(openBtn);
+      }
+
+      foot.appendChild(btns);
+      card.appendChild(foot);
+    }
+
+    grid.appendChild(card);
+  }
+  host.appendChild(grid);
+}
+
+async function loadChromeExt(showLoading){
+  const seq = ++ceReqSeq;
+  if(showLoading || ceStatus !== 'ready'){
+    ceStatus = 'loading';
+    ceError = '';
+    renderChromeExt();
+  }
+  try {
+    const data = await api('chromeext');
+    if(seq !== ceReqSeq) return;
+    if(!Array.isArray(data)){
+      const msg = data && data.error ? String(data.error) : '';
+      const err = new Error(msg);
+      err.fromServer = !!msg;
+      throw err;
+    }
+    ceItems = data;
+    ceStatus = 'ready';
+    ceError = '';
+  } catch(err){
+    if(seq !== ceReqSeq) return;
+    ceStatus = 'error';
+    ceError = err && err.fromServer ? err.message : '';
+  }
+  updateSummary();
+  renderChromeExt();
 }
 
 function previewMeta(code){
@@ -510,9 +774,7 @@ function chip(text){
 }
 
 function render(){
-  const total = state.scripts.length;
-  const active = state.scripts.filter(s => s.enabled).length;
-  $('#summary').textContent = tr('{0} / {1} ACTIVE', active, total);
+  updateSummary();
   $('#qClear').classList.toggle('show', $('#q').value.length > 0);
 
   const query = $('#q').value.trim().toLowerCase();
@@ -527,10 +789,10 @@ function render(){
     return hay.includes(query);
   });
 
-  if(!total){
+  if(!state.scripts.length){
     const d = document.createElement('div');
     d.className = 'empty';
-    d.innerHTML = tr('No extensions installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.') +
+    d.innerHTML = tr('No userscripts installed yet.<br>Create a script or import a <b>.user.js</b> file from Greasy Fork.') +
       '<div class="empty-act"><button class="primary" id="empNew"></button><button class="cyan" id="empImp"></button></div>';
     d.querySelector('#empNew').textContent = tr('+ NEW SCRIPT');
     d.querySelector('#empImp').textContent = tr('IMPORT .USER.JS');
@@ -776,8 +1038,19 @@ document.addEventListener('drop', async e => {
   openEditor(0, code, 'IMPORT: {0}', f.name);
 });
 
-searchBox(render);
-document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') load(); });
+function renderAll(){
+  renderChromeExt();
+  render();
+}
+
+$('#ceStoreBtn').onclick = () => openChromeStore($('#ceStoreBtn'));
+$('#ceManageBtn').onclick = () => openChromeExtPage('', 'manage', $('#ceManageBtn'));
+
+searchBox(renderAll);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible'){ loadChromeExt(false); load(); }
+});
+loadChromeExt(true);
 load();
 </script>
 </body>
