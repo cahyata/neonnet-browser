@@ -156,7 +156,7 @@ Each saved list has a module, none with CEF or window code, and a test:
 | `permissions` | `sitepermissions.txt` | what each origin may do; `main.cpp` maps CEF's flags to them and tells Chromium (`OnSiteAnswer()`) |
 | `commands` | `keybindings.dat` | changed shortcuts (see [Commands and shortcuts](#commands-and-shortcuts)) |
 | `store` (rules in `history`, `bookmarks`, `downloadlist`) | `history.txt`, `bookmarks.txt`, `downloads.txt` | the three lists behind one lock, and their files |
-| `userscripts` | `userscripts\` | userscripts |
+| `userscripts` (rules in `usrules`) | `userscripts\` | userscripts |
 
 The files of the workspaces and of the session of tabs (`workspaces.txt`, `session.txt`) belong to the window: `main.cpp` reads and writes them through `files::Saved`, and the `session` module (`src/session.h` / `session.cpp`) says what the text holds and which saved tabs come back (see [Tabs, workspaces and split view](#tabs-workspaces-and-split-view)).
 
@@ -495,6 +495,8 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 - **Fullscreen:** combines two sources: `fsUser` from F11, and `fsElement` from the page (for example a video) through `OnFullscreenModeChange`. In fullscreen the window covers the whole monitor and the chrome and status bar are hidden.
 - **Downloads:** see [Downloads](#downloads); progress is also shown in the status bar.
 - **Extensions (Userscripts):** `src/userscripts.cpp` stores `.user.js` scripts and `index.txt` in `%LOCALAPPDATA%\NeonNet\userscripts\` (read-only in incognito windows). A new script never takes the file of one the index no longer names. `OnLoadStart` injects `@run-at document-start` scripts and `OnLoadEnd` injects `document-end` / `document-idle` scripts into matching `http://` / `https://` main frames with `GM_addStyle`, `localStorage`-scoped `GM_getValue`/`GM_setValue`/`GM_deleteValue`/`GM_listValues`, `GM_openInTab`, `GM_info`, and `GM.*` wrappers, while keeping `neonnet.ui` pages excluded.
+
+  The rules are in `src/usrules.h` / `usrules.cpp`, with no file, lock, resource, CEF or window: `SplitHttpUrl()` and `MatchPattern()` are the address parsing and Chrome's match-pattern syntax (`<all_urls>`, `*://host/*`, `https://*.example.com/*`), `MatchesUrl()` is the decision which script runs in which page (http and https only, never NeonNet's own pages, an `@exclude` before a `@match` or an `@include`), `ParseMeta()` reads the `// ==UserScript==` block, `SanitizeLabelUtf8()` the source label DevTools shows, `WrapScript()` the `(function(){ ... })()` with the GM helpers and `GM_info`, `ScriptToJson()` the entries `ListJson()` returns, and `ParseSavePayload()` the reader of the JSON the extensions page writes back. `userscripts.cpp` keeps the scripts on disk behind its lock and calls in here for every rule; `tests/usrules_test.cpp` pins what each one decides, including the edge cases.
 - **Single instance:** CEF locks the profile folder. A second instance fails in `CefInitialize`, and Chromium forwards its command line to the first instance through `OnAlreadyRunningAppRelaunch`, which opens the URL in a new tab.
 - **New tab page idle pause:** `ui/newtab.html` listens to `visibilitychange` (and checks `document.hidden`) to toggle `html.idle` (`animation-play-state: paused` on `#grid`) and stop the clock interval while the tab is hidden.
 
