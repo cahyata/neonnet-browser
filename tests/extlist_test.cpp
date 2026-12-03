@@ -359,12 +359,13 @@ void SortedCaseInsensitivelyThenByIdAndToJsonEscapes() {
     CHECK(json == "[{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"AdBlock\",\"version\":\"1\","
                   "\"description\":\"\\u003cscript>\\\"x\\\"\\\\y\\u000a\","
                   "\"enabled\":true,\"fromStore\":false,\"hasOptions\":false,\"hasPopup\":false,"
-                  "\"optionsPage\":\"\",\"popupPage\":\"\",\"icon\":\"\"}]");
+                  "\"optionsPage\":\"\",\"popupPage\":\"\",\"icon\":\"\",\"manifestVersion\":0,\"homepage\":\"\","
+                  "\"permissions\":[],\"hosts\":[],\"allSites\":false}]");
 
     extlist::Entry withIcon = got[0];
     withIcon.icon = L"data:image/png;base64,iVBORw0KGgo=";
     const std::string jsonWithIcon = extlist::ToJson({ withIcon });
-    CHECK(jsonWithIcon.find(",\"popupPage\":\"\",\"icon\":\"data:image/png;base64,iVBORw0KGgo=\"}") != std::string::npos);
+    CHECK(jsonWithIcon.find(",\"popupPage\":\"\",\"icon\":\"data:image/png;base64,iVBORw0KGgo=\",") != std::string::npos);
 }
 
 void PagesAreBuiltFromAListedExtensionOnly() {
@@ -420,6 +421,48 @@ void IconPickingAndSanitization() {
     CHECK(iconOf("\"icons\":{\"32\":\"../evil.png\",\"48\":\"good.png\"}") == L"good.png");
 }
 
+void PermissionsAndSiteAccessAreReadFromTheManifest() {
+    const std::string pref = PrefsFor("\"" + Utf8(ID_A) + "\":{\"location\":1}");
+    auto one = [&](const std::string& body) {
+        const auto got = extlist::Build(pref, { { ID_A, "{\"name\":\"X\",\"version\":\"1\"," + body + "}", "" } });
+        CHECK(got.size() == 1);
+        return got.empty() ? extlist::Entry() : got[0];
+    };
+
+    // Manifest V3: API permissions, host_permissions and content script matches, each once.
+    extlist::Entry e = one("\"manifest_version\":3,\"homepage_url\":\"https://example.com/x\","
+                           "\"permissions\":[\"storage\",\"tabs\",\"storage\",\"bad name\",5],"
+                           "\"host_permissions\":[\"https://a.com/*\"],"
+                           "\"content_scripts\":[{\"matches\":[\"https://a.com/*\",\"https://b.com/*\"]}]");
+    CHECK(e.manifestVersion == 3);
+    CHECK(e.homepage == L"https://example.com/x");
+    CHECK(e.permissions == (std::vector<std::wstring>{ L"storage", L"tabs" }));
+    CHECK(e.hosts == (std::vector<std::wstring>{ L"https://a.com/*", L"https://b.com/*" }));
+    CHECK(!e.allSites);
+
+    // Manifest V2 keeps match patterns in "permissions"; <all_urls> and *://*/* cover every site.
+    e = one("\"manifest_version\":2,\"permissions\":[\"cookies\",\"<all_urls>\"]");
+    CHECK(e.permissions == (std::vector<std::wstring>{ L"cookies" }));
+    CHECK(e.hosts == (std::vector<std::wstring>{ L"<all_urls>" }) && e.allSites);
+    CHECK(one("\"host_permissions\":[\"*://*/*\"]").allSites);
+    CHECK(!one("\"host_permissions\":[\"https://*.a.com/*\"]").allSites);
+
+    // A homepage that is not http(s) is dropped; nothing declared gives empty lists.
+    CHECK(one("\"homepage_url\":\"javascript:alert(1)\"").homepage.empty());
+    e = one("\"manifest_version\":3");
+    CHECK(e.permissions.empty() && e.hosts.empty() && !e.allSites);
+
+    // Capped: a manifest cannot make the list unbounded.
+    std::string many = "\"permissions\":[";
+    for (int i = 0; i < 100; i++) many += (i ? "," : "") + std::string("\"p") + std::to_string(i) + "\"";
+    CHECK(one(many + "]").permissions.size() == 40);
+
+    // It reaches the page as JSON.
+    const std::string json = extlist::ToJson({ one("\"manifest_version\":3,\"permissions\":[\"tabs\"]") });
+    CHECK(json.find("\"permissions\":[\"tabs\"]") != std::string::npos);
+    CHECK(json.find("\"manifestVersion\":3") != std::string::npos && json.find("\"allSites\":false") != std::string::npos);
+}
+
 void PngDataUrlRules() {
     const std::string sig("\x89PNG\r\n\x1a\n", 8);
     CHECK(extlist::PngDataUrl(sig) == L"data:image/png;base64,iVBORw0KGgo=");
@@ -453,4 +496,5 @@ void ExtlistTests() {
     PagesAreBuiltFromAListedExtensionOnly();
     IconPickingAndSanitization();
     PngDataUrlRules();
+    PermissionsAndSiteAccessAreReadFromTheManifest();
 }

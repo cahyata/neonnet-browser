@@ -20,6 +20,12 @@ struct Entry {
     std::wstring optionsPage, popupPage;   // paths relative to the extension root, never absolute, never containing ..
     std::wstring iconPath;                 // relative path to the extension's PNG icon, sanitized like optionsPage
     std::wstring icon;                     // data:image/png;base64,... URL, or ""
+    // What the details view shows, all read from the manifest.
+    int manifestVersion = 0;
+    std::wstring homepage;                 // homepage_url when it is an http(s) address, else ""
+    std::vector<std::wstring> permissions; // API permissions by name ("tabs", "storage"), at most 40
+    std::vector<std::wstring> hosts;       // match patterns the extension may read or change, at most 30
+    bool allSites = false;                 // one of the hosts covers every site
 };
 
 // preferencesJson: contents of the Preferences / Secure Preferences file. One manifest per

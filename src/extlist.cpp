@@ -427,6 +427,45 @@ std::wstring NestedStringField(const JsonValue& obj, const char* outerKey, const
     return StringField(*outer, innerKey);
 }
 
+// The names in "permissions" that are APIs: "tabs", "declarativeNetRequest", "storage". Manifest V2 also
+// lists match patterns there; those belong to the hosts (see Hosts()).
+bool IsHostPattern(const std::string& s) { return s == "<all_urls>" || s.find("://") != std::string::npos; }
+
+bool ValidPermissionName(const std::string& s) {
+    if (s.empty() || s.size() > 64 || !std::isalpha((unsigned char)s[0])) return false;
+    for (unsigned char c : s) if (!std::isalnum(c) && c != '.' && c != '_') return false;
+    return true;
+}
+
+bool CoversEverySite(const std::string& p) {
+    return p == "<all_urls>" || p == "*://*/*" || p == "http://*/*" || p == "https://*/*";
+}
+
+void ReadAccess(const JsonValue& manifest, Entry& e) {
+    constexpr size_t MAX_PERMISSIONS = 40, MAX_HOSTS = 30, MAX_PATTERN = 200;
+    std::set<std::string> perms, hosts;
+    auto addHost = [&](const std::string& p) {
+        if (p.empty() || p.size() > MAX_PATTERN || hosts.size() >= MAX_HOSTS) return;
+        if (hosts.insert(p).second) {
+            e.hosts.push_back(Wide(p));
+            if (CoversEverySite(p)) e.allSites = true;
+        }
+    };
+    if (const JsonValue* list = manifest.Find("permissions"); list && list->isArray())
+        for (const JsonValue& v : list->arr) {
+            if (!v.isString()) continue;
+            if (IsHostPattern(v.str)) addHost(v.str);
+            else if (ValidPermissionName(v.str) && perms.size() < MAX_PERMISSIONS && perms.insert(v.str).second)
+                e.permissions.push_back(Wide(v.str));
+        }
+    if (const JsonValue* list = manifest.Find("host_permissions"); list && list->isArray())
+        for (const JsonValue& v : list->arr) if (v.isString()) addHost(v.str);
+    if (const JsonValue* scripts = manifest.Find("content_scripts"); scripts && scripts->isArray())
+        for (const JsonValue& cs : scripts->arr)
+            if (const JsonValue* m = cs.Find("matches"); m && m->isArray())
+                for (const JsonValue& v : m->arr) if (v.isString()) addHost(v.str);
+}
+
 bool EndsWithPng(const std::wstring& s) {
     return s.size() >= 4 && Lower(s.substr(s.size() - 4)) == L".png";
 }
@@ -509,6 +548,11 @@ std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<S
         const JsonValue* webstore = setting->Find("from_webstore");
         e.fromStore = webstore && webstore->isBool() && webstore->b;
 
+        if (const JsonValue* mv = manifest.Find("manifest_version"); mv && mv->isNumber()) e.manifestVersion = (int)mv->num;
+        const std::wstring home = StringField(manifest, "homepage_url");
+        if (home.rfind(L"https://", 0) == 0 || home.rfind(L"http://", 0) == 0) e.homepage = home;
+        ReadAccess(manifest, e);
+
         std::wstring rawOptions = StringField(manifest, "options_page");
         if (rawOptions.empty()) rawOptions = NestedStringField(manifest, "options_ui", "page");
         e.optionsPage = SanitizePagePath(rawOptions);
@@ -577,6 +621,14 @@ std::wstring PngDataUrl(const std::string& bytes) {
     return out;
 }
 
+namespace {
+std::string StringArray(const std::vector<std::wstring>& items) {
+    std::string o = "[";
+    for (size_t i = 0; i < items.size(); i++) o += (i ? "," : "") + JsonUtf8(items[i]);
+    return o + "]";
+}
+}  // namespace
+
 std::string ToJson(const std::vector<Entry>& entries) {
     std::string o = "[";
     for (size_t i = 0; i < entries.size(); i++) {
@@ -592,7 +644,12 @@ std::string ToJson(const std::vector<Entry>& entries) {
              ",\"hasPopup\":" + (e.hasPopup ? "true" : "false") +
              ",\"optionsPage\":" + JsonUtf8(e.optionsPage) +
              ",\"popupPage\":" + JsonUtf8(e.popupPage) +
-             ",\"icon\":" + JsonUtf8(e.icon) + "}";
+             ",\"icon\":" + JsonUtf8(e.icon) +
+             ",\"manifestVersion\":" + std::to_string(e.manifestVersion) +
+             ",\"homepage\":" + JsonUtf8(e.homepage) +
+             ",\"permissions\":" + StringArray(e.permissions) +
+             ",\"hosts\":" + StringArray(e.hosts) +
+             ",\"allSites\":" + (e.allSites ? "true" : "false") + "}";
     }
     return o + "]";
 }
