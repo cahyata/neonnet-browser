@@ -5455,11 +5455,11 @@ public:
     void OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr<CefCommandLine> cl) override {
         if (!process_type.empty()) return;
         cl->AppendSwitch("hide-crash-restore-bubble");
-        // Other software (download managers, antivirus) registers Chrome extensions system-wide;
-        // Chromium would load them and open their pages as stray Chrome-style windows.
-        cl->AppendSwitch("disable-extensions");
-        // That switch leaves Chromium's own component extensions on, such as "Gemini in Chrome",
-        // which Google pages may talk to. The PDF viewer has no background page and stays.
+        // Extensions are on: the ones the user adds from the Chrome Web Store (see extdl.h) and
+        // --load-extension. The ones other software registers system-wide are kept out by the
+        // profile (profileprefs.h), and the window Chromium opens after an install is closed (straywin.h).
+        // Chromium's own component extensions that run a background page, such as "Gemini in Chrome", are not
+        // wanted: Google pages may talk to them. The PDF viewer has no background page and stays.
         cl->AppendSwitch("disable-component-extensions-with-background-pages");
         cl->AppendSwitch("no-default-browser-check");
         cl->AppendSwitch("no-first-run");
