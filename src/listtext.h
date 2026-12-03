@@ -9,6 +9,7 @@
 #pragma once
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace listtext {
 
@@ -35,8 +36,9 @@ std::wstring DecodeHtmlBytes(const std::string& raw);
 std::wstring HtmlAttr(const std::wstring& tag, const wchar_t* name);
 std::wstring StripTags(const std::wstring& html);
 
-// Case-insensitive search; `needleLower` must already be lower case.
-bool ContainsI(const std::wstring& hay, const std::wstring& needleLower);
+// Case-insensitive search; `needleLower` must already be lower case. Views, so a caller with a large
+// list can search it without copying each entry.
+bool ContainsI(std::wstring_view hay, std::wstring_view needleLower);
 // Lower case, without the scheme, a leading "www." and trailing slashes.
 std::wstring Bare(const std::wstring& url);
 

@@ -22,8 +22,8 @@ struct Cand {
 
 }  // namespace
 
-std::vector<Hit> Rank(const std::wstring& query, size_t limit, const std::vector<Item>& bookmarks,
-                      const std::vector<Item>& history, long long nowMs) {
+std::vector<Hit> Rank(const std::wstring& query, size_t limit, const Source& bookmarks,
+                      const Source& history, long long nowMs) {
     std::vector<std::wstring> tokens;
     {
         std::wstring q = listtext::Lower(query), cur;
@@ -38,33 +38,33 @@ std::vector<Hit> Rank(const std::wstring& query, size_t limit, const std::vector
 
     std::vector<Cand> cands;
     std::unordered_map<std::wstring, size_t> index;
-    auto matches = [&](const std::wstring& url, const std::wstring& title) {
+    auto matches = [&](std::wstring_view url, std::wstring_view title) {
         for (const auto& t : tokens) if (!listtext::ContainsI(url, t) && !listtext::ContainsI(title, t)) return false;
         return true;
     };
-    auto slot = [&](const std::wstring& url) -> Cand& {
-        std::wstring key = url;
+    auto slot = [&](std::wstring_view url) -> Cand& {
+        std::wstring key(url);
         while (!key.empty() && key.back() == L'/') key.pop_back();
         auto it = index.find(key);
         if (it != index.end()) return cands[it->second];
         index[key] = cands.size();
         cands.emplace_back();
-        cands.back().url = url;
+        cands.back().url.assign(url);
         return cands.back();
     };
 
-    for (const Item& e : bookmarks) {
-        if (!matches(e.url, e.title)) continue;
+    bookmarks([&](const Item& e) {
+        if (!matches(e.url, e.title)) return;
         Cand& c = slot(e.url);
         c.bookmark = true;
-        if (!e.title.empty()) c.title = e.title;
-    }
-    for (const Item& e : history) {
-        if (!matches(e.url, e.title)) continue;
+        if (!e.title.empty()) c.title.assign(e.title);
+    });
+    history([&](const Item& e) {
+        if (!matches(e.url, e.title)) return;
         Cand& c = slot(e.url);
         c.count++;
-        if (e.time > c.last) { c.last = e.time; if (!e.title.empty() && c.title.empty()) c.title = e.title; }
-    }
+        if (e.time > c.last) { c.last = e.time; if (!e.title.empty() && c.title.empty()) c.title.assign(e.title); }
+    });
 
     for (Cand& c : cands) {
         std::wstring bare = listtext::Bare(c.url);

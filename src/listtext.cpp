@@ -183,7 +183,7 @@ std::wstring StripTags(const std::wstring& html) {
     return TrimW(HtmlUnesc(out));
 }
 
-bool ContainsI(const std::wstring& hay, const std::wstring& needleLower) {
+bool ContainsI(std::wstring_view hay, std::wstring_view needleLower) {
     if (needleLower.empty()) return true;
     if (hay.size() < needleLower.size()) return false;
     for (size_t i = 0; i + needleLower.size() <= hay.size(); i++) {

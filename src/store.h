@@ -1,10 +1,14 @@
 // Copyright (c) 2026 cahyata
 // SPDX-License-Identifier: MIT
 
-// History and bookmarks: kept in memory, saved as UTF-8 text files in the NeonNet data
-// folder. Every function is thread-safe (the UI thread records visits, the IO thread
-// serves the neonnet.ui pages that list and edit them).
+// History, bookmarks and the downloads list: the owner. They are kept in memory and saved as UTF-8
+// text files in the NeonNet data folder. Every function is thread-safe (the UI thread records visits
+// and downloads, the IO thread serves the neonnet.ui pages that list and edit them).
+//
+// The rules themselves are in history.h, bookmarks.h and downloadlist.h. This file keeps the three
+// lists, the lock, the files, the incognito flag, the shared id counter and the clock.
 #pragma once
+#include "downloadlist.h"
 #include <string>
 #include <vector>
 
@@ -52,7 +56,13 @@ std::string SuggestJson(const std::wstring& query, size_t limit);
 
 // Downloads. The list is saved like the others; a download that was still running when
 // NeonNet closed is listed as interrupted next time.
-enum DownloadState { DL_ACTIVE = 0, DL_COMPLETE = 1, DL_CANCELED = 2, DL_INTERRUPTED = 3 };
+// The values are the ones downloadlist.h uses, so the two cannot drift apart.
+enum DownloadState {
+    DL_ACTIVE = downloadlist::Active,
+    DL_COMPLETE = downloadlist::Complete,
+    DL_CANCELED = downloadlist::Canceled,
+    DL_INTERRUPTED = downloadlist::Interrupted
+};
 // Creates the entry for cefId on first use, then updates it. Empty strings keep the old value.
 // Returns true when the entry is new or its state changed (so the caller should save).
 bool DownloadUpdate(unsigned cefId, const std::wstring& url, const std::wstring& path, const std::wstring& name,
