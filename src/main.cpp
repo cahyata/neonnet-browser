@@ -80,6 +80,7 @@
 #include "downloads.h"
 #include "dljobs.h"
 #include "updater.h"
+#include "updfetch.h"
 #include "updstate.h"
 #include "store.h"
 #include "perf.h"
@@ -3738,69 +3739,68 @@ static void PostUpdate(const UpdateMsg& m) {
     if (!PostMessageW(g.hwnd, WM_APP_UPDATE, 0, (LPARAM)p)) delete p;
 }
 
-static bool HasPayloadFooter(const std::wstring& path) {
-    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER size{}; GetFileSizeEx(f, &size);
-    char magic[8] = {}; DWORD rd = 0;
-    LARGE_INTEGER pos; pos.QuadPart = size.QuadPart - 8;
-    bool ok = size.QuadPart > 16 && SetFilePointerEx(f, pos, nullptr, FILE_BEGIN) && ReadFile(f, magic, 8, &rd, nullptr) && rd == 8;
-    CloseHandle(f);
-    return ok && memcmp(magic, "NEONPAK1", 8) == 0;
-}
-
-// Runs on the updater thread: talks to the network and the disk, reports back with PostUpdate().
-static void UpdateWorker(bool download) {
-    std::atomic<bool>* cancel = &g.updCancel;
-    UpdateMsg m;
-    auto fail = [&](const std::wstring& why) { m.event = UpdEvent::Failed; m.error = why; PostUpdate(m); };
-
-    std::string json; DWORD status = 0;
-    if (!upd::HttpGet(L"https://api.github.com/repos/" UPDATE_REPO L"/releases/latest", &json, nullptr,
-                      2 * 1024 * 1024, nullptr, cancel, &status)) {
-        return fail(status == 404 ? L"no release published yet" : status ? L"server answered " + std::to_wstring(status) : L"no connection");
+// The window's side of the update check (updfetch.h): WinHTTP, the file calls, the LastUpdateCheck
+// value, and the reports to the window. What to do with each answer is decided in updfetch::Run().
+class UpdateHost : public updfetch::Host {
+public:
+    bool GetText(const std::wstring& url, size_t maxBytes, std::string& body, unsigned long& status) override {
+        DWORD code = 0;
+        const bool ok = upd::HttpGet(url, &body, nullptr, maxBytes, nullptr, &g.updCancel, &code);
+        status = code;
+        return ok;
     }
-    ULONGLONG now = NowMs();
-    RegSetBin(L"LastUpdateCheck", REG_QWORD, &now, sizeof(now));
-
-    upd::Release rel; std::wstring err;
-    if (!upd::ParseLatest(json, UPDATE_REPO, rel, err)) return fail(err);
-    m.version = rel.version; m.page = rel.pageUrl;
-    if (upd::CompareVersions(rel.version, APP_VERSION) <= 0) { m.event = UpdEvent::UpToDate; PostUpdate(m); return; }
-    if (!download) { m.event = UpdEvent::Available; PostUpdate(m); return; }
-
-    std::string shaText;
-    if (!upd::HttpGet(rel.shaUrl, &shaText, nullptr, 4096, nullptr, cancel, &status)) return fail(L"checksum download failed");
-    std::string want = upd::ParseShaFile(shaText);
-    if (want.empty()) return fail(L"checksum file is invalid");
-
-    std::wstring dir = UpdatesDir();
-    SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
-    std::wstring dest = dir + L"\\NeonNet-Setup-" + rel.version + L".exe";
-    std::string have;
-    if (!(upd::Sha256File(dest, have) && have == want)) {
-        std::wstring part = dest + L".part";
-        HANDLE f = CreateFileW(part.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (f == INVALID_HANDLE_VALUE) return fail(L"cannot write the update");
-        int last = -1;
-        std::wstring ver = rel.version;
-        bool ok = upd::HttpGet(rel.installerUrl, nullptr, f, 0, [&](ULONGLONG got, ULONGLONG total) {
-            int pct = total ? (int)(got * 100 / total) : 0;
-            if (pct != last) {
-                last = pct;
-                UpdateMsg p; p.event = UpdEvent::Progress; p.percent = pct; p.version = ver;
-                PostUpdate(p);
-            }
-        }, cancel, &status);
+    updfetch::Downloaded Download(const std::wstring& url, const std::wstring& partPath,
+                                  const std::function<void(unsigned long long, unsigned long long)>& progress,
+                                  unsigned long& status) override {
+        HANDLE f = CreateFileW(partPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return updfetch::Downloaded::CannotCreate;
+        DWORD code = 0;
+        const bool ok = upd::HttpGet(url, nullptr, f, 0, progress, &g.updCancel, &code);
         CloseHandle(f);
-        if (!ok || !upd::Sha256File(part, have) || have != want || !HasPayloadFooter(part)) {
-            DeleteFileW(part.c_str());
-            return fail(ok ? L"download did not match its checksum" : L"download failed");
-        }
-        DeleteFileW(dest.c_str());
-        if (!MoveFileExW(part.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING)) return fail(L"cannot store the update");
+        status = code;
+        return ok ? updfetch::Downloaded::Ok : updfetch::Downloaded::Failed;
     }
-    m.event = UpdEvent::Ready; m.path = dest;
+    bool Sha256(const std::wstring& path, std::string& hex) override { return upd::Sha256File(path, hex); }
+    // The installer ends with the footer build.ps1 appends to the setup stub and its payload.
+    bool HasPayloadFooter(const std::wstring& path) override {
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER size{}; GetFileSizeEx(f, &size);
+        char magic[8] = {}; DWORD rd = 0;
+        LARGE_INTEGER pos; pos.QuadPart = size.QuadPart - 8;
+        bool ok = size.QuadPart > 16 && SetFilePointerEx(f, pos, nullptr, FILE_BEGIN) && ReadFile(f, magic, 8, &rd, nullptr) && rd == 8;
+        CloseHandle(f);
+        return ok && memcmp(magic, "NEONPAK1", 8) == 0;
+    }
+    void EnsureDir(const std::wstring& dir) override { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); }
+    void Remove(const std::wstring& path) override { DeleteFileW(path.c_str()); }
+    bool Replace(const std::wstring& from, const std::wstring& to) override {
+        return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    }
+    void Checked(unsigned long long nowMs) override { RegSetBin(L"LastUpdateCheck", REG_QWORD, &nowMs, sizeof(nowMs)); }
+    unsigned long long NowMs() override { return ::NowMs(); }
+    void Progress(int percent, const std::wstring& version) override {
+        UpdateMsg m; m.event = UpdEvent::Progress; m.percent = percent; m.version = version;
+        PostUpdate(m);
+    }
+};
+
+// Runs on the updater thread: talks to the network and the disk through UpdateHost, reports back with PostUpdate().
+static void UpdateWorker(bool download) {
+    UpdateHost host;
+    updfetch::Config cfg;
+    cfg.repo = UPDATE_REPO;
+    cfg.currentVersion = APP_VERSION;
+    cfg.updatesDir = UpdatesDir();
+    const updfetch::Outcome o = updfetch::Run(host, cfg, download);
+    UpdateMsg m;
+    m.version = o.version; m.page = o.page; m.path = o.path; m.error = o.error;
+    switch (o.kind) {
+    case updfetch::Outcome::Kind::Failed: m.event = UpdEvent::Failed; break;
+    case updfetch::Outcome::Kind::UpToDate: m.event = UpdEvent::UpToDate; break;
+    case updfetch::Outcome::Kind::Available: m.event = UpdEvent::Available; break;
+    case updfetch::Outcome::Kind::Ready: m.event = UpdEvent::Ready; break;
+    }
     PostUpdate(m);
 }
 

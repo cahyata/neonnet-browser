@@ -515,7 +515,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 ## Auto update
 
-Code: `src/updstate.h` and `src/updstate.cpp` (the state machine: states, transitions, notices, status bar and menu text, and the 24-hour gate; no Win32, CEF or threads, tested by `tests/updstate_test.cpp`), `src/updater.cpp` (network, parsing, hashing; no CEF code), and the "Auto update" section of `src/main.cpp` (threads, timers, messages and `ApplyUpdate()`). The repository it checks is `UPDATE_REPO` in `src/resource.h`.
+Code: `src/updstate.h` and `src/updstate.cpp` (the state machine: states, transitions, notices, status bar and menu text, and the 24-hour gate; no Win32, CEF or threads, tested by `tests/updstate_test.cpp`), `src/updfetch.h` and `src/updfetch.cpp` (one check end to end: what to ask for, which message a failure shows, when a downloaded installer is reused; no Win32, CEF or registry calls, tested by `tests/updfetch_test.cpp`), `src/updater.cpp` (network, parsing, hashing; no CEF code, its parsers tested by `tests/updater_test.cpp`), and the "Auto update" section of `src/main.cpp` (threads, timers, messages and `ApplyUpdate()`). The repository it checks is `UPDATE_REPO` in `src/resource.h`.
 
 ```
 start ──10 s──► MaybeAutoCheck ──(AutoCheckDue: installed copy, enabled, last check > 24 h ago)──► updater thread
@@ -530,6 +530,8 @@ close ──► CefShutdown ──► UpdateShutdown: run "<installer> --silent 
 ```
 
 The state is `updstate::Machine` (`g.upd`), used only on the window thread. Each event is a method that returns an `updstate::Effects`: whether the state changed (so `ApplyUpdate()` copies `Snap()` for the settings page under `g_updMu`), what the status bar notice does, and whether to start the worker thread. The methods are `[[nodiscard]]`, so no transition is dropped by accident. The worker reports through `WM_APP_UPDATE`, and `OnUpdateMsg()` makes one call per report.
+
+One check is `updfetch::Run()` (`src/updfetch.h`): given a `Host`, the repository, the version that runs now and the Updates folder, it asks for the latest release, remembers the check, parses the answer, compares versions and, in download mode, fetches the checksum and the installer and verifies them, and returns an `updfetch::Outcome`: Failed with the message the user sees, UpToDate, Available, or Ready with the installer's path. It also decides when an installer left by an earlier check can be reused, and it reports download progress only when the whole percent changes. `UpdateHost` in `src/main.cpp` is its `Host`: the WinHTTP requests through `upd::HttpGet()` (with the cancel flag), the file calls (create, SHA-256, footer, move, delete), the `LastUpdateCheck` write, and one `WM_APP_UPDATE` per progress report. `updfetch` itself calls no Win32, CEF or registry function, so `tests/updfetch_test.cpp` runs the whole sequence against a fake Host with files in memory.
 
 | Event | From | Result | Status bar notice |
 |---|---|---|---|

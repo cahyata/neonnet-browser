@@ -243,6 +243,7 @@ void PwcaptureTests();   // pwcapture_test.cpp
 void PageEffectsTests();   // pageeffects_test.cpp
 void CtxMenuTests();   // ctxmenu_test.cpp
 void UpdStateTests();   // updstate_test.cpp
+void UpdFetchTests();   // updfetch_test.cpp
 void SessionTests();   // session_test.cpp
 void PopupsTests();    // popups_test.cpp
 
@@ -281,6 +282,7 @@ int main() {
     PageEffectsTests();
     CtxMenuTests();
     UpdStateTests();
+    UpdFetchTests();
     SessionTests();
     PopupsTests();
     printf("%d checks, %d failed\n", checks, failed);
