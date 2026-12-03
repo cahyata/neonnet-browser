@@ -521,8 +521,9 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 | `hide-crash-restore-bubble` switch | on | No "Restore pages?" bubble |
 | `disable-extensions` switch | on | Other software (for example download managers) registers Chrome extensions system-wide. Chromium would load them and open their pages as stray Chrome windows. Built-in components such as the PDF viewer keep working. |
 | `disable-component-extensions-with-background-pages` switch | on | `disable-extensions` leaves Chromium's own component extensions on. Chromium 158 brings "Gemini in Chrome", which Google pages may talk to. The PDF viewer has no background page and stays. |
+| `extensions.block_external_extensions` preference | `true`, written into `Profile\Default\Preferences` before `CefInitialize` (`profileprefs::BlockExternalExtensionsIn()`) | Keeps the extensions other software registers system-wide (`HKCU`/`HKLM` `Software\Google\Chrome\Extensions`, for example Internet Download Manager) out of the profile once `disable-extensions` is lifted. Chromium reads it while it creates the profile, so `SetPreference()` in `OnContextInitialized()` is too late: a fresh profile had installed them by then. Not written for incognito. |
 | `background_color` | `#12062c` | No white flash while pages load |
-| Browser style | Alloy (automatic with `SetAsChild`) | A browser without Chrome's own UI, so all UI is NeonNet's |
+| Browser style | Chrome style (what CEF 158 gives a `SetAsChild` browser) | `SetAsChild` puts only the page in NeonNet's window, so all toolbar UI is NeonNet's. The style is still Chrome's, which is why Chromium's own bubbles are switched off in `BrowserSettings()` and why extensions would run through Chromium's own system: CEF 158 has no extension API of its own. |
 | `disable-chrome-login-prompt` switch | on | Without it CEF leaves a server's login request to Chromium's prompt, which these browsers do not have, and `GetAuthCredentials()` is never called: a saved proxy login would never be sent |
 
 ## Auto update

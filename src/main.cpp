@@ -70,6 +70,7 @@
 #include "webrules.h"
 #include "commands.h"
 #include "chromestate.h"
+#include "profileprefs.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -6912,6 +6913,10 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     };
     if (ownsProfile) showMainWindow();
 
+    // Other software registers Chrome extensions system-wide (Internet Download Manager among them).
+    // Chromium reads this pref while CefInitialize makes the profile, so it has to be in the file by
+    // now; set later, the first start of a fresh profile has installed them already.
+    if (ownsProfile && !g.incognito) profileprefs::BlockExternalExtensionsIn(data + L"\\Default");
     if (!CefInitialize(main_args, settings, app.get(), sandbox_info)) {
         // another NeonNet already owns the profile; it got our URL via OnAlreadyRunningAppRelaunch
         DestroyWindow(g.hwnd);

@@ -226,6 +226,7 @@ void CommandsTests();   // commands_test.cpp
 void RequestsTests();   // requests_test.cpp
 void DownloadsTests();  // downloads_test.cpp
 void FilesTests();   // files_test.cpp
+void ProfilePrefsTests();   // profileprefs_test.cpp
 void BookmarksTests();   // bookmarks_test.cpp
 void HistoryTests();     // history_test.cpp
 void DownloadListTests();// downloadlist_test.cpp
@@ -274,6 +275,7 @@ int main() {
     RequestsTests();
     DownloadsTests();
     FilesTests();
+    ProfilePrefsTests();
     BookmarksTests();
     HistoryTests();
     DownloadListTests();
