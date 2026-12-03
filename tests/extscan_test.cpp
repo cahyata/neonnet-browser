@@ -79,10 +79,39 @@ void AFolderWithoutAManifestIsSkipped() {
     Clean({ def + L"\\Secure Preferences" }, { v1, idDir, ext, def, root });
 }
 
+void IconIsReadAsPngDataUrlOrLeftEmpty() {
+    const std::wstring root = TestProfile() + L"-icon", def = root + L"\\Default", ext = def + L"\\Extensions";
+    const std::wstring idDir = ext + L"\\" + ID, v1 = idDir + L"\\1.0_0", iconsDir = v1 + L"\\icons";
+    for (const auto& d : { root, def, ext, idDir, v1, iconsDir }) Dir(d);
+
+    CHECK(files::Write(def + L"\\Secure Preferences", Prefs(ID)));
+    CHECK(files::Write(v1 + L"\\manifest.json",
+                       "{\"name\":\"IconExt\",\"version\":\"1.0\",\"icons\":{\"32\":\"icons/icon.png\"}}"));
+    const std::string tinyPng("\x89PNG\r\n\x1a\n\x01\x02\x03", 11);
+    CHECK(files::Write(iconsDir + L"\\icon.png", tinyPng));
+
+    auto got = extscan::Installed(root);
+    CHECK(got.size() == 1);
+    if (got.size() == 1) {
+        CHECK(got[0].iconPath == L"icons/icon.png");
+        CHECK(got[0].icon.rfind(L"data:image/png;base64,", 0) == 0);
+    }
+
+    // Non-PNG file leaves icon empty.
+    CHECK(files::Write(iconsDir + L"\\icon.png", "not a png"));
+    got = extscan::Installed(root);
+    CHECK(got.size() == 1);
+    if (got.size() == 1) CHECK(got[0].icon.empty());
+
+    Clean({ def + L"\\Secure Preferences", v1 + L"\\manifest.json", iconsDir + L"\\icon.png" },
+          { iconsDir, v1, idDir, ext, def, root });
+}
+
 }  // namespace
 
 void ExtscanTests() {
     ListsWhatTheProfileHolds();
     AMissingProfileHasNoExtensions();
     AFolderWithoutAManifestIsSkipped();
+    IconIsReadAsPngDataUrlOrLeftEmpty();
 }

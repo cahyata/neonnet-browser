@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdlib>
+#include <cstring>
 #include <cwctype>
 #include <map>
 #include <set>
@@ -426,6 +427,54 @@ std::wstring NestedStringField(const JsonValue& obj, const char* outerKey, const
     return StringField(*outer, innerKey);
 }
 
+bool EndsWithPng(const std::wstring& s) {
+    return s.size() >= 4 && Lower(s.substr(s.size() - 4)) == L".png";
+}
+
+std::wstring SanitizePngPath(const std::string& rawUtf8) {
+    const std::wstring p = SanitizePagePath(Wide(rawUtf8));
+    return EndsWithPng(p) ? p : std::wstring();
+}
+
+bool ParseIconSize(const std::string& key, int& size) {
+    if (key.empty()) return false;
+    long long v = 0;
+    for (char c : key) {
+        if (c < '0' || c > '9') return false;
+        v = v * 10 + (c - '0');
+        if (v > INT_MAX) return false;
+    }
+    size = (int)v;
+    return true;
+}
+
+// Pick the smallest size >= 32, or the largest below 32 when none is >= 32.
+std::wstring PickIcon(const JsonValue* val) {
+    if (!val) return {};
+    if (val->isString()) return SanitizePngPath(val->str);
+    if (!val->isObject()) return {};
+    int bestGe32Size = INT_MAX;
+    int bestLt32Size = -1;
+    std::wstring bestGe32;
+    std::wstring bestLt32;
+    for (const auto& kv : val->obj) {
+        int sz = 0;
+        if (!ParseIconSize(kv.first, sz) || !kv.second.isString()) continue;
+        std::wstring p = SanitizePngPath(kv.second.str);
+        if (p.empty()) continue;
+        if (sz >= 32) {
+            if (sz < bestGe32Size) {
+                bestGe32Size = sz;
+                bestGe32 = std::move(p);
+            }
+        } else if (sz > bestLt32Size) {
+            bestLt32Size = sz;
+            bestLt32 = std::move(p);
+        }
+    }
+    return !bestGe32.empty() ? bestGe32 : bestLt32;
+}
+
 }  // namespace
 
 std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<Source>& sources) {
@@ -470,6 +519,14 @@ std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<S
         e.popupPage = SanitizePagePath(rawPopup);
         e.hasPopup = !e.popupPage.empty();
 
+        if (const JsonValue* action = manifest.Find("action"))
+            e.iconPath = PickIcon(action->Find("default_icon"));
+        if (e.iconPath.empty())
+            if (const JsonValue* ba = manifest.Find("browser_action"))
+                e.iconPath = PickIcon(ba->Find("default_icon"));
+        if (e.iconPath.empty())
+            e.iconPath = PickIcon(manifest.Find("icons"));
+
         out.push_back(std::move(e));
     }
 
@@ -496,6 +553,30 @@ std::wstring PageUrl(const std::vector<Entry>& entries, const std::wstring& id, 
 
 const wchar_t* StoreUrl() { return L"https://chromewebstore.google.com/"; }
 
+std::wstring PngDataUrl(const std::string& bytes) {
+    constexpr size_t MAX_ICON_BYTES = 65536;
+    if (bytes.size() < 8 || bytes.size() > MAX_ICON_BYTES) return {};
+    static constexpr unsigned char kPngSig[8] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+    if (std::memcmp(bytes.data(), kPngSig, 8) != 0) return {};
+
+    static constexpr wchar_t kB64[] = L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::wstring out = L"data:image/png;base64,";
+    out.reserve(out.size() + ((bytes.size() + 2) / 3) * 4);
+    for (size_t i = 0; i < bytes.size(); i += 3) {
+        const unsigned b0 = (unsigned char)bytes[i];
+        const bool has1 = i + 1 < bytes.size();
+        const bool has2 = i + 2 < bytes.size();
+        const unsigned b1 = has1 ? (unsigned char)bytes[i + 1] : 0u;
+        const unsigned b2 = has2 ? (unsigned char)bytes[i + 2] : 0u;
+        const unsigned triple = (b0 << 16) | (b1 << 8) | b2;
+        out += kB64[(triple >> 18) & 0x3Fu];
+        out += kB64[(triple >> 12) & 0x3Fu];
+        out += has1 ? kB64[(triple >> 6) & 0x3Fu] : L'=';
+        out += has2 ? kB64[triple & 0x3Fu] : L'=';
+    }
+    return out;
+}
+
 std::string ToJson(const std::vector<Entry>& entries) {
     std::string o = "[";
     for (size_t i = 0; i < entries.size(); i++) {
@@ -510,7 +591,8 @@ std::string ToJson(const std::vector<Entry>& entries) {
              ",\"hasOptions\":" + (e.hasOptions ? "true" : "false") +
              ",\"hasPopup\":" + (e.hasPopup ? "true" : "false") +
              ",\"optionsPage\":" + JsonUtf8(e.optionsPage) +
-             ",\"popupPage\":" + JsonUtf8(e.popupPage) + "}";
+             ",\"popupPage\":" + JsonUtf8(e.popupPage) +
+             ",\"icon\":" + JsonUtf8(e.icon) + "}";
     }
     return o + "]";
 }

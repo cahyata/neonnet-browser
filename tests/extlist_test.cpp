@@ -359,7 +359,12 @@ void SortedCaseInsensitivelyThenByIdAndToJsonEscapes() {
     CHECK(json == "[{\"id\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"name\":\"AdBlock\",\"version\":\"1\","
                   "\"description\":\"\\u003cscript>\\\"x\\\"\\\\y\\u000a\","
                   "\"enabled\":true,\"fromStore\":false,\"hasOptions\":false,\"hasPopup\":false,"
-                  "\"optionsPage\":\"\",\"popupPage\":\"\"}]");
+                  "\"optionsPage\":\"\",\"popupPage\":\"\",\"icon\":\"\"}]");
+
+    extlist::Entry withIcon = got[0];
+    withIcon.icon = L"data:image/png;base64,iVBORw0KGgo=";
+    const std::string jsonWithIcon = extlist::ToJson({ withIcon });
+    CHECK(jsonWithIcon.find(",\"popupPage\":\"\",\"icon\":\"data:image/png;base64,iVBORw0KGgo=\"}") != std::string::npos);
 }
 
 void PagesAreBuiltFromAListedExtensionOnly() {
@@ -381,6 +386,59 @@ void PagesAreBuiltFromAListedExtensionOnly() {
     CHECK(std::wstring(extlist::StoreUrl()).rfind(L"https://", 0) == 0);
 }
 
+void IconPickingAndSanitization() {
+    const std::string onePref = PrefsFor("\"" + Utf8(ID_A) + "\":{\"location\":1}");
+    auto iconOf = [&](const std::string& manifestBody) -> std::wstring {
+        const std::string m = "{\"name\":\"X\",\"version\":\"1\"," + manifestBody + "}";
+        const auto got = extlist::Build(onePref, { { ID_A, m, "" } });
+        CHECK(got.size() == 1);
+        return got.size() == 1 ? got[0].iconPath : L"";
+    };
+
+    // Object with sizes 16/48/128 -> smallest >= 32 (48); only < 32 -> largest.
+    CHECK(iconOf("\"action\":{\"default_icon\":{\"16\":\"a.png\",\"48\":\"b.png\",\"128\":\"c.png\"}}") == L"b.png");
+    CHECK(iconOf("\"action\":{\"default_icon\":{\"16\":\"only16.png\"}}") == L"only16.png");
+    CHECK(iconOf("\"action\":{\"default_icon\":{\"16\":\"a.png\",\"24\":\"b.png\"}}") == L"b.png");
+
+    // String form and case-insensitive .png check.
+    CHECK(iconOf("\"action\":{\"default_icon\":\"icons/Main.PNG\"}") == L"icons/Main.PNG");
+
+    // Non-png and non-numeric keys ignored.
+    CHECK(iconOf("\"action\":{\"default_icon\":{\"32\":\"vec.svg\",\"small\":\"s.png\",\"-1\":\"neg.png\",\"64\":\"ok.png\"}}") == L"ok.png");
+    CHECK(iconOf("\"action\":{\"default_icon\":{\"32\":\"vec.svg\"}}").empty());
+
+    // browser_action and icons fallbacks (including fallback when action.default_icon has no usable PNG).
+    CHECK(iconOf("\"browser_action\":{\"default_icon\":{\"32\":\"ba.png\"}}") == L"ba.png");
+    CHECK(iconOf("\"icons\":{\"16\":\"i16.png\",\"32\":\"i32.png\"}") == L"i32.png");
+    CHECK(iconOf("\"action\":{\"default_icon\":\"vec.svg\"},\"icons\":{\"48\":\"fb.png\"}") == L"fb.png");
+    CHECK(iconOf("\"action\":{\"default_icon\":\"action.png\"},\"browser_action\":{\"default_icon\":\"ba.png\"},\"icons\":{\"32\":\"ic.png\"}") == L"action.png");
+
+    // Path rejection like optionsPage.
+    CHECK(iconOf("\"icons\":{\"32\":\"../evil.png\"}").empty());
+    CHECK(iconOf("\"icons\":{\"32\":\"/abs.png\"}").empty());
+    CHECK(iconOf("\"icons\":{\"32\":\"C:/evil.png\"}").empty());
+    CHECK(iconOf("\"icons\":{\"32\":\"../evil.png\",\"48\":\"good.png\"}") == L"good.png");
+}
+
+void PngDataUrlRules() {
+    const std::string sig("\x89PNG\r\n\x1a\n", 8);
+    CHECK(extlist::PngDataUrl(sig) == L"data:image/png;base64,iVBORw0KGgo=");
+    CHECK(extlist::PngDataUrl(sig + "abc") == L"data:image/png;base64,iVBORw0KGgphYmM=");
+    CHECK(extlist::PngDataUrl(sig + std::string("\x00" "abc", 4)) == L"data:image/png;base64,iVBORw0KGgoAYWJj");
+
+    CHECK(extlist::PngDataUrl("").empty());
+    CHECK(extlist::PngDataUrl("\x89PNG\r\n\x1a").empty());       // 7 bytes
+    CHECK(extlist::PngDataUrl("GIF89a\x01\x00\x01\x00").empty()); // wrong signature
+
+    std::string maxOk = sig;
+    maxOk.append(65536 - 8, '\0');
+    CHECK(extlist::PngDataUrl(maxOk).rfind(L"data:image/png;base64,", 0) == 0);
+
+    std::string tooBig = sig;
+    tooBig.append(65537 - 8, '\0');
+    CHECK(extlist::PngDataUrl(tooBig).empty());
+}
+
 }  // namespace
 
 void ExtlistTests() {
@@ -393,4 +451,6 @@ void ExtlistTests() {
     MalformedJsonNeverCrashesAndYieldsNoEntry();
     SortedCaseInsensitivelyThenByIdAndToJsonEscapes();
     PagesAreBuiltFromAListedExtensionOnly();
+    IconPickingAndSanitization();
+    PngDataUrlRules();
 }

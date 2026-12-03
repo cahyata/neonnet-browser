@@ -18,6 +18,8 @@ struct Entry {
     bool hasOptions = false;
     bool hasPopup = false;
     std::wstring optionsPage, popupPage;   // paths relative to the extension root, never absolute, never containing ..
+    std::wstring iconPath;                 // relative path to the extension's PNG icon, sanitized like optionsPage
+    std::wstring icon;                     // data:image/png;base64,... URL, or ""
 };
 
 // preferencesJson: contents of the Preferences / Secure Preferences file. One manifest per
@@ -36,6 +38,8 @@ std::vector<Entry> Build(const std::string& preferencesJson, const std::vector<S
 std::wstring PageUrl(const std::vector<Entry>& entries, const std::wstring& id, const std::wstring& page);
 // Where "Get extensions" goes.
 const wchar_t* StoreUrl();
+// Encodes a PNG byte buffer (1..65536 bytes, starting with the 8-byte PNG signature) as a data URL, or "".
+std::wstring PngDataUrl(const std::string& bytes);
 std::string ToJson(const std::vector<Entry>& entries);   // what the page reads; uses JsonUtf8 conventions (escapes "<")
 
 }  // namespace extlist

@@ -3,6 +3,7 @@
 
 #include "extscan.h"
 #include <windows.h>
+#include <map>
 
 namespace extscan {
 namespace {
@@ -70,6 +71,7 @@ std::vector<extlist::Entry> Installed(const std::wstring& profileDir) {
     if (!ReadText(def + L"\\Secure Preferences", prefs) && !ReadText(def + L"\\Preferences", prefs)) return {};
 
     std::vector<extlist::Source> sources;
+    std::map<std::wstring, std::wstring> versions;   // id -> newest version folder
     for (const auto& id : Folders(def + L"\\Extensions")) {
         const std::wstring idDir = def + L"\\Extensions\\" + id;
         const std::wstring ver = NewestVersion(idDir);
@@ -78,9 +80,24 @@ std::vector<extlist::Entry> Installed(const std::wstring& profileDir) {
         s.id = id;
         if (!ReadText(idDir + L"\\" + ver + L"\\manifest.json", s.manifestJson)) continue;
         ReadMessages(idDir + L"\\" + ver, s.messagesJson);
+        versions[id] = ver;
         sources.push_back(std::move(s));
     }
-    return extlist::Build(prefs, sources);
+    std::vector<extlist::Entry> entries = extlist::Build(prefs, sources);
+    for (auto& e : entries) {
+        if (e.iconPath.empty()) continue;
+        const auto it = versions.find(e.id);
+        if (it == versions.end()) continue;
+        std::wstring rel = e.iconPath;
+        for (auto& c : rel) {
+            if (c == L'/') c = L'\\';
+        }
+        std::string bytes;
+        if (ReadText(def + L"\\Extensions\\" + e.id + L"\\" + it->second + L"\\" + rel, bytes)) {
+            e.icon = extlist::PngDataUrl(bytes);
+        }
+    }
+    return entries;
 }
 
 }  // namespace extscan
