@@ -21,6 +21,7 @@ IDR_YT_ADSKIP RCDATA "..\\ui\\yt-adskip.user.js"
 IDR_TOKENS RCDATA "..\\ui\\tokens.css"
 IDR_COMMON_CSS RCDATA "..\\ui\\common.css"
 IDR_COMMON_JS RCDATA "..\\ui\\common.js"
+IDR_READER_JS RCDATA "..\\ui\\reader.js"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,11,2,0

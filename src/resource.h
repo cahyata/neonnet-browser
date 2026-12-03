@@ -20,6 +20,7 @@
 #define IDR_TOKENS     214
 #define IDR_COMMON_CSS 215
 #define IDR_COMMON_JS  216
+#define IDR_READER_JS  217
 
 #define APP_VERSION    L"1.11.2"
 #define APP_PUBLISHER  L"NeonNet"
