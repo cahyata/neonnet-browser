@@ -68,6 +68,7 @@
 #include "sites.h"
 #include "webrules.h"
 #include "commands.h"
+#include "chromestate.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -274,7 +275,8 @@ struct App {
     bool dlgBusy = false;
     bool sessionPending = false;      // a write of the open tabs to session.txt is scheduled
     std::string lastSession;          // what session.txt holds now, so an unchanged strip is not written again
-    std::wstring lastStateJson, cachedBmBarJson;
+    std::string lastStateJson;
+    std::wstring cachedBmBarJson;
     bool bmBarDirty = true, lastZoomed = false;
     int rgnW = -1, rgnH = -1; bool rgnSimple = false;
     bool closing = false;
@@ -893,87 +895,78 @@ static std::wstring ThemeStateJson();
 static std::wstring SearchUrlFor(const std::wstring& query);
 static void SendState() {
     Tab* a = Active();
-    if (a) SetWindowTextW(g.hwnd, ((a->title.empty() ? std::wstring(L"New tab") : a->title) +
-                                   (g.incognito ? L" - NeonNet (Incognito)" : L" - NeonNet")).c_str());
+    chromestate::View v;
+    v.title = a ? a->title : L"";
+    v.incognito = g.incognito;
+    if (a) SetWindowTextW(g.hwnd, chromestate::WindowTitle(v.title, v.incognito).c_str());
     if (!g.chrome) return;
-    std::wstring j = L"{\"type\":\"state\",\"tabs\":[";
-    bool firstTab = true;
     for (Tab* t : AsTabs(g.strip.In(g.strip.ActiveWorkspace()))) {
-        if (!firstTab) j += L",";
-        firstTab = false;
-        j += L"{\"id\":" + std::to_wstring(t->id()) + L",\"title\":" + JsonStr(t->title) +
-             L",\"url\":" + JsonStr(DisplayUrl(t)) +
-             L",\"loading\":" + (t->loading ? L"true" : L"false") + L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
-             L",\"audible\":" + (t->audible ? L"true" : L"false") + L",\"muted\":" + (t->muted ? L"true" : L"false") +
-             L",\"pinned\":" + (t->pinned() ? L"true" : L"false") +
-             (On(Setting::Favicons) && !t->icon.empty() ? L",\"icon\":" + JsonStr(t->icon) : L"") + L"}";
+        chromestate::Tab tab;
+        tab.id = t->id();
+        tab.title = t->title;
+        tab.url = DisplayUrl(t);
+        tab.loading = t->loading;
+        tab.discarded = t->discarded;
+        tab.audible = t->audible;
+        tab.muted = t->muted;
+        tab.pinned = t->pinned();
+        tab.icon = t->icon;
+        v.tabs.push_back(std::move(tab));
     }
-    j += L"],\"active\":" + std::to_wstring(g.strip.Active());
-    j += L",\"activeWs\":" + std::to_wstring(g.strip.ActiveWorkspace()) + L",\"workspaces\":[";
-    for (size_t i = 0; i < g.strip.Workspaces().size(); i++) {
-        const auto& w = g.strip.Workspaces()[i];
-        if (i) j += L",";
-        j += L"{\"id\":" + std::to_wstring(w.id) + L",\"name\":" + JsonStr(w.name) +
-             L",\"icon\":" + JsonStr(w.icon) + L",\"color\":" + JsonStr(w.color) +
-             L",\"count\":" + std::to_wstring(g.strip.In(w.id).size()) + L"}";
-    }
-    j += L"]";
+    v.active = g.strip.Active();
+    v.activeWorkspace = g.strip.ActiveWorkspace();
+    for (const tabs::Workspace& w : g.strip.Workspaces())
+        v.workspaces.push_back({ w.id, w.name, w.icon, w.color, g.strip.In(w.id).size() });
     ScheduleSession();   // every change of the tab strip (and of titles and addresses) ends up here
-    j += L",\"url\":" + JsonStr(a ? DisplayUrl(a) : L"");
-    j += std::wstring(L",\"canBack\":") + (a && a->canBack ? L"true" : L"false");
-    j += std::wstring(L",\"canFwd\":") + (a && a->canFwd && a->errorUrl.empty() ? L"true" : L"false");
-    j += std::wstring(L",\"loading\":") + (a && a->loading ? L"true" : L"false");
-    j += std::wstring(L",\"scan\":") + (On(Setting::Scanlines) ? L"true" : L"false");
-    j += std::wstring(L",\"favicons\":") + (On(Setting::Favicons) ? L"true" : L"false");
-    j += std::wstring(L",\"incognito\":") + (g.incognito ? L"true" : L"false");
-    j += std::wstring(L",\"perf\":") + (g.panelOpen ? L"true" : L"false");
-    j += std::wstring(L",\"max\":") + (IsZoomed(g.hwnd) ? L"true" : L"false");
-    std::wstring cur = a ? DisplayUrl(a) : L"";
-    j += std::wstring(L",\"canStar\":") + (!g.incognito && store::Recordable(cur) ? L"true" : L"false");
-    j += std::wstring(L",\"starred\":") + (store::FindBookmark(cur) ? L"true" : L"false");
-    j += std::wstring(L",\"bookmarksBar\":") + (On(Setting::BookmarksBar) ? L"true" : L"false");
-    if (On(Setting::BookmarksBar) && (g.bmBarDirty || g.cachedBmBarJson.empty())) {
+    v.url = a ? DisplayUrl(a) : L"";
+    v.canBack = a && a->canBack;
+    v.canFwd = a && a->canFwd;
+    v.errorPage = a && !a->errorUrl.empty();
+    v.loading = a && a->loading;
+    v.scanlines = On(Setting::Scanlines);
+    v.favicons = On(Setting::Favicons);
+    v.perfPanel = g.panelOpen;
+    v.maximized = IsZoomed(g.hwnd) != FALSE;
+    v.recordable = !g.incognito && store::Recordable(v.url);
+    v.starred = store::FindBookmark(v.url) != 0;
+    v.bookmarksBar = On(Setting::BookmarksBar);
+    if (v.bookmarksBar && (g.bmBarDirty || g.cachedBmBarJson.empty())) {
         g.cachedBmBarJson = Wide(store::BookmarksBarJson(L""));
         g.bmBarDirty = false;
     }
-    j += L",\"bar\":" + (On(Setting::BookmarksBar) ? g.cachedBmBarJson : L"[]");
-    j += std::wstring(L",\"find\":") + (g.findOpen ? L"true" : L"false");
-    j += std::wstring(L",\"findCase\":") + (g.findCase ? L"true" : L"false");
-    j += L",\"findText\":" + JsonStr(g.findText);
+    v.bookmarksBarJson = g.cachedBmBarJson;
+    v.findOpen = g.findOpen;
+    v.findCase = g.findCase;
+    v.findText = g.findText;
     {
         const engines::Engine chosen = engines::Current();
-        j += L",\"search\":" + JsonStr(chosen.url);
-        j += L",\"searchId\":" + JsonStr(chosen.id);
-        j += L",\"searchName\":" + JsonStr(chosen.name);
-        j += L",\"engines\":" + Wide(engines::Json(false));
+        v.searchUrl = chosen.url;
+        v.searchId = chosen.id;
+        v.searchName = chosen.name;
+        v.enginesJson = Wide(engines::Json(false));
     }
-    j += L",\"site\":" + SiteJson(cur);
+    v.siteJson = SiteJson(v.url);
     const tabs::Panes split = g.strip.SplitView();
-    j += L",\"splitActive\":" + std::wstring(split ? L"true" : L"false");
-    j += L",\"splitLeft\":" + std::to_wstring(split.left);
-    j += L",\"splitRight\":" + std::to_wstring(split.right);
-    j += L",\"canReader\":" + std::wstring(a && CanReaderUrl(cur) ? L"true" : L"false");
-    j += L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false");
-    j += L",\"forceDark\":" + std::wstring(On(Setting::ForceDark) ? L"true" : L"false");
-    j += L",\"waOpen\":" + std::wstring(g.waOpen ? L"true" : L"false");
-    j += L",\"waUnread\":" + std::to_wstring(TotalDockUnread());
-    {
-        int zp = 100;
-        if (a && a->browser) zp = (int)std::lround(std::pow(1.2, a->browser->GetHost()->GetZoomLevel()) * 100.0);
-        j += L",\"zoom\":" + std::to_wstring(zp);
-    }
+    v.splitLeft = split.left;
+    v.splitRight = split.right;
+    v.canReader = a && CanReaderUrl(v.url);
+    v.readerMode = a && a->readerMode;
+    v.forceDark = On(Setting::ForceDark);
+    v.waOpen = g.waOpen;
+    v.waUnread = TotalDockUnread();
+    v.zoomLevel = (a && a->browser) ? a->browser->GetHost()->GetZoomLevel() : 0.0;
     const dljobs::Status dlSt = DlJobs().CurrentStatus();
-    j += L",\"dlActive\":" + std::wstring(dlSt.active ? L"true" : L"false");
-    j += L",\"dlPct\":" + std::to_wstring(dlSt.pct);
-    j += L",\"dlSeq\":" + std::to_wstring(dlSt.seq);
-    j += L",\"shield\":" + ShieldJsonForTab(a);
-    j += L",\"proxy\":" + ProxyStateJson();
-    j += L",\"theme\":" + ThemeStateJson();
-    j += L",\"keys\":" + commands::KeysJson();
-    j += L"}";
+    v.dlActive = dlSt.active;
+    v.dlPct = dlSt.pct;
+    v.dlSeq = dlSt.seq;
+    v.shieldJson = ShieldJsonForTab(a);
+    v.proxyJson = ProxyStateJson();
+    v.themeJson = ThemeStateJson();
+    v.keysJson = commands::KeysJson();
+    const std::string j = chromestate::Build(v);
     if (j == g.lastStateJson) return;
     g.lastStateJson = j;
-    RunInChrome(L"window.__nn&&window.__nn(" + j + L")");
+    RunInChrome(L"window.__nn&&window.__nn(" + Wide(j) + L")");
 }
 
 // The page effects are decided in pageeffects.h. The functions below carry them out, with the CEF and DevTools calls.
