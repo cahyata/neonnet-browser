@@ -244,6 +244,7 @@ void PageEffectsTests();   // pageeffects_test.cpp
 void CtxMenuTests();   // ctxmenu_test.cpp
 void UpdStateTests();   // updstate_test.cpp
 void UpdFetchTests();   // updfetch_test.cpp
+void UpdaterTests();    // updater_test.cpp
 void SessionTests();   // session_test.cpp
 void PopupsTests();    // popups_test.cpp
 
@@ -283,6 +284,7 @@ int main() {
     CtxMenuTests();
     UpdStateTests();
     UpdFetchTests();
+    UpdaterTests();
     SessionTests();
     PopupsTests();
     printf("%d checks, %d failed\n", checks, failed);
