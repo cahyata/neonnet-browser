@@ -177,11 +177,8 @@ bool List::HasBookmark(const std::wstring& url, const std::wstring& parent) cons
 long long List::Add(const std::wstring& url, const std::wstring& title, const std::wstring& parent, long long time) {
     if (!Recordable(url)) return 0;
     std::wstring p = CleanParentPath(parent);
-    if (p.empty()) {
-        for (const Item& e : items_) if (!e.folder && e.url == url) return e.id;
-    } else {
-        for (const Item& e : items_) if (!e.folder && e.url == url && listtext::Lower(e.parent) == listtext::Lower(p)) return e.id;
-    }
+    // one bookmark per address and parent: a root add is not answered by a copy that sits in a folder
+    for (const Item& e : items_) if (!e.folder && e.url == url && listtext::Lower(e.parent) == listtext::Lower(p)) return e.id;
     EnsureFolder(p, time);
     Item e;
     e.id = NewId();

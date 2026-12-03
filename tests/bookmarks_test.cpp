@@ -58,10 +58,13 @@ void AddDedupesPerParentAndCreatesFolders() {
     CHECK(b != 0 && b != a);
     CHECK(f.list.Size() == 5);   // folder Other and the bookmark
 
-    // current behaviour: a root add finds the bookmark by address in any parent and returns it,
-    // so no root bookmark appears.
-    CHECK(f.list.Add(L"https://a.test/", L"Root", L"", T) == a);
-    CHECK(f.list.Size() == 5);
+    // a root add is a third bookmark: copies in folders do not answer for it ...
+    const long long r = f.list.Add(L"https://a.test/", L"Root", L"", T);
+    CHECK(r != 0 && r != a && r != b);
+    CHECK(f.list.Size() == 6);
+    // ... and a second root add of the same address finds the first
+    CHECK(f.list.Add(L"https://a.test/", L"Again", L"", T) == r);
+    CHECK(f.list.Size() == 6);
 
     CHECK(f.list.Add(L"javascript:alert(1)", L"Bad", L"", T) == 0);
     CHECK(f.list.Add(L"https://neonnet.ui/x", L"Own", L"", T) == 0);
