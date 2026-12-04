@@ -122,6 +122,47 @@ static void RejectedChangesDoNothing() {
     CHECK(!settings::Find(L"checkUpdate", id) && !settings::Find(L"search", id) && !settings::Find(L"nosuchkey", id));
 }
 
+// What the settings page may send: a real setting's own rule, or one of the actions that page sends
+// under a name that is not a setting. The size limits are checked at their edges.
+static void SetValueRule() {
+    // a real setting follows its own rule, and the search answer does not matter
+    CHECK(settings::ValidSetValue(L"scan", L"1", false));
+    CHECK(settings::ValidSetValue(L"scan", L"0", true));
+    CHECK(!settings::ValidSetValue(L"scan", L"2", true));
+    CHECK(settings::ValidSetValue(L"home", L"https://example.com/", false));
+    CHECK(!settings::ValidSetValue(L"home", L"ftp://x", false));
+    // neither a setting nor an action
+    CHECK(!settings::ValidSetValue(L"nosuchkey", L"1", true));
+    CHECK(!settings::ValidSetValue(L"", L"", true));
+    // the chosen search engine exists, or does not
+    CHECK(settings::ValidSetValue(L"search", L"google", true));
+    CHECK(!settings::ValidSetValue(L"search", L"google", false));
+    // the site-exception keys: a host, not empty, under 256 characters
+    const wchar_t* lists[] = { L"adsExemptDel", L"trackersExemptDel", L"darkExemptDel", L"cookie3pExemptAdd", L"cookie3pExemptDel" };
+    for (const wchar_t* key : lists) {
+        CHECK(settings::ValidSetValue(key, L"example.com", false));
+        CHECK(!settings::ValidSetValue(key, L"", false));
+        CHECK(settings::ValidSetValue(key, std::wstring(255, L'a'), false));
+        CHECK(!settings::ValidSetValue(key, std::wstring(256, L'a'), false));
+    }
+    // the default browser and the update actions: one value each
+    CHECK(settings::ValidSetValue(L"defaultBrowser", L"1", false));
+    CHECK(!settings::ValidSetValue(L"defaultBrowser", L"0", false));
+    CHECK(!settings::ValidSetValue(L"defaultBrowser", L"true", false));
+    for (const wchar_t* v : { L"1", L"restart", L"download" }) CHECK(settings::ValidSetValue(L"checkUpdate", v, false));
+    for (const wchar_t* v : { L"", L"0", L"2", L"Restart" }) CHECK(!settings::ValidSetValue(L"checkUpdate", v, false));
+    // proceed: a certificate or plain-http address NeonNet itself warned about, under 2100 characters
+    CHECK(settings::ValidSetValue(L"proceed", L"cert|https://example.com/", false));
+    CHECK(settings::ValidSetValue(L"proceed", L"http|http://example.com/", false));
+    CHECK(!settings::ValidSetValue(L"proceed", L"cert|http://example.com/", false));
+    CHECK(!settings::ValidSetValue(L"proceed", L"http|https://example.com/", false));
+    CHECK(!settings::ValidSetValue(L"proceed", L"https://example.com/", false));
+    CHECK(!settings::ValidSetValue(L"proceed", L"", false));
+    const std::wstring head = L"cert|https://";
+    CHECK(settings::ValidSetValue(L"proceed", head + std::wstring(2099 - head.size(), L'a'), false));
+    CHECK(!settings::ValidSetValue(L"proceed", head + std::wstring(2100 - head.size(), L'a'), false));
+}
+
 static void ListenerHearsChangesOnly() {
     Memory m;
     std::vector<Id> heard;
@@ -262,6 +303,9 @@ void PopupsTests();    // popups_test.cpp
 void UserRulesTests();   // usrules_test.cpp
 void ChromeStateTests(); // chromestate_test.cpp
 void GeometryTests();    // geometry_test.cpp
+void SettingsPageTests(); // settingspage_test.cpp
+void DockTests();        // dock_test.cpp
+void JsonvalTests();     // jsonval_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -270,6 +314,7 @@ int main() {
     DefaultsWithEmptyStorage();
     StoredValuesThatAreNotAllowed();
     RejectedChangesDoNothing();
+    SetValueRule();
     ListenerHearsChangesOnly();
     EmptyTextIsErased();
     WindowsDecidesUntilTheUserDoes();
@@ -317,6 +362,9 @@ int main() {
     UserRulesTests();
     ChromeStateTests();
     GeometryTests();
+    SettingsPageTests();
+    DockTests();
+    JsonvalTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }

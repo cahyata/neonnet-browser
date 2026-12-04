@@ -36,6 +36,11 @@ bool Password(int id, std::wstring& password);
 // With an empty `password`, `keepPassword` says whether a changed profile keeps the one it has.
 // False, with the reason in `error`, when it cannot be saved.
 bool Save(Profile wanted, const std::wstring& password, bool keepPassword, std::string& error, int& savedId);
+// Reads the settings page's profile into `wanted`, `password` and `keepPassword`; Save() then
+// checks and keeps it. False, with the reason in `error`, when the payload is not a JSON object.
+// The caller wipes `password` once it has been used.
+bool DecodeProfile(const std::string& body, Profile& wanted, std::wstring& password, bool& keepPassword,
+                   std::string& error);
 bool Remove(int id);   // false when there was none
 
 // JSON arrays without any password: for the settings page

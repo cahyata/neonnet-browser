@@ -187,6 +187,26 @@ void ANewSubmitReplacesThePendingOne() {
     CHECK(p.origin == ORIGIN && p.user == L"ann" && p.pass == L"pw1" && p.at == 9000);
 }
 
+// The "submit" payload, {"u":"...","p":"..."}, read without CEF.
+void TheSubmitPayload() {
+    std::wstring user, pass;
+    CHECK(pwcapture::DecodeSubmit("{\"u\":\"me\",\"p\":\"secret\"}", user, pass));
+    CHECK(user == L"me" && pass == L"secret");
+    CHECK(pwcapture::DecodeSubmit("{\"u\":\"\\u00e9\"}", user, pass) && user == L"\u00e9" && pass.empty());
+    CHECK(pwcapture::DecodeSubmit("{}", user, pass) && user.empty() && pass.empty());
+    // a key of another type is empty, not converted
+    CHECK(pwcapture::DecodeSubmit("{\"u\":1,\"p\":true}", user, pass) && user.empty() && pass.empty());
+    CHECK(!pwcapture::DecodeSubmit("[]", user, pass));
+    CHECK(!pwcapture::DecodeSubmit("not json", user, pass));
+    CHECK(!pwcapture::DecodeSubmit("", user, pass));
+    // what it reads is what Handle() then decides about
+    FakeHost host;
+    Pending p;
+    CHECK(pwcapture::DecodeSubmit("{\"u\":\"me\",\"p\":\"secret\"}", user, pass));
+    Submit(host, p, user, pass);
+    CHECK(p.user == L"me" && p.pass == L"secret");
+}
+
 }  // namespace
 
 void PwcaptureTests() {
@@ -200,4 +220,5 @@ void PwcaptureTests() {
     SubmitIsRefusedWhenSavingIsOffOrTheSiteSaysNever();
     TheSavedLoginIsNotRememberedAgain();
     ANewSubmitReplacesThePendingOne();
+    TheSubmitPayload();
 }

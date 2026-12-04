@@ -74,6 +74,12 @@ bool Find(const std::wstring& pageName, Id& id);
 // Values are written as the settings page sends them: "0" / "1", a decimal number, or text.
 bool Allowed(Id id, const std::wstring& value);
 
+// What the settings page may send as one "key=value": a real setting's own rule, or one of the
+// actions that page sends under a name that is not a setting ("search", "defaultBrowser",
+// "checkUpdate", "proceed" and the site-exception keys). `engineExists` answers for "search",
+// because the search engines are not this module's (engines::Exists()). Pure: no change is made.
+bool ValidSetValue(const std::wstring& key, const std::wstring& value, bool engineExists);
+
 // The only way to change a setting: checks the value, keeps it, saves it and calls onChange if
 // it differs from before. False (and nothing happens) when the value is not allowed.
 // Choosing an accent preset also sets both accent colours; setting a colour makes the preset "custom".

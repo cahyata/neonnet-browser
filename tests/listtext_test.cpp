@@ -110,6 +110,20 @@ void BareNormalisesAnAddress() {
     CHECK(Bare(L"plain") == L"plain");
 }
 
+void QueryStrings() {
+    CHECK(QueryParam(L"q=hello+world&id=7", L"q") == L"hello world");
+    CHECK(QueryParam(L"q=hello+world&id=7", L"id") == L"7");
+    CHECK(QueryParam(L"a=1&b=%41%2f", L"b") == L"A/");
+    CHECK(QueryParam(L"x=1&x=2", L"x") == L"1");   // the first one
+    CHECK(QueryParam(L"a=1", L"b").empty());
+    CHECK(QueryParam(L"", L"a").empty());
+    CHECK(HasQueryParam(L"x=", L"x") && HasQueryParam(L"a=1&x=", L"x"));   // an empty value counts
+    CHECK(!HasQueryParam(L"a=1", L"x") && !HasQueryParam(L"ax=1", L"a"));
+    CHECK(PercentDecode(L"a%20b+c") == L"a b c");
+    CHECK(PercentDecode(L"%zz") == L"%zz");
+    CHECK(PercentDecode(L"%4") == L"%4");   // a complete escape needs both digits
+}
+
 }  // namespace
 
 void ListTextTests() {
@@ -122,4 +136,5 @@ void ListTextTests() {
     HtmlTextAndTags();
     LowerCleanTrimAndSearch();
     BareNormalisesAnAddress();
+    QueryStrings();
 }

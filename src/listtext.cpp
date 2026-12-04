@@ -6,7 +6,9 @@
 #include "listtext.h"
 
 #include <windows.h>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace listtext {
@@ -201,6 +203,42 @@ std::wstring Bare(const std::wstring& url) {
     if (s.rfind(L"www.", 0) == 0) s.erase(0, 4);
     while (!s.empty() && s.back() == L'/') s.pop_back();
     return s;
+}
+
+std::wstring QueryParam(const std::wstring& query, const wchar_t* name) {
+    std::wstring key = std::wstring(name) + L"=";
+    for (size_t p = 0; p < query.size();) {
+        size_t amp = query.find(L'&', p);
+        if (amp == std::wstring::npos) amp = query.size();
+        if (query.compare(p, key.size(), key) == 0) return PercentDecode(query.substr(p + key.size(), amp - p - key.size()));
+        p = amp + 1;
+    }
+    return {};
+}
+
+bool HasQueryParam(const std::wstring& query, const wchar_t* name) {
+    std::wstring key = std::wstring(name) + L"=";
+    for (size_t p = 0; p < query.size();) {
+        size_t amp = query.find(L'&', p);
+        if (amp == std::wstring::npos) amp = query.size();
+        if (query.compare(p, key.size(), key) == 0) return true;
+        p = amp + 1;
+    }
+    return false;
+}
+
+std::wstring PercentDecode(const std::wstring& in) {
+    std::string bytes;
+    std::string raw = Utf8(in);
+    for (size_t i = 0; i < raw.size(); i++) {
+        if (raw[i] == '%' && i + 2 < raw.size() && isxdigit((unsigned char)raw[i + 1]) && isxdigit((unsigned char)raw[i + 2])) {
+            char hex[3] = { raw[i + 1], raw[i + 2], 0 };
+            bytes += (char)strtol(hex, nullptr, 16);
+            i += 2;
+        } else if (raw[i] == '+') bytes += ' ';
+        else bytes += raw[i];
+    }
+    return Wide(bytes);
 }
 
 }  // namespace listtext

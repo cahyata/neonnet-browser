@@ -301,6 +301,60 @@ void WhenTheSecureAddressFails() {
     CHECK(tab.Failed(L"https://two.test/", asked) && asked == L"http://two.test/");
 }
 
+void FailedLoads() {
+    NoExceptions();
+    webrules::HttpsUpgrade tab;
+    // a plain failure: the error page, nothing to remember
+    webrules::LoadFailure f = webrules::OnLoadFailure(tab, L"https://example.com/x", false);
+    CHECK(f.kind == webrules::LoadFailure::Error && f.warnedKey.empty());
+    CHECK(f.shown == L"https://example.com/x");
+    // a certificate error: the warning page, remembered per host and port, with the default port filled in
+    f = webrules::OnLoadFailure(tab, L"https://Example.com:8443/x", true);
+    CHECK(f.kind == webrules::LoadFailure::CertWarning && f.warnedKey == L"cert|example.com:8443");
+    CHECK(f.shown == L"https://Example.com:8443/x");
+    CHECK(webrules::OnLoadFailure(tab, L"https://example.com/", true).warnedKey == L"cert|example.com:443");
+    // the https upgrade failed: the address the user asked for, and its host, for the http warning
+    CHECK(Sent(L"http://Ads.Example/a?b", tab) == L"https://Ads.Example/a?b");
+    f = webrules::OnLoadFailure(tab, L"https://ads.example:443/elsewhere", true);   // the upgrade comes first
+    CHECK(f.kind == webrules::LoadFailure::HttpsWarning && f.warnedKey == L"http|ads.example");
+    CHECK(f.shown == L"http://Ads.Example/a?b");
+    // the attempt is used up: the same host failing again is an ordinary certificate warning
+    f = webrules::OnLoadFailure(tab, L"https://ads.example/a?b", true);
+    CHECK(f.kind == webrules::LoadFailure::CertWarning && f.warnedKey == L"cert|ads.example:443");
+    CHECK(f.shown == L"https://ads.example/a?b");
+}
+
+webrules::AddressVisit Visit(const wchar_t* from, const wchar_t* to, bool pending = false, const wchar_t* errorUrl = L"") {
+    return webrules::AddressChanged(from, to, pending, errorUrl);
+}
+
+void TheAddressATabMovedTo() {
+    // the same site keeps its icon; another one takes it away
+    CHECK(!Visit(L"https://news.test/a", L"https://news.test/b?q=1").clearIcon);
+    CHECK(Visit(L"https://news.test/", L"https://m.news.test/").clearIcon);
+    CHECK(Visit(L"https://news.test/", L"http://news.test/").clearIcon);          // the scheme counts too
+    CHECK(Visit(L"https://news.test/", L"https://news.test:8443/").clearIcon);     // and the port
+    CHECK(Visit(L"", L"https://news.test/").clearIcon && Visit(L"about:blank", L"https://news.test/").clearIcon);
+    CHECK(!Visit(L"about:blank", L"about:blank").clearIcon);
+
+    // the history gets the page, not the failure the tab was showing
+    webrules::AddressVisit v = Visit(L"https://news.test/", L"https://news.test/", false, L"https://news.test/story");
+    CHECK(!v.clearIcon && !v.errorPending && v.errorUrl.empty() && v.recordVisit);
+    v = Visit(L"https://news.test/", L"https://news.test/", false, L"");
+    CHECK(!v.errorPending && v.errorUrl.empty() && v.recordVisit);
+
+    // the warning page itself: the failure stays remembered while it is shown
+    v = Visit(L"https://news.test/", L"https://neonnet.ui/warning.html", true, L"http://news.test/");
+    CHECK(v.clearIcon);
+    CHECK(!v.errorPending && v.errorUrl == L"http://news.test/" && !v.recordVisit);
+    // then the page that follows ends it, and is recorded
+    v = Visit(L"https://neonnet.ui/warning.html", L"http://news.test/", false, L"http://news.test/");
+    CHECK(!v.errorPending && v.errorUrl.empty() && v.recordVisit);
+    // pending without an address is still a page, and nothing to keep
+    v = Visit(L"https://news.test/", L"https://news.test/", true, L"");
+    CHECK(!v.errorPending && v.errorUrl.empty() && v.recordVisit);
+}
+
 }  // namespace
 
 void WebRulesTests() {
@@ -315,5 +369,7 @@ void WebRulesTests() {
     NavigationsWithTrackingParameters();
     HttpsOnlyAddresses();
     WhenTheSecureAddressFails();
+    FailedLoads();
+    TheAddressATabMovedTo();
     NoExceptions();
 }

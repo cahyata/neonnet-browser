@@ -55,8 +55,11 @@
 #include "include/cef_urlrequest.h"
 #include "include/cef_v8.h"
 #include "resource.h"
+#include "renderer.h"
+#include "api.h"
 #include "json.h"
 #include "files.h"
+#include "listtext.h"
 #include "geometry.h"
 #include "engines.h"
 #include "newtab.h"
@@ -74,6 +77,8 @@
 #include "chromestate.h"
 #include "profileprefs.h"
 #include "straywin.h"
+#include "settingspage.h"
+#include "dock.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -90,9 +95,12 @@
 #include "extscan.h"
 #include "extctl.h"
 #include "extpopup.h"
+#include "fastdl.h"
 #include "updater.h"
 #include "updfetch.h"
 #include "updstate.h"
+#include "updwin.h"
+#include "uninstall.h"
 #include "store.h"
 #include "perf.h"
 #include "perfpanel.h"
@@ -136,14 +144,10 @@ static const wchar_t* BOOKMARKS_PAGE = L"https://neonnet.ui/bookmarks.html";
 static const wchar_t* DOWNLOADS_PAGE = L"https://neonnet.ui/downloads.html";
 static const wchar_t* SETTINGS_PAGE = L"https://neonnet.ui/settings.html";
 static const wchar_t* EXTENSIONS_PAGE = L"https://neonnet.ui/extensions.html";
-static const wchar_t* APP_DIR_NAME = L"NeonNet";
-static const wchar_t* REG_KEY = L"Software\\NeonNet";
-static const wchar_t* UNINSTALL_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NeonNet";
-static const wchar_t* SHORTCUT_NAME = L"NeonNet.lnk";
 
 static const UINT WM_APP_CMD = WM_APP + 1;      // lParam = new std::wstring (chrome UI command)
 static const UINT WM_APP_OPEN = WM_APP + 2;     // lParam = new std::wstring (url from a 2nd instance)
-static const UINT WM_APP_UPDATE = WM_APP + 3;   // lParam = new UpdateMsg (from the updater thread)
+static const UINT WM_APP_UPDATE = WM_APP + 3;   // lParam = new updwin::Msg (from the updater thread)
 static const UINT WM_APP_API = WM_APP + 4;      // lParam = new std::function<void()>: an /api request to answer on this thread (WindowResource)
 static const UINT WM_APP_FINISH = WM_APP + 5;   // all browsers closed: destroy the window (posted, not called from OnBeforeClose)
 static const UINT WM_APP_DOWNLOAD = WM_APP + 6; // wParam = DlAction, lParam = download id (from the downloads page)
@@ -161,13 +165,6 @@ static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_N
 
 enum DlAction { DLA_CANCEL = 1, DLA_OPEN, DLA_SHOW, DLA_RETRY, DLA_ROOT_FOLDER };
 
-// What the updater thread reports (see "Auto update" below). The state itself is g.upd.
-enum class UpdEvent { Progress, Ready, Available, UpToDate, Failed };
-struct UpdateMsg {
-    UpdEvent event = UpdEvent::Failed;
-    int percent = 0;
-    std::wstring version, path, page, error;
-};
 enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
        MENU_VIEW_SOURCE, MENU_OPEN_IMAGE_TAB, MENU_OPEN_LINK_INCOGNITO, MENU_SEARCH_SELECTION, MENU_COPY_CLEAN_LINK };
 
@@ -196,7 +193,7 @@ struct Tab : tabs::Entry {
     double cpu = 0;
     ULONGLONG lastActive = 0;      // GetTickCount64() when it was last the selected tab
     bool muted = false;            // audio muted by the user (kept when the tab sleeps and wakes)
-    ULONGLONG audioUntil = 0;      // the page said it is playing sound: audible until this tick (see MEDIA_HOOK_JS)
+    ULONGLONG audioUntil = 0;      // the page said it is playing sound: audible until this tick (see MEDIA_HOOK_JS in renderer.cpp)
     bool audible = false;          // as last shown to the UI
     bool dirty = false;            // a text field on the page holds text the user typed: do not unload it
     bool netEnabled = false;       // DevTools Network.enable sent to this browser
@@ -254,12 +251,9 @@ struct App {
     std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
     DWORD dockPids[3]{};
     DWORD chromePid = 0, panelPid = 0;
-    int dockUnread[3]{};
-    bool dockMuted[3]{};
-    int dockActive = 0, dockCreating = -1;
-    int dockWidthDip = 500;   // the dock as it is now (the DockWidth setting, or what dragging made of it)
+    dock::State dockState;
+    int dockCreating = -1;
     HWND waHeader = nullptr, waGrip = nullptr;
-    bool waOpen = false, dockDragging = false;
     perf::Snapshot perfSnap;
     unsigned long long perfTotal = 0, perfBrowser = 0;   // bytes: all processes, the browser process alone
     double perfCpu = 0;
@@ -489,20 +483,6 @@ static std::wstring Wide(const std::string& s) {
     return w;
 }
 
-static std::wstring PercentDecode(const std::wstring& in) {
-    std::string bytes;
-    std::string raw = Utf8(in);
-    for (size_t i = 0; i < raw.size(); i++) {
-        if (raw[i] == '%' && i + 2 < raw.size() && isxdigit((unsigned char)raw[i + 1]) && isxdigit((unsigned char)raw[i + 2])) {
-            char hex[3] = { raw[i + 1], raw[i + 2], 0 };
-            bytes += (char)strtol(hex, nullptr, 16);
-            i += 2;
-        } else if (raw[i] == '+') bytes += ' ';
-        else bytes += raw[i];
-    }
-    return Wide(bytes);
-}
-
 static std::wstring KnownFolder(REFKNOWNFOLDERID id) {
     PWSTR p = nullptr; std::wstring r;
     if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &p))) r = p;
@@ -604,7 +584,6 @@ static int DockIndexOf(CefRefPtr<CefBrowser> b) {
     return -1;
 }
 static bool IsWaPanel(CefRefPtr<CefBrowser> b) { return DockIndexOf(b) >= 0; }
-static int TotalDockUnread() { return g.dockUnread[0] + g.dockUnread[1] + g.dockUnread[2]; }
 static bool IsUiBrowser(CefRefPtr<CefBrowser> b) { return IsChrome(b) || IsPanel(b); }   // NeonNet's own UI, never a page
 static Tab* Active() { return FindTab(g.strip.Active()); }
 static bool CanReaderUrl(const std::wstring& u) {
@@ -638,8 +617,8 @@ static geometry::Inputs GeometryInputs() {
     in.bookmarksBar = On(Setting::BookmarksBar);
     in.findOpen = g.findOpen;
     in.panelOpen = g.panelOpen;
-    in.dockOpen = g.waOpen;
-    in.dockWidthDip = g.dockWidthDip;
+    in.dockOpen = g.dockState.open;
+    in.dockWidthDip = g.dockState.widthDip;
     in.split = g.strip.SplitView() ? true : false;
     in.splitRatio = g.splitRatio;
     return in;
@@ -813,7 +792,7 @@ static void Layout() {
     }
     if (g.waHeader) {
         RECT wh = WaHeaderRect();
-        bool vis = g.waOpen && !g.fullscreen;
+        bool vis = g.dockState.open && !g.fullscreen;
         if (vis) {
             SetWindowPos(g.waHeader, HWND_TOP, wh.left, wh.top, wh.right - wh.left, wh.bottom - wh.top,
                          SWP_NOACTIVATE | (IsWindowVisible(g.waHeader) ? 0 : SWP_SHOWWINDOW));
@@ -824,7 +803,7 @@ static void Layout() {
     }
     if (g.waGrip) {
         RECT wg = WaGripRect();
-        bool vis = g.waOpen && !g.fullscreen;
+        bool vis = g.dockState.open && !g.fullscreen;
         if (vis) {
             SetWindowPos(g.waGrip, HWND_TOP, wg.left, wg.top, wg.right - wg.left, wg.bottom - wg.top,
                          SWP_NOACTIVATE | (IsWindowVisible(g.waGrip) ? 0 : SWP_SHOWWINDOW));
@@ -835,7 +814,7 @@ static void Layout() {
     }
     for (int i = 0; i < 3; i++) {
         if (g.dockBrowsers[i]) {
-            bool vis = g.waOpen && !g.fullscreen && i == g.dockActive;
+            bool vis = g.dockState.open && !g.fullscreen && i == g.dockState.active;
             Place(g.dockBrowsers[i], WaBrowserRect(), vis, vis);
         }
     }
@@ -960,8 +939,8 @@ static void SendState() {
     v.canReader = a && CanReaderUrl(v.url);
     v.readerMode = a && a->readerMode;
     v.forceDark = On(Setting::ForceDark);
-    v.waOpen = g.waOpen;
-    v.waUnread = TotalDockUnread();
+    v.waOpen = g.dockState.open;
+    v.waUnread = dock::TotalUnread(g.dockState);
     v.zoomLevel = (a && a->browser) ? a->browser->GetHost()->GetZoomLevel() : 0.0;
     const dljobs::Status dlSt = DlJobs().CurrentStatus();
     v.dlActive = dlSt.active;
@@ -1445,65 +1424,10 @@ static void BroadcastThemeAccent();
 
 static std::wstring KeybindsPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\keybindings.dat"; }
 
-static bool KeybindSetFromJson(const std::string& body, std::string& errOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    return commands::Rebind(d->GetString("id").ToString(), d->GetString("combo").ToWString(), errOut);
-}
-
-// ---------------------------------------------------------------------------
-// The new tab page's note and links (newtab.h keeps them)
-
-// For newtab.h: a JSON object with "note", "dials" or both, from newtab.dat or from the page.
-static bool DecodeNewTab(const std::string& json, newtab::Document& doc) {
-    CefRefPtr<CefValue> v = CefParseJSON(json, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) return false;
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    doc.complete = d->GetSize() == (size_t)d->HasKey("note") + (size_t)d->HasKey("dials");
-    if (d->HasKey("note")) {
-        doc.hasNote = true;
-        doc.note = d->GetString("note").ToWString();
-        if (d->GetType("note") != VTYPE_STRING) doc.complete = false;
-    }
-    if (!d->HasKey("dials")) return true;
-    if (d->GetType("dials") != VTYPE_LIST) { doc.complete = false; return true; }
-    doc.hasDials = true;
-    CefRefPtr<CefListValue> list = d->GetList("dials");
-    for (size_t i = 0; i < list->GetSize(); i++) {
-        if (list->GetType(i) != VTYPE_DICTIONARY) { doc.complete = false; continue; }
-        CefRefPtr<CefDictionaryValue> item = list->GetDictionary(i);
-        doc.dials.push_back({ item->GetString("title").ToWString(), item->GetString("url").ToWString() });
-    }
-    return true;
-}
-
-static bool NewTabSaveNoteFromJson(const std::string& body) {
-    newtab::Document doc;
-    if (!DecodeNewTab(body, doc) || !doc.hasNote) return false;
-    newtab::SetNote(std::move(doc.note));
-    return true;
-}
-
-static bool NewTabSaveDialsFromJson(const std::string& body, std::string& errOut) {
-    newtab::Document doc;
-    if (!DecodeNewTab(body, doc)) { errOut = "Invalid JSON payload."; return false; }
-    if (!doc.hasDials) { errOut = "Missing dials list."; return false; }
-    return newtab::SetDials(doc.dials, errOut);
-}
-
 // ---------------------------------------------------------------------------
 // Search engines (engines.h keeps them)
 
 static std::wstring SearchUrlFor(const std::wstring& query) { return engines::SearchUrl(CefURIEncode(query, false).ToWString()); }
-
-// The settings page's {"id":"","name":"","url":""}: an engine to add or to change.
-static bool EngineSaveFromJson(const std::string& body, std::string& errOut, std::wstring& savedIdOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    return engines::Save(d->GetString("id").ToWString(), d->GetString("name").ToWString(), d->GetString("url").ToWString(), errOut, savedIdOut);
-}
 
 // ---------------------------------------------------------------------------
 // Site permissions (permissions.h keeps them): what CEF asks in its own words, and what Chromium
@@ -2563,7 +2487,7 @@ public:
             int idx = g.dockCreating;
             g.dockBrowsers[idx] = browser;
             g.dockIds[idx] = browser->GetIdentifier();
-            if (g.dockMuted[idx]) browser->GetHost()->SetAudioMuted(true);
+            if (g.dockState.muted[idx]) browser->GetHost()->SetAudioMuted(true);
             Layout();
             return;
         }
@@ -2588,7 +2512,7 @@ public:
         else if (IsPanel(browser)) { g.panel = nullptr; g.panelId = 0; }
         else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.extCtlId = 0; g.extCtlReg = nullptr; g.extCtlQueue.clear(); }
         else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.extPopupId = 0; g.extSession.Closed(); }   // the page closed itself
-        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; g.dockUnread[di] = 0; }
+        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; dock::SetUnread(g.dockState, di, 0); }
         else if (Tab* t = TabOf(browser)) {
             t->browser = nullptr;
             if (t->discarding) {
@@ -2623,13 +2547,8 @@ public:
     }
     void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
         if (int di = DockIndexOf(browser); di >= 0) {
-            std::wstring s = title.ToWString();
-            int n = 0;
-            if (!s.empty() && s[0] == L'(') {
-                size_t close = s.find(L')');
-                if (close != std::wstring::npos && close > 1) n = std::max(0, _wtoi(s.substr(1, close - 1).c_str()));
-            }
-            if (n != g.dockUnread[di]) { g.dockUnread[di] = n; SendState(); }
+            const int n = dock::UnreadFromTitle(title.ToWString());
+            if (dock::SetUnread(g.dockState, di, n)) SendState();
             return;
         }
         if (Tab* t = TabOf(browser)) {
@@ -2652,20 +2571,20 @@ public:
     }
     void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
         if (!frame->IsMain()) return;
-        if (Tab* t = TabOf(browser)) {
-            // a page on another site brings its own icon; until it arrives the tab shows none
-            auto site = [](const std::wstring& u) { size_t s = u.find(L"://"); size_t e = s == std::wstring::npos ? s : u.find(L'/', s + 3); return u.substr(0, e); };
-            if (site(url.ToWString()) != site(t->url)) t->icon.clear();
-            t->url = url.ToWString();
-            t->readerMode = false;
-            if (t->errorPending) t->errorPending = false;
-            else t->errorUrl.clear();
-            if (t->errorUrl.empty()) {
-                t->histId = store::Visit(t->histId, t->url);
-                if (t->histId) ScheduleSave();
-            }
-            SendState();
+        Tab* t = TabOf(browser);
+        if (!t) return;
+        const std::wstring to = url.ToWString();
+        const webrules::AddressVisit v = webrules::AddressChanged(t->url, to, t->errorPending, t->errorUrl);
+        if (v.clearIcon) t->icon.clear();
+        t->url = to;
+        t->readerMode = false;
+        t->errorPending = v.errorPending;
+        t->errorUrl = v.errorUrl;
+        if (v.recordVisit) {
+            t->histId = store::Visit(t->histId, t->url);
+            if (t->histId) ScheduleSave();
         }
+        SendState();
     }
     void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override {
         Tab* t = TabOf(browser);
@@ -2738,20 +2657,15 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (!t) return;
         std::wstring url = failedUrl.ToWString();
         if (url.rfind(UI_HOST, 0) == 0 || url.rfind(L"data:", 0) == 0) return;
-        std::wstring shown = url, page;
-        if (t->upgrade.Failed(url, shown)) {
-            // HTTPS-only mode: the secure address did not work, so ask before using plain http
-            g.warned.insert(L"http|" + sites::HostOf(shown));
-            page = WarningPageUrl(L"https", shown, (int)errorCode);
-        } else if (IsCertError((int)errorCode)) {
-            g.warned.insert(L"cert|" + HostPortKey(url));
-            page = WarningPageUrl(L"cert", url, (int)errorCode);
-        } else page = ErrorPageUrl(url, (int)errorCode);
-        t->errorUrl = shown;
+        const webrules::LoadFailure failure = webrules::OnLoadFailure(t->upgrade, url, IsCertError((int)errorCode));
+        if (!failure.warnedKey.empty()) g.warned.insert(failure.warnedKey);
+        t->errorUrl = failure.shown;
         t->errorPending = true;
-        store::Forget(t->histId, shown);   // failed loads stay out of the history
+        store::Forget(t->histId, failure.shown);   // failed loads stay out of the history
         t->histId = 0;
-        frame->LoadURL(page);
+        if (failure.kind == webrules::LoadFailure::Error) frame->LoadURL(ErrorPageUrl(failure.shown, (int)errorCode));
+        else frame->LoadURL(WarningPageUrl(failure.kind == webrules::LoadFailure::CertWarning ? L"cert" : L"https",
+                                           failure.shown, (int)errorCode));
     }
 
     // --- certificates and HTTPS-only mode ---
@@ -2943,10 +2857,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (kind == L"get") {
             arg1 = a->GetString(1).ToWString();
         } else if (kind == L"submit") {
-            CefRefPtr<CefValue> v = CefParseJSON(a->GetString(1), JSON_PARSER_RFC);
-            if (!v || v->GetType() != VTYPE_DICTIONARY) return;
-            CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-            arg1 = d->GetString("u").ToWString(); arg2 = d->GetString("p").ToWString();
+            if (!pwcapture::DecodeSubmit(a->GetString(1).ToString(), arg1, arg2)) return;
         } else if (kind == L"page") {
             arg1 = a->GetString(1).ToWString();
         }
@@ -3012,7 +2923,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             t->audioUntil = GetTickCount64() + 3500;
             return true;
         }
-        if (kind == L"dirty") {   // a text field holds typed text (or no longer does): see MEDIA_HOOK_JS
+        if (kind == L"dirty") {   // a text field holds typed text (or no longer does): see MEDIA_HOOK_JS in renderer.cpp
             t->dirty = message->GetArgumentList()->GetString(1) == "1";
             return true;
         }
@@ -3028,7 +2939,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             // the whole page is a video that failed to play: offer the system player right away
             std::wstring url = frame->GetURL().ToWString();
             std::wstring name = url.substr(0, url.find_first_of(L"?#"));
-            name = PercentDecode(name.substr(name.find_last_of(L'/') + 1));
+            name = listtext::PercentDecode(name.substr(name.find_last_of(L'/') + 1));
             auto* ask = new MediaAsk{ nullptr, 0, url, name, message->GetArgumentList()->GetString(1).ToWString(), browser };
             if (!PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) delete ask;
             return true;
@@ -3113,13 +3024,6 @@ static CefRefPtr<CefClient> MainClient() { return g_client.get(); }
 // ---------------------------------------------------------------------------
 // https://neonnet.ui/* : embedded pages + command channel for the chrome UI
 
-// What one /api request is answered with.
-struct ApiAnswer {
-    std::string body = "{}";
-    const char* mime = "application/json";
-    int status = 200;
-};
-
 class StringResource : public CefResourceHandler {
 public:
     StringResource(std::string data, std::string mime, int status) : data_(std::move(data)), mime_(std::move(mime)), status_(status) {}
@@ -3186,7 +3090,7 @@ private:
 // while it closes (the new tab page's note) may be gone by then, and the change has to happen all the same.
 class WindowResource : public StringResource {
 public:
-    static CefRefPtr<WindowResource> Start(std::function<ApiAnswer()> work) {
+    static CefRefPtr<WindowResource> Start(std::function<api::Answer()> work) {
         CefRefPtr<WindowResource> self(new WindowResource());
         auto* job = new std::function<void()>([self, work = std::move(work)] { self->Finish(work()); });
         if (!PostMessageW(g.hwnd, WM_APP_API, 0, (LPARAM)job)) { delete job; self->lost_ = true; }   // NeonNet is closing
@@ -3204,7 +3108,7 @@ public:
     }
 private:
     WindowResource() : StringResource("", "application/json", 200) {}
-    void Finish(ApiAnswer a) {   // window thread
+    void Finish(api::Answer a) {   // window thread
         std::lock_guard<std::mutex> lk(mu_);
         data_ = std::move(a.body); mime_ = a.mime; status_ = a.status;
         done_ = true;
@@ -3214,28 +3118,6 @@ private:
     bool done_ = false, lost_ = false;
     CefRefPtr<CefCallback> waiting_;
 };
-
-static std::wstring QueryParam(const std::wstring& query, const wchar_t* name) {
-    std::wstring key = std::wstring(name) + L"=";
-    for (size_t p = 0; p < query.size();) {
-        size_t amp = query.find(L'&', p);
-        if (amp == std::wstring::npos) amp = query.size();
-        if (query.compare(p, key.size(), key) == 0) return PercentDecode(query.substr(p + key.size(), amp - p - key.size()));
-        p = amp + 1;
-    }
-    return {};
-}
-
-static bool HasQueryParam(const std::wstring& query, const wchar_t* name) {
-    std::wstring key = std::wstring(name) + L"=";
-    for (size_t p = 0; p < query.size();) {
-        size_t amp = query.find(L'&', p);
-        if (amp == std::wstring::npos) amp = query.size();
-        if (query.compare(p, key.size(), key) == 0) return true;
-        p = amp + 1;
-    }
-    return false;
-}
 
 static std::wstring RegGetString(const wchar_t* name);
 static bool AutoUpdateEnabled();
@@ -3254,19 +3136,10 @@ static std::string ProxyJsonList() {
 
 // The settings page's profile: one to change (by its "id") or to add.
 static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int& savedIdOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
     proxies::Profile wanted;
-    wanted.id = d->HasKey("id") ? d->GetInt("id") : 0;
-    wanted.name = d->GetString("name").ToWString();
-    wanted.scheme = d->GetString("scheme").ToWString();
-    wanted.host = d->GetString("host").ToWString();
-    wanted.port = d->GetInt("port");
-    wanted.user = d->GetString("user").ToWString();
-    wanted.bypass = d->GetString("bypass").ToWString();
-    const std::wstring pass = d->GetString("pass").ToWString();
-    const bool keepPass = d->HasKey("keepPass") && d->GetBool("keepPass");
+    std::wstring pass;
+    bool keepPass = false;
+    if (!proxies::DecodeProfile(body, wanted, pass, keepPass, errOut)) return false;
     return Proxy().SaveProfile(wanted, pass, keepPass, errOut, savedIdOut);
 }
 
@@ -3274,46 +3147,29 @@ static bool ProxyDelete(int id) { return Proxy().RemoveProfile(id); }
 
 // Settings, and what else the settings page shows. Runs on the IO thread.
 static std::string SettingsJson() {
-    auto b = [](bool v) { return v ? "true" : "false"; };
     const engines::Engine chosen = engines::Current();
-    std::string o = "{\"searchUrl\":" + JsonUtf8(chosen.url) + ",\"search\":" + JsonUtf8(chosen.id) + ",\"engines\":" + engines::Json(true);
-    std::wstring chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
-                            std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
-    size_t scriptTotal = 0, scriptEnabled = 0;
-    userscripts::Counts(scriptTotal, scriptEnabled);
-    updstate::Snapshot us;
-    { std::lock_guard<std::mutex> lk(g_updMu); us = g_updSnap; }
-    o += std::string(",\"incognito\":") + b(g.incognito) + ",\"installed\":" + b(IsInstalledCopy()) +
-         ",\"updState\":\"" + updstate::StateName(us.state) + "\",\"updPercent\":" + std::to_string(us.percent) + ",\"updVersion\":" + JsonUtf8(us.version) +
-         ",\"updResult\":" + JsonUtf8(updstate::ResultName(us.result)) + ",\"updError\":" + JsonUtf8(us.error) +
-         ",\"defaultBrowser\":" + b(browserreg::IsDefault()) + ",\"strippedCount\":" + std::to_string(g.strippedCount.load()) +
-         ",\"passwordCount\":" + std::to_string(passwords::Count()) + ",\"blocked\":" + std::to_string(g.blockedCount.load()) +
-         ",\"scriptTotal\":" + std::to_string(scriptTotal) + ",\"scriptEnabled\":" + std::to_string(scriptEnabled) +
-         ",\"downloadDir\":" + JsonUtf8(DownloadBaseDir(false)) + ",";
-    settings::AppendJson(o);
-    o += ",\"dohProviders\":[";
-    for (int i = 0; i < DOH_PROVIDER_COUNT; i++) {
-        if (i) o += ",";
-        o += "{\"id\":" + JsonUtf8(DOH_PROVIDERS[i].id) + ",\"name\":" + JsonUtf8(DOH_PROVIDERS[i].name) + ",\"tmpl\":" + JsonUtf8(DOH_PROVIDERS[i].tmpl) + "}";
-    }
-    o += "],\"accentPresets\":[";
-    for (int i = 0; i < THEME_PRESET_COUNT; i++) {
-        if (i) o += ",";
-        o += "{\"id\":" + JsonUtf8(THEME_PRESETS[i].id) + ",\"name\":" + JsonUtf8(THEME_PRESETS[i].name) +
-             ",\"pink\":" + JsonUtf8(THEME_PRESETS[i].pink) + ",\"cyan\":" + JsonUtf8(THEME_PRESETS[i].cyan) + "}";
-    }
-    auto exceptions = [&](const char* name, sites::List list) {
-        o += std::string("],\"") + name + "\":[";
-        bool first = true;
-        for (const auto& h : sites::Entries(list)) { if (!first) o += ","; first = false; o += JsonUtf8(h); }
-    };
-    exceptions("adsExempt", sites::List::Ads);
-    exceptions("trackersExempt", sites::List::Trackers);
-    exceptions("cookie3pExempt", sites::List::ThirdPartyCookies);
-    exceptions("darkExempt", sites::List::ForceDark);
-    o += "],\"version\":" + JsonUtf8(APP_VERSION) +
-         ",\"chromium\":" + JsonUtf8(chromium) + "}";
-    return o;
+    settingspage::View v;
+    v.searchUrl = chosen.url;
+    v.searchId = chosen.id;
+    v.enginesJson = engines::Json(true);
+    v.chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
+                 std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
+    userscripts::Counts(v.scriptTotal, v.scriptEnabled);
+    { std::lock_guard<std::mutex> lk(g_updMu); v.upd = g_updSnap; }
+    v.incognito = g.incognito;
+    v.installed = IsInstalledCopy();
+    v.defaultBrowser = browserreg::IsDefault();
+    v.strippedCount = g.strippedCount.load();
+    v.passwordCount = (int)passwords::Count();
+    v.blockedCount = g.blockedCount.load();
+    v.downloadDir = DownloadBaseDir(false);
+    settings::AppendJson(v.settingsFragment);
+    v.adsExempt = sites::Entries(sites::List::Ads);
+    v.trackersExempt = sites::Entries(sites::List::Trackers);
+    v.cookie3pExempt = sites::Entries(sites::List::ThirdPartyCookies);
+    v.darkExempt = sites::Entries(sites::List::ForceDark);
+    v.version = APP_VERSION;
+    return settingspage::Build(v);
 }
 
 static void ApplySetting(const std::wstring& key, const std::wstring& val);
@@ -3330,221 +3186,61 @@ static void OnProxyChanged() {
     SendState();
 }
 
-// The answer to one /api request that requests::Check() accepted. It runs on the thread that module
-// names: what only reads arrives on the IO thread, every change on the window thread.
 // The folder that holds Chromium's profile (the one passed to CEF as root_cache_path).
 static std::wstring ProfileDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Profile"; }
 
-static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std::string& body) {
-    using requests::Api;
-    ApiAnswer a;
-    const long long id = _wtoi64(QueryParam(query, L"id").c_str());
-    auto fail = [](const std::string& error, int status = 400) {
-        return ApiAnswer{ "{\"error\":" + JsonUtf8(Wide(error)) + "}", "application/json", status };
-    };
-    switch (api) {
-    case Api::History: a.body = store::HistoryJson(QueryParam(query, L"q"), 1500); break;
-    case Api::HistoryDelete: if (store::DeleteHistory(id)) OnStoreChanged(); break;
-
-    case Api::Bookmarks: a.body = store::BookmarksJson(); break;
-    case Api::BookmarkAdd:
-    case Api::BookmarkFolder: {
-        const long long made = api == Api::BookmarkAdd
-            ? store::AddBookmark(QueryParam(query, L"url"), QueryParam(query, L"title"), QueryParam(query, L"parent"))
-            : store::AddFolder(QueryParam(query, L"title"), QueryParam(query, L"parent"));
-        if (!made) return fail(api == Api::BookmarkAdd ? "invalid address" : "invalid or duplicate folder");
-        OnStoreChanged();
-        a.body = "{\"id\":" + std::to_string(made) + "}";
-        break;
-    }
-    case Api::BookmarkDelete: if (store::DeleteBookmark(id)) OnStoreChanged(); break;
-    case Api::BookmarkEdit:
-        if (!store::EditBookmark(id, QueryParam(query, L"title"), QueryParam(query, L"url"),
-                                 QueryParam(query, L"parent"), HasQueryParam(query, L"parent")))
-            return fail("could not save");
-        OnStoreChanged();
-        break;
-    case Api::BookmarkExport: a.body = store::ExportBookmarksHtml(); a.mime = "text/html; charset=utf-8"; break;
-    case Api::BookmarkImport: {
-        int added = 0, folders = 0;
-        if (!store::ImportBookmarksHtml(body, added, folders)) return fail("could not import");
-        if (added > 0 || folders > 0) OnStoreChanged();
-        a.body = "{\"added\":" + std::to_string(added) + ",\"folders\":" + std::to_string(folders) + "}";
-        break;
-    }
-
-    case Api::ClearDataRun: {
-        // The time range is a name, turned into a cut-off by clearing::Parse; the page never sends a time.
-        bool cookies = QueryParam(query, L"cookies") == L"1", cache = QueryParam(query, L"cache") == L"1";
-        bool history = QueryParam(query, L"history") == L"1";
-        FILETIME ft; GetSystemTimeAsFileTime(&ft);
-        long long nowMs = (((long long)ft.dwHighDateTime << 32 | ft.dwLowDateTime) / 10000) - 11644473600000LL;
-        clearing::Request req;
-        if (!clearing::Parse(QueryParam(query, L"range"), cookies, cache, history, nowMs, req)) return fail("invalid request");
-        if (!ClearRun().Start(req)) return fail("already running", 409);
-        a.body = "{\"started\":true}";
-        break;
-    }
-    case Api::ClearDataStatus: a.body = ClearRun().StatusJson(); break;
-
-    case Api::Downloads: a.body = store::DownloadsJson(); break;
-    case Api::DownloadRemove: if (store::DownloadRemove(id)) { DlJobs().BumpSeq(); OnStoreChanged(); } break;
-    case Api::DownloadClear: store::DownloadsClear(); DlJobs().BumpSeq(); OnStoreChanged(); break;
-    // The page sends only an id; what to open is looked up from it, never taken from the request. The
-    // action is posted, so the page has its answer even when the action asks a question first.
-    case Api::DownloadCancel:
-    case Api::DownloadOpen:
-    case Api::DownloadShow:
-    case Api::DownloadRetry:
-    case Api::DownloadFolder: {
-        const WPARAM act = api == Api::DownloadCancel ? DLA_CANCEL :
-                           api == Api::DownloadOpen   ? DLA_OPEN :
-                           api == Api::DownloadShow   ? DLA_SHOW :
-                           api == Api::DownloadRetry  ? DLA_RETRY : DLA_ROOT_FOLDER;
-        PostMessageW(g.hwnd, WM_APP_DOWNLOAD, act, (LPARAM)id);
-        break;
-    }
-
-    case Api::Passwords: a.body = passwords::ListJson(); break;
-    case Api::PasswordDelete: passwords::Remove((int)id); break;
-    case Api::PasswordNeverRemove: passwords::NeverRemove(QueryParam(query, L"origin")); break;
-    case Api::PasswordClear: passwords::Clear(); break;
-
-    case Api::SitePerms: a.body = permissions::ListJson(); break;
-    case Api::SitePermSet:
-    case Api::SitePermReset: {
-        std::wstring origin = QueryParam(query, L"origin"), key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        if (!permissions::ValidOrigin(origin)) return fail("invalid site");
-        if (api == Api::SitePermReset) permissions::Reset(origin);
-        else if (permissions::Find(key) && (val == L"0" || val == L"1" || val == L"2")) permissions::Set(origin, key, _wtoi(val.c_str()));
-        else return fail("invalid value");
-        SendState();   // the lock icon panel shows the new values
-        break;
-    }
-    case Api::SitePermClear: permissions::Clear(); SendState(); break;
-
-    // Only what is installed is listed, and the page names an extension and a kind of page, never an
-    // address: extlist::PageUrl() builds it from a listed extension. An incognito window has none.
-    case Api::ChromeExt: {
-        if (g.incognito) { a.body = "[]"; break; }
-        std::vector<extlist::Entry> list = extscan::Installed(ProfileDir());
-        { std::lock_guard<std::mutex> lk(g_extEnabledMu); extlist::Overlay(list, g_extEnabled); }
-        a.body = extlist::ToJson(list);
-        break;
-    }
-    // Starts the switch and answers at once; the page asks the list until the new state shows.
-    case Api::ChromeExtEnable: {
-        const std::wstring id = QueryParam(query, L"id");
-        bool listed = false;
-        if (extctl::ValidId(id)) for (const auto& e : extscan::Installed(ProfileDir())) listed = listed || e.id == id;
-        if (!listed) return fail("no such extension", 404);
-        SetExtensionEnabled(id, QueryParam(query, L"on") == L"1");
-        break;
-    }
-    case Api::ChromeExtOpen: {
-        const std::wstring url = extlist::PageUrl(extscan::Installed(ProfileDir()), QueryParam(query, L"id"), QueryParam(query, L"page"));
-        if (url.empty()) return fail("no such page", 404);
-        CreateTab(url, true);
-        break;
-    }
-    case Api::ChromeExtStore: CreateTab(extlist::StoreUrl(), true); break;
-
-    case Api::Userscripts: a.body = userscripts::ListJson(); break;
-    case Api::UserscriptSave: {
-        std::string err;
-        const long long savedId = userscripts::SaveFromJson(body, err);
-        if (!savedId) return fail(err, userscripts::IsReadOnly() ? 403 : 400);
-        a.body = "{\"ok\":true,\"id\":" + std::to_string(savedId) + "}";
-        break;
-    }
-    case Api::UserscriptToggle:
-        if (!userscripts::SetEnabled(id, QueryParam(query, L"enabled") == L"1"))
-            return fail("cannot update script", userscripts::IsReadOnly() ? 403 : 400);
-        break;
-    case Api::UserscriptDelete:
-        if (!userscripts::Delete(id)) return fail("cannot delete script", userscripts::IsReadOnly() ? 403 : 400);
-        break;
-
-    case Api::Proxy: a.body = ProxyJsonList(); break;
-    // a proxy that is being switched on tells the window itself, once it is known to be reachable
-    case Api::ProxyToggle: if (!Proxy().SetEnabled(QueryParam(query, L"enabled") == L"1" ? 1 : 0)) OnProxyChanged(); break;
-    case Api::ProxySelect: if (!Proxy().Select((int)id)) OnProxyChanged(); break;
-    case Api::ProxyWebRtc: Proxy().SetWebRtc(QueryParam(query, L"on") == L"1"); OnProxyChanged(); break;
-    case Api::ProxySave: {
-        std::string err; int savedId = 0;
-        if (!ProxySaveFromJson(body, err, savedId)) return fail(err);
-        OnProxyChanged();
-        a.body = "{\"ok\":true,\"id\":" + std::to_string(savedId) + "}";
-        break;
-    }
-    case Api::ProxyDelete:
-        if (!ProxyDelete((int)id)) return fail("not found", 404);
-        OnProxyChanged();
-        break;
-
-    case Api::Settings: a.body = SettingsJson(); break;
-    case Api::SettingSet: {
-        std::wstring key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        bool ok = false;
-        Setting setting;
-        if (settings::Find(key, setting)) ok = settings::Allowed(setting, val);
-        // the rest are actions, not settings
-        else if (key == L"search") ok = engines::Exists(val);
-        else if (key == L"adsExemptDel" || key == L"trackersExemptDel" || key == L"darkExemptDel" || key == L"cookie3pExemptAdd" || key == L"cookie3pExemptDel") ok = !val.empty() && val.size() < 256;
-        else if (key == L"defaultBrowser") ok = (val == L"1");
-        else if (key == L"checkUpdate") ok = (val == L"1" || val == L"restart" || val == L"download");
-        else if (key == L"proceed") ok = val.size() < 2100 && (val.rfind(L"cert|https://", 0) == 0 || val.rfind(L"http|http://", 0) == 0);
-        if (!ok) return fail("invalid value");
-        ApplySetting(key, val);   // done before the page is answered, so it can read the result back
-        a.body = "{\"ok\":true}";
-        break;
-    }
-
-    case Api::Keybindings: a.body = commands::SettingsJson(); break;
-    case Api::KeybindingCapture: g_kbCapturing = (QueryParam(query, L"on") == L"1"); break;
-    case Api::KeybindingSet: {
-        std::string err;
-        if (!KeybindSetFromJson(body, err)) return fail(err);
-        SendState();
-        a.body = commands::SettingsJson();
-        break;
-    }
-    case Api::KeybindingReset: {
-        std::string err;
-        if (!commands::Reset(Utf8(QueryParam(query, L"id")), err)) return fail(err);
-        SendState();
-        a.body = commands::SettingsJson();
-        break;
-    }
-
-    case Api::NewTab: a.body = newtab::Json(); break;
-    case Api::NewTabNote: if (!NewTabSaveNoteFromJson(body)) return fail("invalid note payload"); break;
-    case Api::NewTabDials: {
-        std::string err;
-        if (!NewTabSaveDialsFromJson(body, err)) return fail(err);
-        break;
-    }
-    case Api::NewTabReset: newtab::ResetDials(); a.body = newtab::Json(); break;
-
-    case Api::EngineSave: {
-        std::string err;
-        std::wstring savedId;
-        if (!EngineSaveFromJson(body, err, savedId)) return fail(err);
-        SendState();
-        a.body = "{\"ok\":true,\"id\":" + JsonUtf8(savedId) + ",\"engines\":" + engines::Json(true) + "}";
-        break;
-    }
-    case Api::EngineDelete:
-        if (!engines::Remove(QueryParam(query, L"id"))) return fail("engine not found", 404);
-        SendState();
-        a.body = "{\"ok\":true,\"engines\":" + engines::Json(true) + "}";
-        break;
-
-    case Api::ProxyTest:   // see ProxyTestResource()
-    case Api::Count:
-        return { "not found", "text/plain", 404 };
-    }
-    return a;
+// What the /api answers need from the window, filled once. The switch itself is in src/api.cpp.
+static const api::Hooks& ApiHooks() {
+    static const api::Hooks hooks = [] {
+        api::Hooks h;
+        h.onStoreChanged = OnStoreChanged;
+        h.onProxyChanged = OnProxyChanged;
+        h.sendState = SendState;
+        h.applySetting = ApplySetting;
+        h.settingsJson = SettingsJson;
+        h.proxyJsonList = ProxyJsonList;
+        h.proxySetEnabled = [](int mode) { return Proxy().SetEnabled(mode); };
+        h.proxySelect = [](int id) { return Proxy().Select(id); };
+        h.proxySetWebRtc = [](bool on) { Proxy().SetWebRtc(on); };
+        h.proxySave = ProxySaveFromJson;
+        h.proxyDelete = ProxyDelete;
+        h.downloadAction = [](requests::Api kind, long long id) {
+            const WPARAM act = kind == requests::Api::DownloadCancel ? DLA_CANCEL :
+                               kind == requests::Api::DownloadOpen   ? DLA_OPEN :
+                               kind == requests::Api::DownloadShow   ? DLA_SHOW :
+                               kind == requests::Api::DownloadRetry  ? DLA_RETRY : DLA_ROOT_FOLDER;
+            PostMessageW(g.hwnd, WM_APP_DOWNLOAD, act, (LPARAM)id);
+        };
+        h.bumpDownloadSeq = [] { DlJobs().BumpSeq(); };
+        h.clearStart = [](const clearing::Request& req) { return ClearRun().Start(req); };
+        h.clearStatusJson = [] { return ClearRun().StatusJson(); };
+        h.setKeyCapture = [](bool on) { g_kbCapturing = on; };
+        // Only what is installed is listed, and the page names an extension and a kind of page, never an
+        // address: extlist::PageUrl() builds it from a listed extension. An incognito window has none.
+        h.extensionsJson = [] {
+            if (g.incognito) return std::string("[]");
+            std::vector<extlist::Entry> list = extscan::Installed(ProfileDir());
+            { std::lock_guard<std::mutex> lk(g_extEnabledMu); extlist::Overlay(list, g_extEnabled); }
+            return extlist::ToJson(list);
+        };
+        // Starts the switch; the page asks the list until the new state shows.
+        h.extensionEnable = [](const std::wstring& id, bool on) {
+            bool listed = false;
+            if (extctl::ValidId(id)) for (const auto& e : extscan::Installed(ProfileDir())) listed = listed || e.id == id;
+            if (!listed) return false;
+            SetExtensionEnabled(id, on);
+            return true;
+        };
+        h.extensionOpen = [](const std::wstring& id, const std::wstring& page) {
+            const std::wstring url = extlist::PageUrl(extscan::Installed(ProfileDir()), id, page);
+            if (url.empty()) return false;
+            CreateTab(url, true);
+            return true;
+        };
+        h.extensionStore = [] { CreateTab(extlist::StoreUrl(), true); };
+        return h;
+    }();
+    return hooks;
 }
 
 // Whether the proxy server of a saved profile can be reached: it changes nothing, but waits for the network.
@@ -3565,10 +3261,10 @@ static CefRefPtr<CefResourceHandler> ProxyTestResource(int id) {
 // requests that requests::Check() accepted get here: with ApiKey(), from a main frame that shows a
 // NeonNet page, so websites can neither read nor change anything. Runs on the IO thread.
 static CefRefPtr<CefResourceHandler> ServeApi(const requests::Decision& what, const std::wstring& query, std::string body) {
-    if (what.api == requests::Api::ProxyTest) return ProxyTestResource((int)_wtoi64(QueryParam(query, L"id").c_str()));
-    std::function<ApiAnswer()> run = [api = what.api, query, body = std::move(body)] { return RunApi(api, query, body); };
+    if (what.api == requests::Api::ProxyTest) return ProxyTestResource((int)_wtoi64(listtext::QueryParam(query, L"id").c_str()));
+    std::function<api::Answer()> run = [kind = what.api, query, body = std::move(body)] { return api::Run(ApiHooks(), kind, query, body); };
     if (what.thread == requests::Thread::Window) return WindowResource::Start(std::move(run));
-    ApiAnswer a = run();
+    api::Answer a = run();
     return new StringResource(std::move(a.body), a.mime, a.status);
 }
 
@@ -3610,7 +3306,7 @@ public:
 
         if (path == L"cmd") {
             if (query.rfind(L"m=", 0) == 0) {
-                const std::wstring message = PercentDecode(query.substr(2));   // the command's name, then its arguments on lines of their own
+                const std::wstring message = listtext::PercentDecode(query.substr(2));   // the command's name, then its arguments on lines of their own
                 if (requests::MayCommand(SenderOf(browser, frame), std::wstring_view(message).substr(0, message.find(L'\n')))) {
                     auto* msg = new std::wstring(message);
                     if (!PostMessageW(g.hwnd, WM_APP_CMD, 0, (LPARAM)msg)) delete msg;
@@ -3621,8 +3317,8 @@ public:
         if (path == L"suggest" || path == L"bookmarks") {
             // address bar suggestions, and the contents of a bookmarks bar folder
             if (!requests::MayReadToolbarData(SenderOf(browser, frame))) return new StringResource("", "text/plain", 403);
-            return new StringResource(path == L"suggest" ? store::SuggestJson(QueryParam(query, L"q"), 8)
-                                                         : store::BookmarksBarJson(QueryParam(query, L"parent")), "application/json", 200);
+            return new StringResource(path == L"suggest" ? store::SuggestJson(listtext::QueryParam(query, L"q"), 8)
+                                                         : store::BookmarksBarJson(listtext::QueryParam(query, L"parent")), "application/json", 200);
         }
         if (path.rfind(L"api/", 0) == 0) {
             const bool keyMatches = !ApiKey().empty() && request->GetHeaderByName("X-NeonNet-Key").ToString() == ApiKey();
@@ -3817,79 +3513,23 @@ static void OpenStartTabs() {
     else Follow(g.strip.Resume(plan.active >= 0 ? ids[plan.active] : 0));
 }
 
-static void PostUpdate(const UpdateMsg& m) {
-    auto* p = new UpdateMsg(m);
+static void PostUpdate(const updwin::Msg& m) {
+    auto* p = new updwin::Msg(m);
     if (!PostMessageW(g.hwnd, WM_APP_UPDATE, 0, (LPARAM)p)) delete p;
 }
 
-// The window's side of the update check (updfetch.h): WinHTTP, the file calls, the LastUpdateCheck
-// value, and the reports to the window. What to do with each answer is decided in updfetch::Run().
-class UpdateHost : public updfetch::Host {
-public:
-    bool GetText(const std::wstring& url, size_t maxBytes, std::string& body, unsigned long& status) override {
-        DWORD code = 0;
-        const bool ok = upd::HttpGet(url, &body, nullptr, maxBytes, nullptr, &g.updCancel, &code);
-        status = code;
-        return ok;
-    }
-    updfetch::Downloaded Download(const std::wstring& url, const std::wstring& partPath,
-                                  const std::function<void(unsigned long long, unsigned long long)>& progress,
-                                  unsigned long& status) override {
-        HANDLE f = CreateFileW(partPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (f == INVALID_HANDLE_VALUE) return updfetch::Downloaded::CannotCreate;
-        DWORD code = 0;
-        const bool ok = upd::HttpGet(url, nullptr, f, 0, progress, &g.updCancel, &code);
-        CloseHandle(f);
-        status = code;
-        return ok ? updfetch::Downloaded::Ok : updfetch::Downloaded::Failed;
-    }
-    bool Sha256(const std::wstring& path, std::string& hex) override { return upd::Sha256File(path, hex); }
-    // The installer ends with the footer build.ps1 appends to the setup stub and its payload.
-    bool HasPayloadFooter(const std::wstring& path) override {
-        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (f == INVALID_HANDLE_VALUE) return false;
-        LARGE_INTEGER size{}; GetFileSizeEx(f, &size);
-        char magic[8] = {}; DWORD rd = 0;
-        LARGE_INTEGER pos; pos.QuadPart = size.QuadPart - 8;
-        bool ok = size.QuadPart > 16 && SetFilePointerEx(f, pos, nullptr, FILE_BEGIN) && ReadFile(f, magic, 8, &rd, nullptr) && rd == 8;
-        CloseHandle(f);
-        return ok && memcmp(magic, "NEONPAK1", 8) == 0;
-    }
-    void EnsureDir(const std::wstring& dir) override { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); }
-    void Remove(const std::wstring& path) override { DeleteFileW(path.c_str()); }
-    bool Replace(const std::wstring& from, const std::wstring& to) override {
-        return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-    }
-    void Checked(unsigned long long nowMs) override { RegSetBin(L"LastUpdateCheck", REG_QWORD, &nowMs, sizeof(nowMs)); }
-    unsigned long long NowMs() override { return ::NowMs(); }
-    void Progress(int percent, const std::wstring& version) override {
-        UpdateMsg m; m.event = UpdEvent::Progress; m.percent = percent; m.version = version;
-        PostUpdate(m);
-    }
-};
-
-// Runs on the updater thread: talks to the network and the disk through UpdateHost, reports back with PostUpdate().
-static void UpdateWorker(bool download) {
-    UpdateHost host;
-    updfetch::Config cfg;
-    cfg.repo = UPDATE_REPO;
-    cfg.currentVersion = APP_VERSION;
-    cfg.updatesDir = UpdatesDir();
-    const updfetch::Outcome o = updfetch::Run(host, cfg, download);
-    UpdateMsg m;
-    m.version = o.version; m.page = o.page; m.path = o.path; m.error = o.error;
-    switch (o.kind) {
-    case updfetch::Outcome::Kind::Failed: m.event = UpdEvent::Failed; break;
-    case updfetch::Outcome::Kind::UpToDate: m.event = UpdEvent::UpToDate; break;
-    case updfetch::Outcome::Kind::Available: m.event = UpdEvent::Available; break;
-    case updfetch::Outcome::Kind::Ready: m.event = UpdEvent::Ready; break;
-    }
-    PostUpdate(m);
-}
-
-static DWORD WINAPI UpdateThread(LPVOID arg) {
-    UpdateWorker((INT_PTR)arg == 1);   // 1: the installed copy downloads the update
-    return 0;
+// What one update check takes from the app (updwin::Env). The check's WinHTTP/file host and its
+// thread are in updwin.cpp; what to do with each answer is decided in updfetch::Run().
+static updwin::Env UpdEnv() {
+    updwin::Env e;
+    e.repo = UPDATE_REPO;
+    e.currentVersion = APP_VERSION;
+    e.updatesDir = UpdatesDir();
+    e.cancel = &g.updCancel;
+    e.checked = [](unsigned long long nowMs) { RegSetBin(L"LastUpdateCheck", REG_QWORD, &nowMs, sizeof(nowMs)); };
+    e.nowMs = [] { return NowMs(); };
+    e.report = [](const updwin::Msg& m) { PostUpdate(m); };
+    return e;
 }
 
 static void ShowToast(const std::wstring& text) { winui::ShowToast(UiEnv(), text); }
@@ -3924,7 +3564,7 @@ static void StartUpdateCheck(bool manual) {
     if (!started.startWorker) return;
     if (g.updThread) { WaitForSingleObject(g.updThread, 0); CloseHandle(g.updThread); g.updThread = nullptr; }
     // the installed copy downloads the update; any other copy only reports it
-    g.updThread = CreateThread(nullptr, 0, UpdateThread, (LPVOID)(INT_PTR)(IsInstalledCopy() ? 1 : 0), 0, nullptr);
+    g.updThread = updwin::Start(UpdEnv(), IsInstalledCopy());
     if (!g.updThread) ApplyUpdate(g.upd.StartFailed(L"Could not start update check."));
 }
 
@@ -3940,13 +3580,13 @@ static void WarnAboutUnreadableFiles() {
     ShowAlert(L"CANNOT READ " + what + L" - CHANGES THERE ARE NOT SAVED UNTIL RESTART");
 }
 
-static void OnUpdateMsg(const UpdateMsg& m) {
+static void OnUpdateMsg(const updwin::Msg& m) {
     switch (m.event) {
-    case UpdEvent::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
-    case UpdEvent::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
-    case UpdEvent::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
-    case UpdEvent::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
-    case UpdEvent::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
+    case updwin::Event::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
+    case updwin::Event::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
+    case updwin::Event::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
+    case updwin::Event::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
+    case updwin::Event::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
     }
 }
 
@@ -4072,7 +3712,7 @@ static void LaunchIncognito(const std::wstring& url) {
 // ---------------------------------------------------------------------------
 // Performance panel: memory and CPU per tab, cleaning, and two optional limiters.
 //
-// Every renderer reports its process id (message nn.pid, see NeonApp), so a tab's memory and
+// Every renderer reports its process id (message nn.pid, see renderer.cpp), so a tab's memory and
 // CPU are those of its renderer process. Tabs that share a process show the same figures.
 // Cleaning asks each page to collect garbage and then trims the working sets of all processes.
 // A tab can be unloaded (its browser is closed, the tab stays and reloads when selected). The RAM
@@ -4195,8 +3835,8 @@ static void ApplyBackgroundLimit() {
     static sleeppolicy::Priorities applied;
     sleeppolicy::DockFacts dock;
     for (int i = 0; i < sleeppolicy::DOCK_APPS; i++) dock.pids[i] = g.dockPids[i];
-    dock.active = g.dockActive;
-    dock.panelOpen = g.waOpen;
+    dock.active = g.dockState.active;
+    dock.panelOpen = g.dockState.open;
     const sleeppolicy::PriorityPlan plan = sleeppolicy::PlanPriorities(SleepFacts(), dock, On(Setting::BgLimit), IsBatterySaverActive(), applied);
     for (const sleeppolicy::PriorityChange& c : plan.changes) {
         if (perf::SetBackground(c.pid, c.low)) applied[c.pid] = c.low;
@@ -4480,42 +4120,32 @@ static void EnsureDockBrowser(int idx) {
     g.dockCreating = -1;
 }
 
-static void SelectDockApp(int idx) {
-    if (idx < 0 || idx >= 3) return;
-    g.dockActive = idx;
-    if (g.waOpen) {
-        EnsureDockBrowser(idx);
-        Layout();
-        ApplyBackgroundLimit();
-        if (g.dockBrowsers[idx]) {
-            if (HWND ww = g.dockBrowsers[idx]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
-            g.dockBrowsers[idx]->GetHost()->SetFocus(true);
+// Carries out a plan from dock::SetOpen or dock::Select in the one order the plan lists.
+static void RunDockPlan(const dock::Plan& plan) {
+    if (plan.ensureHeader) EnsureWaHeader();
+    if (plan.ensureBrowser >= 0) EnsureDockBrowser(plan.ensureBrowser);
+    if (plan.collectGarbage) {
+        for (int i = 0; i < dock::APPS; i++) {
+            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", CefDictionaryValue::Create());
         }
     }
-    if (g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);
-    SendState();
+    if (plan.layout) Layout();
+    if (plan.backgroundLimit) ApplyBackgroundLimit();
+    if (plan.focusApp >= 0 && g.dockBrowsers[plan.focusApp]) {
+        if (HWND ww = g.dockBrowsers[plan.focusApp]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
+        g.dockBrowsers[plan.focusApp]->GetHost()->SetFocus(true);
+    }
+    if (plan.focusPage) FocusPage();
+    if (plan.invalidateHeader && g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);
+    if (plan.sendState) SendState();
+}
+
+static void SelectDockApp(int idx) {
+    RunDockPlan(dock::Select(g.dockState, idx));
 }
 
 static void SetWaOpen(bool open) {
-    if (open == g.waOpen) return;
-    g.waOpen = open;
-    if (open) {
-        EnsureWaHeader();
-        EnsureDockBrowser(g.dockActive);
-        Layout();
-        if (g.dockBrowsers[g.dockActive]) {
-            if (HWND ww = g.dockBrowsers[g.dockActive]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
-            g.dockBrowsers[g.dockActive]->GetHost()->SetFocus(true);
-        }
-    } else {
-        for (int i = 0; i < 3; i++) {
-            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", CefDictionaryValue::Create());
-        }
-        Layout();
-        ApplyBackgroundLimit();
-        FocusPage();
-    }
-    SendState();
+    RunDockPlan(dock::SetOpen(g.dockState, open));
 }
 
 // Commands from the panel page (see OnChromeCommand).
@@ -4618,8 +4248,8 @@ static void OpenPalette() {
          L",\"scan\":" + std::wstring(On(Setting::Scanlines) ? L"true" : L"false") +
          L",\"bookmarksBar\":" + std::wstring(On(Setting::BookmarksBar) ? L"true" : L"false") +
          L",\"perf\":" + std::wstring(g.panelOpen ? L"true" : L"false") +
-         L",\"waOpen\":" + std::wstring(g.waOpen ? L"true" : L"false") +
-         L",\"waUnread\":" + std::to_wstring(TotalDockUnread()) +
+         L",\"waOpen\":" + std::wstring(g.dockState.open ? L"true" : L"false") +
+         L",\"waUnread\":" + std::to_wstring(dock::TotalUnread(g.dockState)) +
          L",\"splitActive\":" + std::wstring(split ? L"true" : L"false") +
          L",\"canReader\":" + std::wstring(a && CanReaderUrl(curUrl) ? L"true" : L"false") +
          L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false") +
@@ -4661,7 +4291,7 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::CopyClean: if (a) CopyCleanUrlToClipboard(DisplayUrl(a)); break;
     case Cmd::Incognito: if (g.incognito) CreateTab(NEWTAB, true); else LaunchIncognito(L""); break;
     case Cmd::Performance: SetPanelOpen(!g.panelOpen); break;
-    case Cmd::SocialDock: SetWaOpen(!g.waOpen); break;
+    case Cmd::SocialDock: SetWaOpen(!g.dockState.open); break;
     case Cmd::CloseTab: if (a) CloseTab(a->id()); break;
     case Cmd::Home: if (b) b->GetMainFrame()->LoadURL(HomeUrl()); break;
     case Cmd::Reload:
@@ -5252,7 +4882,7 @@ static void OnChromeCommand(const std::wstring& msg) {
     else if (cmd == L"splitswap") ExecCmd(Cmd::SplitSwap);
     else if (cmd == L"splitwith") SplitWithTab(_wtoi(arg.c_str()));
     else if (cmd == L"reader") ExecCmd(Cmd::ReaderMode);
-    else if (cmd == L"wa") SetWaOpen(!g.waOpen);
+    else if (cmd == L"wa") SetWaOpen(!g.dockState.open);
     else if (cmd == L"darkexempt") ToggleDarkExemptForActive();
     else if (cmd == L"shield.refresh") { g.lastStateJson.clear(); SendState(); }
     else if (cmd == L"shield.ads") ExecCmd(Cmd::BlockAds);
@@ -5389,308 +5019,12 @@ static std::wstring NormalizeArgUrl(std::wstring u) {
     return L"https://" + u;
 }
 
-// The renderer scripts below run in the page's own JavaScript world, where the page can replace any built-in
-// and call anything it can reach. MEDIA_HOOK_JS and PW_HOOK_JS make the browser process do things, so they
-// are strict (the page cannot reach their functions through .caller or a stack trace), take the built-ins that
-// matter before the page's scripts run, and open a player or fill a password only after a trusted event.
-
-// Renderer side: tells the browser process when a page asks for DRM (the key system is missing from
-// this build) or a video element fails with "format not supported". The page cannot call the
-// reporter: it is removed from the global object by the same script that picks it up.
-class MediaReporter : public CefV8Handler {
-public:
-    bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& args, CefRefPtr<CefV8Value>&, CefString&) override {
-        if (args.empty() || args.size() > 2 || !args[0]->IsString()) return true;
-        CefRefPtr<CefV8Context> ctx = CefV8Context::GetCurrentContext();
-        if (!ctx || !ctx->GetFrame()) return true;
-        CefRefPtr<CefProcessMessage> msg = CefProcessMessage::Create("nn.media");
-        msg->GetArgumentList()->SetString(0, args[0]->GetStringValue());
-        if (args.size() == 2 && args[1]->IsString()) msg->GetArgumentList()->SetString(1, args[1]->GetStringValue());
-        ctx->GetFrame()->SendProcessMessage(PID_BROWSER, msg);
-        return true;
-    }
-    IMPLEMENT_REFCOUNTING(MediaReporter);
-};
-
-static const char* MEDIA_HOOK_JS =
-    "(function(){'use strict';var r=window.__nn;try{delete window.__nn;}catch(e){}"
-    "if(typeof r!=='function')return;var sent={};"
-    // the time, and whether the user has just done something
-    "var apply=Reflect.apply,now=Date.now,ua=navigator.userActivation,"
-    "act=ua&&Object.getOwnPropertyDescriptor(Object.getPrototypeOf(ua),'isActive').get;"
-    "function tell(k,x){if(sent[k])return;sent[k]=1;try{if(x)r(k,x);else r(k);}catch(e){}}"
-    // ck: when the user last clicked a media element. A video with preload=none only fails after it is played.
-    "var ck=0;function openv(v){var s=v.querySelector('source'),u=v.currentSrc||v.src||(s&&s.src)||'';"
-    "if(/^https?:\\/\\//i.test(u))try{r('openplayer',u);}catch(x){}}"
-    "try{var P=Navigator.prototype,o=P.requestMediaKeySystemAccess;"
-    "if(typeof o==='function'){P.requestMediaKeySystemAccess=function(ks){var p=o.apply(this,arguments);"
-    "try{if(/widevine|playready|fairplay/i.test(String(ks)))p.then(null,function(){tell('drm');});}catch(e){}return p;};}}catch(e){}"
-    "try{document.addEventListener('error',function(e){var t=e.target;if(!e.isTrusted||!t)return;var v=null;"
-    // a media element failed itself, or its last <source> failed (then the element has no error object, only networkState 3)
-    "if((t.tagName==='VIDEO'||t.tagName==='AUDIO')&&t.error&&t.error.code===4)v=t;"
-    "else if(t.tagName==='SOURCE'&&!t.nextElementSibling&&t.parentNode&&t.parentNode.networkState===3)v=t.parentNode;"
-    "if(!v)return;if(ck&&now()-ck<8000){ck=0;openv(v);return;}var ct=String(document.contentType||'');"
-    // a page that is nothing but the video (a direct link to a file)
-    "if(window===window.top&&/^(video|audio)\\//i.test(ct)&&v.parentNode===document.body&&document.body.childElementCount===1)tell('mediadoc',ct);"
-    "else tell('media');},true);}catch(e){}"
-    // Clicking (play) on a video that cannot be played opens it in the system player, no menu needed.
-    // The browser process checks the address again and ignores a second click while a copy is being made.
-    // The built-in play button sends no click event to the page, only 'play'. Count it when the user just interacted.
-    "try{document.addEventListener('play',function(e){var t=e.target;"
-    "if(e.isTrusted&&t&&(t.tagName==='VIDEO'||t.tagName==='AUDIO')&&(!act||apply(act,ua,[])))ck=now();},true);}catch(e){}"
-    "try{document.addEventListener('click',function(e){var t=e.target;"
-    "if(!e.isTrusted||!t||(t.tagName!=='VIDEO'&&t.tagName!=='AUDIO'))return;"
-    "var failed=(t.error&&t.error.code===4)||(t.networkState===3&&t.readyState===0);"
-    "if(failed)openv(t);else ck=now();},true);}catch(e){}"
-    // Sound: once a media element has played, check each second whether one really makes sound (playing, not
-    // muted, volume above zero, and the decoder is still producing audio: webkitAudioDecodedByteCount grows)
-    // and say so every second while it does. Sound made through the Web Audio API alone is not detected.
-    "try{var tmr=0,nb=new WeakMap();function tick(){var a=false;try{var m=document.querySelectorAll('video,audio');"
-    "for(var i=0;i<m.length&&i<50;i++){var e=m[i];if(e.paused||e.ended||e.muted||e.volume===0||e.readyState<3)continue;"
-    "var b=e.webkitAudioDecodedByteCount,p=nb.get(e);nb.set(e,b);if(p!==undefined&&(b===undefined||b>p))a=true;}}catch(x){}"
-    "if(a){try{r('audio','1');}catch(x){}}}"
-    "['play','playing'].forEach(function(n){document.addEventListener(n,function(){if(!tmr)tmr=setInterval(tick,1000);},true);});}catch(e){}"
-    // Typed text: report whether a text field, text area or editable area on the page holds text, so the
-    // performance panel does not put the tab to sleep and lose it. Checked shortly after typing stops.
-    "try{var dirty=false,dt=0;function scan(){var d=false;try{"
-    "var q=document.querySelectorAll('textarea,input,[contenteditable]');"
-    "for(var i=0;i<q.length&&i<300&&!d;i++){var e=q[i],tg=e.tagName,ty=String(e.type||'').toLowerCase();"
-    "if(tg==='INPUT'){if(/^(hidden|checkbox|radio|button|submit|reset|image|file|range|color|search)$/.test(ty))continue;}"
-    "else if(tg!=='TEXTAREA'&&!e.isContentEditable)continue;"
-    "var v=tg==='INPUT'||tg==='TEXTAREA'?e.value:e.textContent;if(v&&/\\S/.test(v))d=true;}}catch(x){}"
-    "if(d!==dirty){dirty=d;try{r('dirty',d?'1':'0');}catch(x){}}}"
-    "['input','change'].forEach(function(n){document.addEventListener(n,function(){clearTimeout(dt);dt=setTimeout(scan,500);},true);});}catch(e){}"
-    "})();";
-
-static const char* PW_HOOK_JS = R"NNJS(
-(function(){
-'use strict';
-var send=window.__nnp,reg=window.__nnpr;
-try{delete window.__nnp;delete window.__nnpr;}catch(e){}
-if(typeof send!=='function'||typeof reg!=='function'||window!==window.top)return;
-var users=null,asked=false,focusEl=null,host=null,lastSub=0;
-// what builds the list and listens for the click on it, so the page gets neither the list nor the click handler
-var apply=Reflect.apply,parse=JSON.parse,
-create=Document.prototype.createElement,append=Node.prototype.appendChild,listen=EventTarget.prototype.addEventListener,
-shadow=Element.prototype.attachShadow,setText=Object.getOwnPropertyDescriptor(Node.prototype,'textContent').set;
-function make(tag){return apply(create,document,[tag]);}
-function put(parent,child){apply(append,parent,[child]);}
-function say(el,text){apply(setText,el,[text]);}
-function on(el,type,fn){apply(listen,el,[type,fn]);}
-function vis(e){var s=e.getBoundingClientRect();return s.width>0&&s.height>0;}
-function isPw(e){return !!e&&e.tagName==='INPUT'&&String(e.type).toLowerCase()==='password';}
-function pwIn(scope){var q=scope.querySelectorAll('input[type=password]');for(var i=0;i<q.length;i++)if(vis(q[i]))return q[i];return null;}
-function userOf(pw){var sc=pw.form||document,q=sc.querySelectorAll('input'),p=null;
-for(var i=0;i<q.length;i++){var e=q[i];if(e===pw)break;var t=String(e.type||'text').toLowerCase();
-if((t==='text'||t==='email'||t==='tel')&&vis(e)&&!e.disabled)p=e;}return p;}
-function setv(e,v){try{var d=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');d.set.call(e,v);
-e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}catch(x){}}
-function hide(){if(host){host.remove();host=null;}}
-// the list of saved user names, shown under the field the user clicked into (closed shadow DOM: the page cannot read it)
-function show(list,el){hide();if(!list.length||document.activeElement!==el)return;
-// no prototype: a getter the page puts on Object.prototype could otherwise turn "closed" into "open"
-host=make('div');var sh=apply(shadow,host,[{__proto__:null,mode:'closed'}]);
-var st=make('style');
-say(st,'div{font:13px Consolas,monospace;background:#0a0420;border:1px solid #00e5ff;color:#e8d8ff;box-shadow:0 4px 18px #000a}'
-+'b{display:block;padding:3px 10px;color:#ffd600;font-weight:normal;font-size:11px;letter-spacing:1px}'
-+'a{display:block;padding:7px 10px;cursor:pointer}a:hover{background:#00e5ff;color:#12062c}');
-var box=make('div'),h=make('b');say(h,'> SAVED PASSWORDS');put(box,h);
-for(var i=0;i<list.length;i++)offer(box,list[i]);
-put(sh,st);put(sh,box);
-var r=el.getBoundingClientRect();
-host.style.cssText='all:initial;position:fixed;z-index:2147483647;left:'+Math.max(0,r.left)+'px;top:'+(r.bottom+2)+'px;min-width:'+Math.max(180,r.width)+'px';
-put(document.body||document.documentElement,host);}
-function offer(box,u){var a=make('a');say(a,u||'(no user name)');
-on(a,'mousedown',function(e){e.preventDefault();});
-on(a,'click',function(e){if(!e.isTrusted)return;hide();try{send('get',u);}catch(x){}});put(box,a);}
-reg(function(kind,a,b){
-if(kind==='list'){try{users=parse(a);}catch(x){users=[];}show(users,focusEl);}
-else if(kind==='fill'){var pw=pwIn(document);if(!pw)return;var u=userOf(pw);if(u&&a)setv(u,a);setv(pw,b);}
-});
-document.addEventListener('focusin',function(e){var el=e.target;if(!el||el.tagName!=='INPUT')return;
-var pw=isPw(el)?el:(el.form?pwIn(el.form):null);if(!pw){hide();return;}
-if(!isPw(el)&&userOf(pw)!==el){hide();return;}
-focusEl=el;if(users===null&&!asked){asked=true;try{send('list');}catch(x){}}else if(users)show(users,el);},true);
-document.addEventListener('mousedown',function(e){if(host&&e.target!==host)hide();},true);
-document.addEventListener('keydown',function(e){if(e.key==='Escape')hide();},true);
-// a login being sent: remember what was typed, the browser process asks to save it once the login worked
-function watch(pw){var n=0,iv=setInterval(function(){n++;if(!pw.isConnected||!vis(pw)){clearInterval(iv);try{send('ok');}catch(x){}}else if(n>10)clearInterval(iv);},1000);}
-function snap(sc){var pw=sc&&pwIn(sc);if(!pw||!pw.value)return;var now=Date.now();if(now-lastSub<1500)return;lastSub=now;
-var u=userOf(pw);try{send('submit',JSON.stringify({u:u?u.value:'',p:pw.value}));}catch(x){}watch(pw);}
-document.addEventListener('submit',function(e){if(e.isTrusted)snap(e.target);},true);
-document.addEventListener('click',function(e){var t=e.target;if(!e.isTrusted||!t||!t.closest)return;
-var b=t.closest('button,input[type=submit],input[type=button],[role=button]');if(!b)return;snap(b.form||b.closest('form')||document);},true);
-document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.isTrusted&&isPw(e.target))snap(e.target.form||document);},true);
-// every page reports whether it shows a password field: a page without one after a login means the login worked
-function page(){setTimeout(function(){try{send('page',pwIn(document)?'1':'0');}catch(x){}},800);}
-if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',page);else page();
-})();
-)NNJS";
-
-static const char* SMOOTH_JS = R"NNJS(
-(function(){
-var reg=window.__nnpc;try{delete window.__nnpc;}catch(e){}
-if(typeof reg!=='function'||window!==window.top)return;
-var on=false,step=120,time=400,anim=null,raf=0;
-reg(function(o,s,t){on=+o===1;step=+s||120;time=+t||400;if(!on)anim=null;});
-function can(el,dy){var cs=getComputedStyle(el);if(!/^(auto|scroll)$/.test(cs.overflowY))return false;
-if(el.scrollHeight<=el.clientHeight+1)return false;
-return dy>0?el.scrollTop+el.clientHeight<el.scrollHeight-1:el.scrollTop>0;}
-function targetFor(el,dy){var rd=document.getElementById('__nn_reader_host');if(rd&&rd.shadowRoot){var rw=rd.shadowRoot.querySelector('.nn-wrap');if(rw)return can(rw,dy)?rw:null;}for(;el&&el!==document.documentElement;el=el.parentElement)if(can(el,dy))return el;
-var r=document.scrollingElement||document.documentElement;
-return (dy>0?r.scrollTop+r.clientHeight<r.scrollHeight-1:r.scrollTop>0)?r:null;}
-function run(el,delta){var max=el.scrollHeight-el.clientHeight,cur=el.scrollTop,base=(anim&&anim.el===el)?anim.to:cur;
-var to=Math.max(0,Math.min(max,base+delta));if(to===cur&&!anim)return;
-anim={el:el,from:cur,to:to,t0:0};if(!raf)raf=requestAnimationFrame(tick);}
-function tick(now){raf=0;if(!anim)return;if(!anim.t0)anim.t0=now;var p=Math.max(0,Math.min(1,(now-anim.t0)/time)),e=1-Math.pow(1-p,3);
-anim.el.scrollTo({top:anim.from+(anim.to-anim.from)*e,behavior:'instant'});
-if(p<1)raf=requestAnimationFrame(tick);else anim=null;}
-// mouse wheel: the page's own handlers run first (this one is on the window, in the bubbling phase), and a page that
-// already handled the wheel is left alone. A precision touchpad is already smooth and keeps rolling by itself, so its
-// whole gesture is left to the browser: animating any part of it makes the page move on after the gesture. Its steps
-// are small or fractional, or, in a fast swipe, big ones that are not the 120 a wheel notch has in wheelDeltaY. A step
-// of exactly 120 right after such a step belongs to the gesture too.
-var pad=-1e9;
-addEventListener('wheel',function(e){
-if(!on||e.defaultPrevented||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||e.deltaMode===2)return;
-var dy=e.deltaY;if(!dy)return;
-if(e.deltaMode===0){if(Math.abs(dy)<40||dy%1!==0||e.wheelDeltaY%120!==0){pad=e.timeStamp;anim=null;return;}
-if(e.timeStamp-pad<500)return;}
-if(Math.abs(e.deltaX)>Math.abs(dy))return;
-var el=targetFor(e.target,dy);if(!el)return;
-e.preventDefault();run(el,(e.deltaMode===1?dy*40:dy)*step/100);},{passive:false});
-// keyboard: arrows, space, page up and down, home and end, but never in a text field or on a control that uses the key
-addEventListener('keydown',function(e){
-if(!on||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return;
-var t=e.target,tg=t&&t.tagName;
-if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||tg==='OBJECT'||tg==='EMBED'||tg==='VIDEO'||tg==='AUDIO'||(t&&t.isContentEditable))return;
-var k=e.key,r=document.scrollingElement||document.documentElement,h=r.clientHeight,d=0;
-if(k===' '){if(tg==='BUTTON'||tg==='A'||tg==='SUMMARY'||(t&&t.getAttribute&&t.getAttribute('role')))return;d=(e.shiftKey?-1:1)*h*0.87;}
-else if(e.shiftKey)return;
-else if(k==='ArrowDown')d=40*step/100;else if(k==='ArrowUp')d=-40*step/100;
-else if(k==='PageDown')d=h*0.87;else if(k==='PageUp')d=-h*0.87;
-else if(k==='Home')d=-r.scrollTop;else if(k==='End')d=r.scrollHeight;
-else return;
-if(!d)return;var el=targetFor(t,d>0?1:-1);if(!el)return;e.preventDefault();run(el,d);},{passive:false});
-})();
-)NNJS";
-
-// Renderer side of the password manager. "send" passes a message to the browser process; "reg" gives the
-// renderer the page function that receives the answers (it is kept here, out of the page's reach).
-struct PwRecv { CefRefPtr<CefV8Context> ctx; CefRefPtr<CefV8Value> fn; };
-static std::map<std::string, PwRecv> g_pwRecv;   // renderer process: by frame
-static std::map<std::string, PwRecv> g_cfgRecv;  // the smooth scrolling script's receiver, by frame
-
-class PwReporter : public CefV8Handler {
-public:
-    bool Execute(const CefString& name, CefRefPtr<CefV8Value>, const CefV8ValueList& args, CefRefPtr<CefV8Value>&, CefString&) override {
-        CefRefPtr<CefV8Context> ctx = CefV8Context::GetCurrentContext();
-        if (!ctx || !ctx->GetFrame() || !ctx->GetFrame()->IsMain()) return true;
-        if (name == "regcfg") {
-            if (args.size() == 1 && args[0]->IsFunction()) g_cfgRecv[ctx->GetFrame()->GetIdentifier().ToString()] = { ctx, args[0] };
-            return true;
-        }
-        if (name == "reg") {
-            if (args.size() == 1 && args[0]->IsFunction()) g_pwRecv[ctx->GetFrame()->GetIdentifier().ToString()] = { ctx, args[0] };
-            return true;
-        }
-        if (args.empty() || args.size() > 3 || !args[0]->IsString()) return true;
-        CefRefPtr<CefProcessMessage> msg = CefProcessMessage::Create("nn.pw");
-        for (size_t i = 0; i < args.size(); i++) if (args[i]->IsString()) msg->GetArgumentList()->SetString(i, args[i]->GetStringValue());
-        ctx->GetFrame()->SendProcessMessage(PID_BROWSER, msg);
-        return true;
-    }
-    IMPLEMENT_REFCOUNTING(PwReporter);
-};
-
-// Renderer process: the size the extension popup page wants, reported by the script of extpopup::PopupScript().
-class ExtPopupSize : public CefV8Handler {
-public:
-    bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& args, CefRefPtr<CefV8Value>&, CefString&) override {
-        CefRefPtr<CefV8Context> ctx = CefV8Context::GetCurrentContext();
-        if (!ctx || !ctx->GetFrame() || !ctx->GetFrame()->IsMain() || args.size() != 2) return true;
-        for (const auto& a : args) if (!a->IsInt() && !a->IsUInt() && !a->IsDouble()) return true;
-        CefRefPtr<CefProcessMessage> msg = CefProcessMessage::Create("nn.extpopup.size");
-        msg->GetArgumentList()->SetInt(0, (int)args[0]->GetDoubleValue());
-        msg->GetArgumentList()->SetInt(1, (int)args[1]->GetDoubleValue());
-        ctx->GetFrame()->SendProcessMessage(PID_BROWSER, msg);
-        return true;
-    }
-    IMPLEMENT_REFCOUNTING(ExtPopupSize);
-};
-static std::set<int> g_extPopupBrowsers;   // renderer process: the browsers made for an extension popup
-
-class NeonApp : public CefApp, public CefBrowserProcessHandler, public CefRenderProcessHandler {
+// The browser-process half of CefApp. The renderer half (the scripts and their handlers) is in
+// renderer.cpp, which never sees this class or `g`, so a renderer process cannot read them by accident.
+class NeonApp : public CefApp, public CefBrowserProcessHandler {
 public:
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
-    CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
-
-    void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra) override {
-        if (extra && extra->HasKey("nnExtPopup")) g_extPopupBrowsers.insert(browser->GetIdentifier());
-    }
-    void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override { g_extPopupBrowsers.erase(browser->GetIdentifier()); }
-
-    void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override {
-        if (frame->IsMain()) {
-            // Which process runs this tab: the performance panel measures and limits it.
-            CefRefPtr<CefProcessMessage> pm = CefProcessMessage::Create("nn.pid");
-            pm->GetArgumentList()->SetInt(0, (int)GetCurrentProcessId());
-            frame->SendProcessMessage(PID_BROWSER, pm);
-        }
-        std::string url = frame->GetURL();
-        if (frame->IsMain() && url.rfind("chrome-extension://", 0) == 0 && g_extPopupBrowsers.count(browser->GetIdentifier())) {
-            // The popup of an extension reports the size it wants through this (see extpopup::PopupScript(), which
-            // the browser process adds as a "new document" script: chrome.tabs does not exist yet at this point).
-            context->GetGlobal()->SetValue("__nnExtPopupSize", CefV8Value::CreateFunction("size", new ExtPopupSize()), V8_PROPERTY_ATTRIBUTE_NONE);
-            return;
-        }
-        if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0) return;
-        if (url.rfind("https://chrome.neonnet.ui/", 0) == 0) return;
-        bool isUi = url.rfind("https://neonnet.ui/", 0) == 0;
-        CefRefPtr<CefV8Value> ret; CefRefPtr<CefV8Exception> ex;
-        if (!isUi) {
-            context->GetGlobal()->SetValue("__nn", CefV8Value::CreateFunction("r", new MediaReporter()), V8_PROPERTY_ATTRIBUTE_NONE);
-            context->Eval(MEDIA_HOOK_JS, "", 0, ret, ex);
-        }
-        if (frame->IsMain()) {
-            CefRefPtr<PwReporter> pw = new PwReporter();
-            if (!isUi) {
-                context->GetGlobal()->SetValue("__nnp", CefV8Value::CreateFunction("send", pw), V8_PROPERTY_ATTRIBUTE_NONE);
-                context->GetGlobal()->SetValue("__nnpr", CefV8Value::CreateFunction("reg", pw), V8_PROPERTY_ATTRIBUTE_NONE);
-                context->Eval(PW_HOOK_JS, "", 0, ret, ex);
-            }
-            context->GetGlobal()->SetValue("__nnpc", CefV8Value::CreateFunction("regcfg", pw), V8_PROPERTY_ATTRIBUTE_NONE);
-            context->Eval(SMOOTH_JS, "", 0, ret, ex);
-        }
-    }
-    void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context>) override {
-        g_pwRecv.erase(frame->GetIdentifier().ToString());
-        g_cfgRecv.erase(frame->GetIdentifier().ToString());
-    }
-    // The browser process answers the password manager: the list of saved user names, or the login to fill in.
-    bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId, CefRefPtr<CefProcessMessage> message) override {
-        if (message->GetName() == "nn.cfg") {
-            auto ci = g_cfgRecv.find(frame->GetIdentifier().ToString());
-            if (ci == g_cfgRecv.end()) return true;
-            CefRefPtr<CefListValue> c = message->GetArgumentList();
-            CefV8ValueList cargs;
-            for (size_t i = 0; i < 3; i++) cargs.push_back(CefV8Value::CreateInt(c->GetInt(i)));
-            ci->second.ctx->Enter();
-            ci->second.fn->ExecuteFunction(nullptr, cargs);
-            ci->second.ctx->Exit();
-            return true;
-        }
-        if (message->GetName() != "nn.pw") return false;
-        auto it = g_pwRecv.find(frame->GetIdentifier().ToString());
-        if (it == g_pwRecv.end()) return true;
-        CefRefPtr<CefListValue> a = message->GetArgumentList();
-        CefV8ValueList args;
-        for (size_t i = 0; i < 3; i++) args.push_back(CefV8Value::CreateString(a->GetString(i)));
-        it->second.ctx->Enter();
-        it->second.fn->ExecuteFunction(nullptr, args);
-        it->second.ctx->Exit();
-        return true;
-    }
+    CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return renderer::Handler(); }
 
     void OnBeforeCommandLineProcessing(const CefString& process_type, CefRefPtr<CefCommandLine> cl) override {
         if (!process_type.empty()) return;
@@ -5929,7 +5263,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         SetBkMode(mem, TRANSPARENT);
         RECT appR[3]; WaAppBtnRectsLocal(h, appR);
         for (int i = 0; i < 3; i++) {
-            bool on = (i == g.dockActive);
+            bool on = (i == g.dockState.active);
             if (on) {
                 HBRUSH ab = CreateSolidBrush(RGB(27, 11, 61));
                 FillRect(mem, &appR[i], ab);
@@ -5944,7 +5278,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SelectObject(mem, obp);
             DeleteObject(bp);
             DrawDockLogo(mem, i, appR[i], col);
-            if (g.dockUnread[i] > 0) {
+            if (g.dockState.unread[i] > 0) {
                 RECT dot{ appR[i].right - S(5), appR[i].top + S(2), appR[i].right - S(2), appR[i].top + S(5) };
                 HBRUSH db = CreateSolidBrush(Accent());
                 FillRect(mem, &dot, db);
@@ -5952,7 +5286,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             }
         }
         RECT br[2]; WaBtnRectsLocal(h, br);
-        bool curMuted = g.dockMuted[g.dockActive];
+        bool curMuted = g.dockState.muted[g.dockState.active];
         const wchar_t* txt[2] = { L"RLD", curMuted ? L"MUTED" : L"MUTE" };
         bool act[2] = { false, curMuted };
         for (int i = 0; i < 2; i++) {
@@ -5979,11 +5313,11 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if (PtInRect(&appR[i], pt)) { SelectDockApp(i); return 0; }
         }
         RECT br[2]; WaBtnRectsLocal(h, br);
-        if (PtInRect(&br[0], pt)) { if (g.dockBrowsers[g.dockActive]) g.dockBrowsers[g.dockActive]->Reload(); }
+        if (PtInRect(&br[0], pt)) { if (g.dockBrowsers[g.dockState.active]) g.dockBrowsers[g.dockState.active]->Reload(); }
         else if (PtInRect(&br[1], pt)) {
-            int i = g.dockActive;
-            g.dockMuted[i] = !g.dockMuted[i];
-            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->SetAudioMuted(g.dockMuted[i]);
+            int i = g.dockState.active;
+            const bool muted = dock::ToggleMuteActive(g.dockState);
+            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->SetAudioMuted(muted);
             InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
@@ -6008,26 +5342,23 @@ static LRESULT CALLBACK WaGripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == WM_LBUTTONDOWN) {
-        g.dockDragging = true;
+        g.dockState.dragging = true;
         SetCapture(hwnd);
         return 0;
     }
-    if (msg == WM_MOUSEMOVE && g.dockDragging) {
+    if (msg == WM_MOUSEMOVE && g.dockState.dragging) {
         POINT pt; GetCursorPos(&pt); ScreenToClient(g.hwnd, &pt);
         RECT c = ChromeRect();
         int maxW = std::max(300, (int)std::lround(((c.right - c.left) - S(120)) * 96.0 / std::max(96U, g.dpi)));
         int newDip = (int)std::lround((pt.x - c.left) * 96.0 / std::max(96U, g.dpi));
         newDip = std::max(300, std::min(std::min(900, maxW), newDip));
-        if (newDip != g.dockWidthDip) {
-            g.dockWidthDip = newDip;
-            Layout();
-        }
+        if (dock::DragTo(g.dockState, newDip)) Layout();
         return 0;
     }
-    if (msg == WM_LBUTTONUP && g.dockDragging) {
-        g.dockDragging = false;
+    if (msg == WM_LBUTTONUP && g.dockState.dragging) {
+        g.dockState.dragging = false;
         ReleaseCapture();
-        settings::SetNumber(Setting::DockWidth, g.dockWidthDip);
+        settings::SetNumber(Setting::DockWidth, g.dockState.widthDip);
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -6227,7 +5558,7 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
     if (plan.netSpeed >= 0) SetNetSpeed(plan.netSpeed != 0);
     if (plan.selectDock >= 0) SelectDockApp(plan.selectDock);
     if (plan.dockWidth >= 0) {
-        g.dockWidthDip = plan.dockWidth;
+        g.dockState.widthDip = plan.dockWidth;
         Layout();
     }
     if (plan.bookmarksBarDirty) g.bmBarDirty = true;
@@ -6288,11 +5619,11 @@ static void LoadSettings() {
     settings::Load(storage, setup);
     sites::Load(storage, g.incognito, OnSitesChanged);
     ThemeRefresh();
-    g.dockWidthDip = settings::Number(Setting::DockWidth);   // dragging changes it before it is saved
-    g.dockActive = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
+    g.dockState.widthDip = settings::Number(Setting::DockWidth);   // dragging changes it before it is saved
+    g.dockState.active = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
 }
 
-// A change made on the settings page, already validated by RunApi(). Runs on the window thread.
+// A change made on the settings page, already checked by settings::ValidSetValue() (see api::Run). Runs on the window thread.
 static void ApplySetting(const std::wstring& key, const std::wstring& val) {
     Setting id;
     if (settings::Find(key, id)) {
@@ -6411,126 +5742,23 @@ static std::wstring PromptSaveDownload(HWND hwnd, const std::wstring& initialDir
     return result;
 }
 
-// Adapters connecting dljobs::Jobs to CEF, PartFile, and the main window.
+// Adapters connecting dljobs::Jobs to CEF, PartFile and the main window live in fastdl.cpp.
+// This is what the fast transfer reports back to the running downloads.
 
-static CefRefPtr<CefRequest> FastRequest(const std::wstring& url, long long from, long long to) {
-    CefRefPtr<CefRequest> req = CefRequest::Create();
-    req->SetURL(url);
-    req->SetMethod("GET");
-    req->SetFlags(UR_FLAG_SKIP_CACHE | UR_FLAG_DISABLE_CACHE | UR_FLAG_ALLOW_STORED_CREDENTIALS);
-    CefRequest::HeaderMap hm;
-    hm.insert(std::make_pair("Range", "bytes=" + std::to_string(from) + "-" + std::to_string(to)));
-    hm.insert(std::make_pair("Accept", "*/*"));
-    req->SetHeaderMap(hm);
-    return req;
-}
-
-static CefRefPtr<CefRequestContext> FastContext() { return g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext(); }
-
-class FastProbeClient : public CefURLRequestClient {
+class FastDlReporter : public fastdl::Reporter {
 public:
-    explicit FastProbeClient(unsigned cefId) : cefId_(cefId) {}
-    void CheckResponse(CefRefPtr<CefURLRequest> request, bool fromComplete) {
-        CefRefPtr<FastProbeClient> self(this);
-        CefRefPtr<CefResponse> resp = request->GetResponse();
-        int status = resp ? resp->GetStatus() : 0;
-        std::wstring cr = resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring();
-        std::wstring rurl = resp ? resp->GetURL().ToWString() : std::wstring();
-        DlJobs().OnProbeResponse(cefId_, status, cr, rurl, fromComplete);
+    void OnProbeResponse(unsigned cefId, int status, const std::wstring& contentRange,
+                         const std::wstring& finalUrl, bool fromComplete) override {
+        DlJobs().OnProbeResponse(cefId, status, contentRange, finalUrl, fromComplete);
     }
-    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override { CheckResponse(request, true); }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest> request, int64_t, int64_t) override { CheckResponse(request, false); }
-    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void*, size_t) override { CheckResponse(request, false); }
-    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
-        return false;
+    void OnPartData(unsigned cefId, int request, int status, const std::wstring& contentRange,
+                    const char* data, size_t length) override {
+        DlJobs().OnPartData(cefId, request, status, contentRange, data, length);
     }
-private:
-    unsigned cefId_;
-    IMPLEMENT_REFCOUNTING(FastProbeClient);
+    void OnPartDone(unsigned cefId, int request) override { DlJobs().OnPartDone(cefId, request); }
 };
 
-class CefProbeAdapter : public dljobs::Probe {
-public:
-    explicit CefProbeAdapter(CefRefPtr<CefURLRequest> req) : req_(std::move(req)) {}
-    void Cancel() override { if (req_) { req_->Cancel(); req_ = nullptr; } }
-private:
-    CefRefPtr<CefURLRequest> req_;
-};
-
-// The network of a transfer: one CEF request per part, in the context the pages use.
-class FastNetwork : public downloads::Network {
-public:
-    // The requests in flight, by number. A client sees them only as long as the network lives: CEF
-    // reports a canceled request later, when its download may be gone.
-    using Open = std::map<int, CefRefPtr<CefURLRequest>>;
-    FastNetwork(unsigned cefId, std::wstring url) : cefId_(cefId), url_(std::move(url)) {}
-    int Request(long long from, long long to) override;
-    void Cancel(int request) override {
-        auto it = open_->find(request);
-        if (it == open_->end()) return;
-        CefRefPtr<CefURLRequest> r = it->second;
-        open_->erase(it);
-        r->Cancel();
-    }
-private:
-    unsigned cefId_;
-    std::wstring url_;
-    std::shared_ptr<Open> open_ = std::make_shared<Open>();
-    int last_ = 0;
-};
-
-// Hands what one request of a transfer receives on to it.
-class FastPartClient : public CefURLRequestClient {
-public:
-    FastPartClient(std::weak_ptr<FastNetwork::Open> open, unsigned cefId, int request)
-        : open_(std::move(open)), cefId_(cefId), request_(request) {}
-    void OnRequestComplete(CefRefPtr<CefURLRequest>) override {
-        CefRefPtr<FastPartClient> self(this);   // forgetting the request may drop the last reference
-        if (auto open = open_.lock()) open->erase(request_);
-        DlJobs().OnPartDone(cefId_, request_);
-    }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
-        CefRefPtr<FastPartClient> self(this);
-        CefRefPtr<CefResponse> resp = request->GetResponse();
-        DlJobs().OnPartData(cefId_, request_, resp ? resp->GetStatus() : 0,
-                            resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring(),
-                            static_cast<const char*>(data), length);
-    }
-    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
-        return false;
-    }
-private:
-    std::weak_ptr<FastNetwork::Open> open_;
-    unsigned cefId_;
-    int request_;
-    IMPLEMENT_REFCOUNTING(FastPartClient);
-};
-
-int FastNetwork::Request(long long from, long long to) {
-    const int id = ++last_;
-    CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url_, from, to),
-                                                       new FastPartClient(open_, cefId_, id), FastContext());
-    if (!r) return 0;
-    (*open_)[id] = r;
-    return id;
-}
-
-class WinDiskHandle : public dljobs::DiskHandle {
-public:
-    WinDiskHandle(unsigned cefId, const std::wstring& targetPath)
-        : file_(targetPath,
-                [cefId] { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, 4, (LPARAM)cefId); },
-                [cefId](bool inPlace) { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, inPlace ? 3 : 4, (LPARAM)cefId); }) {}
-    void Write(long long offset, std::vector<char> data) override { file_.Write(offset, std::move(data)); }
-    void Finish() override { file_.Finish(); }
-    void Abort() override { file_.Abort(); }
-    bool Wait() override { return file_.Wait(); }
-private:
-    downloads::PartFile file_;
-};
+static FastDlReporter g_dlReporter;
 
 struct SavePromptReq {
     unsigned cefId = 0;
@@ -6543,89 +5771,41 @@ static std::wstring ExtTempDir(bool create);
 static std::wstring TempExtPath(const std::wstring& name);
 static bool OpenTempMedia(const std::wstring& path);
 
-class WinJobsHost : public dljobs::Host {
-public:
-    uint64_t NowMs() override { return GetTickCount64(); }
-    bool AskDownload() override { return On(Setting::AskDownload); }
-    void FastSettings(bool& enabled, int& connections) override {
-        enabled = On(Setting::FastDownload);
-        connections = settings::Number(Setting::FastConnections);
-    }
-    bool IsInternalUrl(const std::wstring& url) override {
-        std::wstring low = url;
-        for (auto& c : low) c = (wchar_t)towlower(c);
-        return low.rfind(UI_HOST, 0) == 0 || low.rfind(CHROME_UI_HOST, 0) == 0;
-    }
-    std::wstring DefaultSavePath(const std::wstring& cleanName, const std::wstring& mime) override {
-        return DownloadTarget(cleanName, mime);
-    }
-    std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime) override {
-        return ::TempMediaPath(name, mime);
-    }
-    std::wstring MediaDir() override { return ::MediaDir(false); }
-    std::wstring TempExtPath(const std::wstring& name) override { return ::TempExtPath(name); }
-    std::wstring ExtTempDir() override { return ::ExtTempDir(false); }
-    bool AskMedia(unsigned cefId, const std::wstring& url, const std::wstring& name,
-                  const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) override {
+// The app services the host takes (fastdl::Env): the window and settings are read when a
+// download runs, never here, so this may run before the window exists.
+static fastdl::Env DlEnv() {
+    fastdl::Env e;
+    e.window = [] { return g.hwnd; };
+    e.msgFastDl = WM_APP_FASTDL;
+    e.msgMedia = WM_APP_MEDIA;
+    e.timerTemp = TIMER_TEMP;
+    e.requestContext = [] { return g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext(); };
+    e.defaultSavePath = [](const std::wstring& name, const std::wstring& mime) { return DownloadTarget(name, mime); };
+    e.tempMediaPath = [](const std::wstring& name, const std::wstring& mime) { return TempMediaPath(name, mime); };
+    e.mediaDir = [] { return MediaDir(false); };
+    e.tempExtPath = [](const std::wstring& name) { return TempExtPath(name); };
+    e.extTempDir = [] { return ExtTempDir(false); };
+    e.askMedia = [](unsigned cefId, const std::wstring& url, const std::wstring& name,
+                    const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) {
         auto* ask = new MediaAsk{ std::move(callback), cefId, url, name, mime };
         if (g.hwnd && PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) return true;
         callback = std::move(ask->callback);
         delete ask;
         return false;
-    }
-    bool AskSavePath(unsigned cefId, const std::wstring& name, const std::wstring& mime) override {
+    };
+    e.askSavePath = [](unsigned cefId, const std::wstring& name, const std::wstring& mime) {
         auto* req = new SavePromptReq{ cefId, name, mime };
         if (g.hwnd && PostMessageW(g.hwnd, WM_APP_FASTDL, 2, (LPARAM)req)) return true;
         delete req;
         return false;
-    }
-    std::unique_ptr<dljobs::Probe> StartProbe(unsigned cefId, const std::wstring& url) override {
-        CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url, 0, 0), new FastProbeClient(cefId), FastContext());
-        return r ? std::make_unique<CefProbeAdapter>(std::move(r)) : nullptr;
-    }
-    std::unique_ptr<downloads::Network> CreateNetwork(unsigned cefId, const std::wstring& url) override {
-        return std::make_unique<FastNetwork>(cefId, url);
-    }
-    std::unique_ptr<dljobs::DiskHandle> CreateDisk(unsigned cefId, const std::wstring& targetPath) override {
-        return std::make_unique<WinDiskHandle>(cefId, targetPath);
-    }
-    bool UpdateStore(unsigned cefId, const std::wstring& url, const std::wstring& path,
-                     const std::wstring& name, long long total, long long received,
-                     long long speed, dljobs::StoreState state, int connections,
-                     const std::wstring& category, const std::vector<int>* segs) override {
-        return store::DownloadUpdate(cefId, url, path, name, total, received, speed,
-                                     static_cast<int>(state), connections, category, segs);
-    }
-    void ScheduleSave() override { ::ScheduleSave(); }
-    void SaveNow() override { store::SaveIfDirty(); }
-    void NotifyUi(bool sendState) override {
-        if (sendState) SendState();
-        InvalidateStatus();
-    }
-    bool OpenMediaFile(const std::wstring& path) override { return OpenTempMedia(path); }
-    void DeleteTempFile(const std::wstring& path) override { DeleteFileW(path.c_str()); }
-    std::vector<std::wstring> ListTempFiles(const std::wstring& dir) override {
-        std::vector<std::wstring> out;
-        WIN32_FIND_DATAW fd;
-        HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
-        if (h != INVALID_HANDLE_VALUE) {
-            do {
-                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-                    out.push_back(dir + L"\\" + fd.cFileName);
-            } while (FindNextFileW(h, &fd));
-            FindClose(h);
-        }
-        return out;
-    }
-    bool TryDeleteTempFile(const std::wstring& path) override { return DeleteFileW(path.c_str()) != 0; }
-    void SetTempTimer(bool on) override {
-        if (!g.hwnd) return;
-        if (on) SetTimer(g.hwnd, TIMER_TEMP, 20000, nullptr);
-        else KillTimer(g.hwnd, TIMER_TEMP);
-    }
-};
+    };
+    e.scheduleSave = [] { ScheduleSave(); };
+    e.notifyUi = [](bool sendState) { if (sendState) SendState(); InvalidateStatus(); };
+    e.openMediaFile = [](const std::wstring& path) { return OpenTempMedia(path); };
+    return e;
+}
 
-static WinJobsHost g_dlHost;
+static fastdl::Host g_dlHost(DlEnv(), g_dlReporter);
 static dljobs::Jobs g_dlJobs(g_dlHost);
 static dljobs::Jobs& DlJobs() { return g_dlJobs; }
 
@@ -6903,7 +6083,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_SAVE) { KillTimer(hwnd, TIMER_SAVE); store::SaveIfDirty(); }
         else if (wp == TIMER_SESSION) { if (!g.closing) SaveSession(); else KillTimer(hwnd, TIMER_SESSION); }
         return 0;
-    case WM_APP_UPDATE: { std::unique_ptr<UpdateMsg> m((UpdateMsg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
+    case WM_APP_UPDATE: { std::unique_ptr<updwin::Msg> m((updwin::Msg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
     case WM_APP_API: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); (*job)(); return 0; }
     case WM_APP_DOWNLOAD: DoDownloadAction((int)wp, (long long)lp); return 0;
     case WM_APP_FASTDL: OnFastDlMsg(wp, lp); return 0;
@@ -6952,53 +6132,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 // ---------------------------------------------------------------------------
 // Uninstall (NeonNet.exe --uninstall)
 
-static bool IsElevated() {
-    HANDLE t = nullptr; TOKEN_ELEVATION e{}; DWORD n = 0; bool r = false;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) {
-        r = GetTokenInformation(t, TokenElevation, &e, sizeof(e), &n) && e.TokenIsElevated;
-        CloseHandle(t);
-    }
-    return r;
-}
-
+// The removal itself is in uninstall.cpp; this says where this copy is and where it was installed.
 static int Uninstall() {
-    // An install for all users has to be removed with administrator rights: ask Windows for them and run again.
-    bool machine = IsMachineInstall();
-    if (machine && !IsElevated()) {
-        wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        SHELLEXECUTEINFOW sei{ sizeof(sei) };
-        sei.lpVerb = L"runas"; sei.lpFile = exe; sei.lpParameters = L"--uninstall"; sei.nShow = SW_SHOWNORMAL;
-        if (!ShellExecuteExW(&sei)) MessageBoxW(nullptr, L"NeonNet is installed for all users. Removing it needs administrator rights.", L"NeonNet uninstall", MB_OK | MB_ICONWARNING);
-        return 0;
-    }
-    if (MessageBoxW(nullptr, L"Uninstall NeonNet from this computer?", L"NeonNet uninstall",
-                    MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
-    bool wipe = MessageBoxW(nullptr, machine ? L"Also delete your own browsing data (history, cookies, saved logins)?\nOther users of this computer keep theirs."
-                                             : L"Also delete browsing data (history, cookies, saved logins)?",
-                            L"NeonNet uninstall", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
-    std::wstring installDir = RegisteredInstallDir(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER);
-    if (installDir.empty()) installDir = KnownFolder(FOLDERID_LocalAppData) + L"\\Programs\\" + APP_DIR_NAME;
-    DeleteFileW((KnownFolder(machine ? FOLDERID_CommonPrograms : FOLDERID_Programs) + L"\\" + SHORTCUT_NAME).c_str());
-    DeleteFileW((KnownFolder(machine ? FOLDERID_PublicDesktop : FOLDERID_Desktop) + L"\\" + SHORTCUT_NAME).c_str());
-    if (machine) { RegDeleteTreeW(HKEY_LOCAL_MACHINE, UNINSTALL_KEY); browserreg::Unregister(HKEY_LOCAL_MACHINE); }
-    RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL_KEY);
-    browserreg::Unregister(HKEY_CURRENT_USER);   // the browser entry this user may have added from the settings page
-    RegDeleteTreeW(HKEY_CURRENT_USER, REG_KEY);
-
-    std::wstring local = KnownFolder(FOLDERID_LocalAppData);
-    std::wstring self = SelfDir();
-    std::wstring script = L"/c timeout /t 3 /nobreak >nul";
-    if (SameDir(self, installDir) && installDir.size() > 12) script += L" & rmdir /s /q \"" + installDir + L"\"";
-    script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\\Updates\"";
-    if (wipe) script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\"";
-    // Tell the user first: the folder cannot be deleted while this program is still running, and the cleanup
-    // below only waits a few seconds, so it must start after the message was dismissed.
-    MessageBoxW(nullptr, L"NeonNet has been removed.", L"NeonNet uninstall", MB_OK | MB_ICONINFORMATION);
-    if (script.find(L"rmdir") != std::wstring::npos) {
-        wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
-        ShellExecuteW(nullptr, L"open", (std::wstring(sys) + L"\\cmd.exe").c_str(), script.c_str(), sys, SW_HIDE);
-    }
-    return 0;
+    uninstall::Env e;
+    e.machine = IsMachineInstall();
+    e.selfDir = SelfDir();
+    e.installDir = RegisteredInstallDir(e.machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER);
+    e.localAppData = KnownFolder(FOLDERID_LocalAppData);
+    return uninstall::Run(e);
 }
 
 static void EnableDarkMenus() {
@@ -7014,17 +6155,6 @@ static void EnableDarkMenus() {
 
 // ---------------------------------------------------------------------------
 // Entry point (browser process and all sub-processes)
-
-// Delete a folder and everything in it (best effort; files still in use are left for the next start).
-static void PurgeDir(const std::wstring& dir) {
-    if (dir.size() < 20) return;   // never a drive root or a short path by mistake
-    std::wstring from = dir; from.push_back(L'\0');
-    SHFILEOPSTRUCTW op{};
-    op.wFunc = FO_DELETE;
-    op.pFrom = from.c_str();
-    op.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
-    SHFileOperationW(&op);
-}
 
 static std::wstring IncognitoDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Incognito"; }
 
@@ -7070,7 +6200,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
             DWORD pid = (DWORD)_wtoi(at + wcslen(key));
             if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid)) { WaitForSingleObject(h, 60000); CloseHandle(h); }
             for (int i = 0; i < 10; i++) {   // the engine's own processes may need a moment to let go of files
-                PurgeDir(IncognitoDir());
+                uninstall::PurgeDir(IncognitoDir());
                 if (GetFileAttributesW(IncognitoDir().c_str()) == INVALID_FILE_ATTRIBUTES) break;
                 Sleep(1000);
             }
@@ -7135,7 +6265,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     passwords::Load(DataFolder(), g.incognito);
     static commands::FileStorage shortcuts(KeybindsPath());
     commands::Load(shortcuts, g.incognito);
-    newtab::Load(DataFolder(), DecodeNewTab, g.incognito);
+    newtab::Load(DataFolder(), newtab::Decode, g.incognito);
     engines::Load(DataFolder(), Registry(), g.incognito);
     ProxyLoad();
     permissions::Load(DataFolder(), g.incognito, OnSiteAnswer);
@@ -7176,7 +6306,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
         // incognito window is handed to the running one as a new tab.
         CefString(&settings.root_cache_path) = incogDir;
         CefString(&settings.cache_path) = L"";
-        if (incogOwner) PurgeDir(incogDir);   // left over from a crash
+        if (incogOwner) uninstall::PurgeDir(incogDir);   // left over from a crash
     }
     // Must stay off: with session cookies persisted CEF switches Chromium to "restore last
     // session" and re-opens old tabs as stray Chrome-style windows on every start.
@@ -7231,7 +6361,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     if (incogOwner) StartIncognitoCleanup();   // the whole incognito session goes with the window
     if (g_strayHook) UnhookWinEvent(g_strayHook);
     CefShutdown();
-    if (incogOwner) PurgeDir(incogDir);        // normally never reached, see StartIncognitoCleanup()
+    if (incogOwner) uninstall::PurgeDir(incogDir);        // normally never reached, see StartIncognitoCleanup()
     if (incogMutex) CloseHandle(incogMutex);
     if (instMutex) CloseHandle(instMutex);
     if (g.font) DeleteObject(g.font);

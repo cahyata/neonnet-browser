@@ -60,6 +60,8 @@ Id FromName(std::wstring_view name);
 // Gives the command new keys; empty keys remove its shortcut. False, with the reason in `error`, when
 // the keys cannot be used.
 bool Rebind(std::string_view name, std::wstring_view keys, std::string& error);
+// Rebind() for the settings page's {"id":"...","combo":"..."}.
+bool RebindFromJson(const std::string& body, std::string& error);
 // The default keys again, for one command or (empty name) for all. False, with the reason in `error`,
 // when another command holds them.
 bool Reset(std::string_view name, std::string& error);

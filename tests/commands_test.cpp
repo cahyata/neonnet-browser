@@ -279,6 +279,22 @@ void ToolbarUsesRealNames() {
     CHECK(commands::FromName(L"") == Id::None && commands::FromName(L"nothing") == Id::None);
 }
 
+// What the settings page sends: the same as Rebind(), from {"id","combo"}.
+void Payloads() {
+    Fresh();
+    std::string error;
+    CHECK(commands::RebindFromJson("{\"id\":\"newtab\",\"combo\":\"Ctrl+Shift+Y\"}", error));
+    CHECK(commands::Shortcut(Id::NewTab) == L"Ctrl+Shift+Y");
+    CHECK(commands::RebindFromJson("{\"id\":\"newtab\",\"combo\":\"\"}", error));   // empty keys remove it
+    CHECK(commands::Shortcut(Id::NewTab).empty());
+    CHECK(!commands::RebindFromJson("not json", error) && error == "Invalid JSON payload.");
+    CHECK(!commands::RebindFromJson("[]", error) && error == "Invalid JSON payload.");
+    CHECK(!commands::RebindFromJson("", error) && error == "Invalid JSON payload.");
+    CHECK(!commands::RebindFromJson("{\"id\":\"nothing\",\"combo\":\"Ctrl+Y\"}", error) && error == "Unknown command.");
+    CHECK(!commands::RebindFromJson("{}", error) && error == "Unknown command.");
+    CHECK(!commands::RebindFromJson("{\"id\":\"newtab\",\"combo\":\"Y\"}", error) && error == "Use Ctrl/Alt + key or F1-F12.");
+}
+
 }  // namespace
 
 void CommandsTests() {
@@ -293,4 +309,5 @@ void CommandsTests() {
     File();
     Json();
     ToolbarUsesRealNames();
+    Payloads();
 }

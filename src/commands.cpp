@@ -3,6 +3,7 @@
 
 #include "commands.h"
 #include "json.h"
+#include "jsonval.h"
 #include <cwchar>
 #include <cwctype>
 #include <iterator>
@@ -348,6 +349,13 @@ bool Rebind(std::string_view name, std::wstring_view keys, std::string& error) {
     g_keys[row] = std::move(k);
     SaveLocked();
     return true;
+}
+
+// The settings page's {"id":"","combo":""}: the same as Rebind(), from a payload.
+bool RebindFromJson(const std::string& body, std::string& error) {
+    jsonval::Value v;
+    if (!jsonval::Parse(body, v) || v.type != jsonval::Type::Dict) { error = "Invalid JSON payload."; return false; }
+    return Rebind(v.Str("id"), v.WStr("combo"), error);
 }
 
 bool Reset(std::string_view name, std::string& error) {

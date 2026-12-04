@@ -30,6 +30,8 @@ bool Select(const std::wstring& id);   // false: there is no such engine
 // Changes the custom engine `id`, or adds one (and chooses it) when no custom engine has that id.
 // False, with the reason in `error`, when it cannot be saved.
 bool Save(const std::wstring& id, std::wstring name, std::wstring url, std::string& error, std::wstring& savedId);
+// Save() for the settings page's {"id":"...","name":"...","url":"..."}.
+bool SaveFromJson(const std::string& body, std::string& error, std::wstring& savedId);
 bool Remove(const std::wstring& id);   // custom engines only; false when there was none
 
 }  // namespace engines

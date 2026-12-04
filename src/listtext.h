@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // The small text helpers the saved lists share: UTF-8 and UTF-16 conversion, the file escaping,
-// JSON and HTML quoting, and the address normalisation the address bar uses. They were in store.cpp
-// and are now here because the bookmark list and the address-bar ranking need the same rules.
+// JSON and HTML quoting, the address normalisation the address bar uses, and reading a URL's query
+// string. They were in store.cpp and are now here because the bookmark list and the address-bar
+// ranking need the same rules.
 //
 // Nothing here touches a file, a lock or the clock: every function is text in, text out.
 #pragma once
@@ -41,5 +42,13 @@ std::wstring StripTags(const std::wstring& html);
 bool ContainsI(std::wstring_view hay, std::wstring_view needleLower);
 // Lower case, without the scheme, a leading "www." and trailing slashes.
 std::wstring Bare(const std::wstring& url);
+
+// The value of `name` in a URL's query string ("a=1&b=2"), percent-decoded; the first one when the
+// name is there more than once, and empty when it is not there.
+std::wstring QueryParam(const std::wstring& query, const wchar_t* name);
+// Whether the query string names it at all: an empty value ("a=") counts.
+bool HasQueryParam(const std::wstring& query, const wchar_t* name);
+// %XX decoded as UTF-8, and "+" as a space. Only a complete escape is decoded.
+std::wstring PercentDecode(const std::wstring& in);
 
 }  // namespace listtext
