@@ -72,6 +72,7 @@
 #include "commands.h"
 #include "chromestate.h"
 #include "settingspage.h"
+#include "dock.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -233,12 +234,9 @@ struct App {
     std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
     DWORD dockPids[3]{};
     DWORD chromePid = 0, panelPid = 0;
-    int dockUnread[3]{};
-    bool dockMuted[3]{};
-    int dockActive = 0, dockCreating = -1;
-    int dockWidthDip = 500;   // the dock as it is now (the DockWidth setting, or what dragging made of it)
+    dock::State dockState;
+    int dockCreating = -1;
     HWND waHeader = nullptr, waGrip = nullptr;
-    bool waOpen = false, dockDragging = false;
     perf::Snapshot perfSnap;
     unsigned long long perfTotal = 0, perfBrowser = 0;   // bytes: all processes, the browser process alone
     double perfCpu = 0;
@@ -575,7 +573,6 @@ static int DockIndexOf(CefRefPtr<CefBrowser> b) {
     return -1;
 }
 static bool IsWaPanel(CefRefPtr<CefBrowser> b) { return DockIndexOf(b) >= 0; }
-static int TotalDockUnread() { return g.dockUnread[0] + g.dockUnread[1] + g.dockUnread[2]; }
 static bool IsUiBrowser(CefRefPtr<CefBrowser> b) { return IsChrome(b) || IsPanel(b); }   // NeonNet's own UI, never a page
 static Tab* Active() { return FindTab(g.strip.Active()); }
 static bool CanReaderUrl(const std::wstring& u) {
@@ -609,8 +606,8 @@ static geometry::Inputs GeometryInputs() {
     in.bookmarksBar = On(Setting::BookmarksBar);
     in.findOpen = g.findOpen;
     in.panelOpen = g.panelOpen;
-    in.dockOpen = g.waOpen;
-    in.dockWidthDip = g.dockWidthDip;
+    in.dockOpen = g.dockState.open;
+    in.dockWidthDip = g.dockState.widthDip;
     in.split = g.strip.SplitView() ? true : false;
     in.splitRatio = g.splitRatio;
     return in;
@@ -783,7 +780,7 @@ static void Layout() {
     }
     if (g.waHeader) {
         RECT wh = WaHeaderRect();
-        bool vis = g.waOpen && !g.fullscreen;
+        bool vis = g.dockState.open && !g.fullscreen;
         if (vis) {
             SetWindowPos(g.waHeader, HWND_TOP, wh.left, wh.top, wh.right - wh.left, wh.bottom - wh.top,
                          SWP_NOACTIVATE | (IsWindowVisible(g.waHeader) ? 0 : SWP_SHOWWINDOW));
@@ -794,7 +791,7 @@ static void Layout() {
     }
     if (g.waGrip) {
         RECT wg = WaGripRect();
-        bool vis = g.waOpen && !g.fullscreen;
+        bool vis = g.dockState.open && !g.fullscreen;
         if (vis) {
             SetWindowPos(g.waGrip, HWND_TOP, wg.left, wg.top, wg.right - wg.left, wg.bottom - wg.top,
                          SWP_NOACTIVATE | (IsWindowVisible(g.waGrip) ? 0 : SWP_SHOWWINDOW));
@@ -805,7 +802,7 @@ static void Layout() {
     }
     for (int i = 0; i < 3; i++) {
         if (g.dockBrowsers[i]) {
-            bool vis = g.waOpen && !g.fullscreen && i == g.dockActive;
+            bool vis = g.dockState.open && !g.fullscreen && i == g.dockState.active;
             Place(g.dockBrowsers[i], WaBrowserRect(), vis, vis);
         }
     }
@@ -930,8 +927,8 @@ static void SendState() {
     v.canReader = a && CanReaderUrl(v.url);
     v.readerMode = a && a->readerMode;
     v.forceDark = On(Setting::ForceDark);
-    v.waOpen = g.waOpen;
-    v.waUnread = TotalDockUnread();
+    v.waOpen = g.dockState.open;
+    v.waUnread = dock::TotalUnread(g.dockState);
     v.zoomLevel = (a && a->browser) ? a->browser->GetHost()->GetZoomLevel() : 0.0;
     const dljobs::Status dlSt = DlJobs().CurrentStatus();
     v.dlActive = dlSt.active;
@@ -2530,7 +2527,7 @@ public:
             int idx = g.dockCreating;
             g.dockBrowsers[idx] = browser;
             g.dockIds[idx] = browser->GetIdentifier();
-            if (g.dockMuted[idx]) browser->GetHost()->SetAudioMuted(true);
+            if (g.dockState.muted[idx]) browser->GetHost()->SetAudioMuted(true);
             Layout();
             return;
         }
@@ -2553,7 +2550,7 @@ public:
             [bid](const CefRefPtr<CefBrowser>& b) { return b->GetIdentifier() == bid; }), g_all.end());
         if (IsChrome(browser)) { g.chrome = nullptr; g.chromeId = 0; }
         else if (IsPanel(browser)) { g.panel = nullptr; g.panelId = 0; }
-        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; g.dockUnread[di] = 0; }
+        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; dock::SetUnread(g.dockState, di, 0); }
         else if (Tab* t = TabOf(browser)) {
             t->browser = nullptr;
             if (t->discarding) {
@@ -2588,13 +2585,8 @@ public:
     }
     void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
         if (int di = DockIndexOf(browser); di >= 0) {
-            std::wstring s = title.ToWString();
-            int n = 0;
-            if (!s.empty() && s[0] == L'(') {
-                size_t close = s.find(L')');
-                if (close != std::wstring::npos && close > 1) n = std::max(0, _wtoi(s.substr(1, close - 1).c_str()));
-            }
-            if (n != g.dockUnread[di]) { g.dockUnread[di] = n; SendState(); }
+            const int n = dock::UnreadFromTitle(title.ToWString());
+            if (dock::SetUnread(g.dockState, di, n)) SendState();
             return;
         }
         if (Tab* t = TabOf(browser)) {
@@ -4078,8 +4070,8 @@ static void ApplyBackgroundLimit() {
     static sleeppolicy::Priorities applied;
     sleeppolicy::DockFacts dock;
     for (int i = 0; i < sleeppolicy::DOCK_APPS; i++) dock.pids[i] = g.dockPids[i];
-    dock.active = g.dockActive;
-    dock.panelOpen = g.waOpen;
+    dock.active = g.dockState.active;
+    dock.panelOpen = g.dockState.open;
     const sleeppolicy::PriorityPlan plan = sleeppolicy::PlanPriorities(SleepFacts(), dock, On(Setting::BgLimit), IsBatterySaverActive(), applied);
     for (const sleeppolicy::PriorityChange& c : plan.changes) {
         if (perf::SetBackground(c.pid, c.low)) applied[c.pid] = c.low;
@@ -4237,42 +4229,32 @@ static void EnsureDockBrowser(int idx) {
     g.dockCreating = -1;
 }
 
-static void SelectDockApp(int idx) {
-    if (idx < 0 || idx >= 3) return;
-    g.dockActive = idx;
-    if (g.waOpen) {
-        EnsureDockBrowser(idx);
-        Layout();
-        ApplyBackgroundLimit();
-        if (g.dockBrowsers[idx]) {
-            if (HWND ww = g.dockBrowsers[idx]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
-            g.dockBrowsers[idx]->GetHost()->SetFocus(true);
+// Carries out a plan from dock::SetOpen or dock::Select in the one order the plan lists.
+static void RunDockPlan(const dock::Plan& plan) {
+    if (plan.ensureHeader) EnsureWaHeader();
+    if (plan.ensureBrowser >= 0) EnsureDockBrowser(plan.ensureBrowser);
+    if (plan.collectGarbage) {
+        for (int i = 0; i < dock::APPS; i++) {
+            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", CefDictionaryValue::Create());
         }
     }
-    if (g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);
-    SendState();
+    if (plan.layout) Layout();
+    if (plan.backgroundLimit) ApplyBackgroundLimit();
+    if (plan.focusApp >= 0 && g.dockBrowsers[plan.focusApp]) {
+        if (HWND ww = g.dockBrowsers[plan.focusApp]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
+        g.dockBrowsers[plan.focusApp]->GetHost()->SetFocus(true);
+    }
+    if (plan.focusPage) FocusPage();
+    if (plan.invalidateHeader && g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);
+    if (plan.sendState) SendState();
+}
+
+static void SelectDockApp(int idx) {
+    RunDockPlan(dock::Select(g.dockState, idx));
 }
 
 static void SetWaOpen(bool open) {
-    if (open == g.waOpen) return;
-    g.waOpen = open;
-    if (open) {
-        EnsureWaHeader();
-        EnsureDockBrowser(g.dockActive);
-        Layout();
-        if (g.dockBrowsers[g.dockActive]) {
-            if (HWND ww = g.dockBrowsers[g.dockActive]->GetHost()->GetWindowHandle()) ::SetFocus(ww);
-            g.dockBrowsers[g.dockActive]->GetHost()->SetFocus(true);
-        }
-    } else {
-        for (int i = 0; i < 3; i++) {
-            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->ExecuteDevToolsMethod(0, "HeapProfiler.collectGarbage", CefDictionaryValue::Create());
-        }
-        Layout();
-        ApplyBackgroundLimit();
-        FocusPage();
-    }
-    SendState();
+    RunDockPlan(dock::SetOpen(g.dockState, open));
 }
 
 // Commands from the panel page (see OnChromeCommand).
@@ -4375,8 +4357,8 @@ static void OpenPalette() {
          L",\"scan\":" + std::wstring(On(Setting::Scanlines) ? L"true" : L"false") +
          L",\"bookmarksBar\":" + std::wstring(On(Setting::BookmarksBar) ? L"true" : L"false") +
          L",\"perf\":" + std::wstring(g.panelOpen ? L"true" : L"false") +
-         L",\"waOpen\":" + std::wstring(g.waOpen ? L"true" : L"false") +
-         L",\"waUnread\":" + std::to_wstring(TotalDockUnread()) +
+         L",\"waOpen\":" + std::wstring(g.dockState.open ? L"true" : L"false") +
+         L",\"waUnread\":" + std::to_wstring(dock::TotalUnread(g.dockState)) +
          L",\"splitActive\":" + std::wstring(split ? L"true" : L"false") +
          L",\"canReader\":" + std::wstring(a && CanReaderUrl(curUrl) ? L"true" : L"false") +
          L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false") +
@@ -4418,7 +4400,7 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::CopyClean: if (a) CopyCleanUrlToClipboard(DisplayUrl(a)); break;
     case Cmd::Incognito: if (g.incognito) CreateTab(NEWTAB, true); else LaunchIncognito(L""); break;
     case Cmd::Performance: SetPanelOpen(!g.panelOpen); break;
-    case Cmd::SocialDock: SetWaOpen(!g.waOpen); break;
+    case Cmd::SocialDock: SetWaOpen(!g.dockState.open); break;
     case Cmd::CloseTab: if (a) CloseTab(a->id()); break;
     case Cmd::Home: if (b) b->GetMainFrame()->LoadURL(HomeUrl()); break;
     case Cmd::Reload:
@@ -5009,7 +4991,7 @@ static void OnChromeCommand(const std::wstring& msg) {
     else if (cmd == L"splitswap") ExecCmd(Cmd::SplitSwap);
     else if (cmd == L"splitwith") SplitWithTab(_wtoi(arg.c_str()));
     else if (cmd == L"reader") ExecCmd(Cmd::ReaderMode);
-    else if (cmd == L"wa") SetWaOpen(!g.waOpen);
+    else if (cmd == L"wa") SetWaOpen(!g.dockState.open);
     else if (cmd == L"darkexempt") ToggleDarkExemptForActive();
     else if (cmd == L"shield.refresh") { g.lastStateJson.clear(); SendState(); }
     else if (cmd == L"shield.ads") ExecCmd(Cmd::BlockAds);
@@ -5385,7 +5367,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         SetBkMode(mem, TRANSPARENT);
         RECT appR[3]; WaAppBtnRectsLocal(h, appR);
         for (int i = 0; i < 3; i++) {
-            bool on = (i == g.dockActive);
+            bool on = (i == g.dockState.active);
             if (on) {
                 HBRUSH ab = CreateSolidBrush(RGB(27, 11, 61));
                 FillRect(mem, &appR[i], ab);
@@ -5400,7 +5382,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SelectObject(mem, obp);
             DeleteObject(bp);
             DrawDockLogo(mem, i, appR[i], col);
-            if (g.dockUnread[i] > 0) {
+            if (g.dockState.unread[i] > 0) {
                 RECT dot{ appR[i].right - S(5), appR[i].top + S(2), appR[i].right - S(2), appR[i].top + S(5) };
                 HBRUSH db = CreateSolidBrush(Accent());
                 FillRect(mem, &dot, db);
@@ -5408,7 +5390,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             }
         }
         RECT br[2]; WaBtnRectsLocal(h, br);
-        bool curMuted = g.dockMuted[g.dockActive];
+        bool curMuted = g.dockState.muted[g.dockState.active];
         const wchar_t* txt[2] = { L"RLD", curMuted ? L"MUTED" : L"MUTE" };
         bool act[2] = { false, curMuted };
         for (int i = 0; i < 2; i++) {
@@ -5435,11 +5417,11 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if (PtInRect(&appR[i], pt)) { SelectDockApp(i); return 0; }
         }
         RECT br[2]; WaBtnRectsLocal(h, br);
-        if (PtInRect(&br[0], pt)) { if (g.dockBrowsers[g.dockActive]) g.dockBrowsers[g.dockActive]->Reload(); }
+        if (PtInRect(&br[0], pt)) { if (g.dockBrowsers[g.dockState.active]) g.dockBrowsers[g.dockState.active]->Reload(); }
         else if (PtInRect(&br[1], pt)) {
-            int i = g.dockActive;
-            g.dockMuted[i] = !g.dockMuted[i];
-            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->SetAudioMuted(g.dockMuted[i]);
+            int i = g.dockState.active;
+            const bool muted = dock::ToggleMuteActive(g.dockState);
+            if (g.dockBrowsers[i]) g.dockBrowsers[i]->GetHost()->SetAudioMuted(muted);
             InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
@@ -5464,26 +5446,23 @@ static LRESULT CALLBACK WaGripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     if (msg == WM_LBUTTONDOWN) {
-        g.dockDragging = true;
+        g.dockState.dragging = true;
         SetCapture(hwnd);
         return 0;
     }
-    if (msg == WM_MOUSEMOVE && g.dockDragging) {
+    if (msg == WM_MOUSEMOVE && g.dockState.dragging) {
         POINT pt; GetCursorPos(&pt); ScreenToClient(g.hwnd, &pt);
         RECT c = ChromeRect();
         int maxW = std::max(300, (int)std::lround(((c.right - c.left) - S(120)) * 96.0 / std::max(96U, g.dpi)));
         int newDip = (int)std::lround((pt.x - c.left) * 96.0 / std::max(96U, g.dpi));
         newDip = std::max(300, std::min(std::min(900, maxW), newDip));
-        if (newDip != g.dockWidthDip) {
-            g.dockWidthDip = newDip;
-            Layout();
-        }
+        if (dock::DragTo(g.dockState, newDip)) Layout();
         return 0;
     }
-    if (msg == WM_LBUTTONUP && g.dockDragging) {
-        g.dockDragging = false;
+    if (msg == WM_LBUTTONUP && g.dockState.dragging) {
+        g.dockState.dragging = false;
         ReleaseCapture();
-        settings::SetNumber(Setting::DockWidth, g.dockWidthDip);
+        settings::SetNumber(Setting::DockWidth, g.dockState.widthDip);
         return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -5683,7 +5662,7 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
     if (plan.netSpeed >= 0) SetNetSpeed(plan.netSpeed != 0);
     if (plan.selectDock >= 0) SelectDockApp(plan.selectDock);
     if (plan.dockWidth >= 0) {
-        g.dockWidthDip = plan.dockWidth;
+        g.dockState.widthDip = plan.dockWidth;
         Layout();
     }
     if (plan.bookmarksBarDirty) g.bmBarDirty = true;
@@ -5744,8 +5723,8 @@ static void LoadSettings() {
     settings::Load(storage, setup);
     sites::Load(storage, g.incognito, OnSitesChanged);
     ThemeRefresh();
-    g.dockWidthDip = settings::Number(Setting::DockWidth);   // dragging changes it before it is saved
-    g.dockActive = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
+    g.dockState.widthDip = settings::Number(Setting::DockWidth);   // dragging changes it before it is saved
+    g.dockState.active = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
 }
 
 // A change made on the settings page, already validated by RunApi(). Runs on the window thread.

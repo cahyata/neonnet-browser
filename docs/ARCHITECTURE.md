@@ -66,6 +66,8 @@ Inactive tabs are hidden (`ShowWindow(SW_HIDE)` and `WasHidden(true)`) so Chromi
 
 The rules behind those rectangles are in `src/geometry.h` / `geometry.cpp`, a module with no window, CEF or Win32 type: `geometry::Compute()` takes the client size, the DPI and the flags the layout reads (maximized, fullscreen, bookmarks bar, find bar, performance panel, dock, split view and its ratio, the dock width) and returns every rectangle (frame, chrome, chrome host, status, dock with its header, grip and page, content, panel, the two panes and the divider). `main.cpp` gathers the inputs from `g` and the settings and places the windows with `SetWindowPos`; the old helpers (`ChromeRect()`, `ContentRect()`, ...) are thin wrappers over one `Compute()` call, so their call sites did not change. `tests/geometry_test.cpp` pins every rule, including the small windows, where a part is empty rather than negative and the dock gives way so that the page keeps 200 DIP.
 
+The social dock's state and transitions (open, the shown app, the width, the unread counts, the mute, dragging) are in `src/dock.h` / `dock.cpp`, a module with no CEF and no window code. `main.cpp` keeps one `dock::State`, calls `dock::SetOpen()` or `dock::Select()`, and carries out the returned `dock::Plan` in its fixed order (header, browser, garbage collection, layout, background limit, focus, header repaint, state message); `tests/dock_test.cpp` checks every transition.
+
 ## The chrome UI and how it talks to the app
 
 The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a CEF browser of its own. Both directions:
