@@ -25,6 +25,12 @@
 #define APP_VERSION    L"1.11.2"
 #define APP_PUBLISHER  L"NeonNet"
 
+// Where NeonNet keeps its data and how it registers itself.
+#define APP_DIR_NAME   L"NeonNet"
+#define REG_KEY        L"Software\\NeonNet"
+#define UNINSTALL_KEY  L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NeonNet"
+#define SHORTCUT_NAME  L"NeonNet.lnk"
+
 // GitHub repository (owner/name) whose latest release the auto-updater checks.
 // Forks: change this to your own repository.
 #define UPDATE_REPO    L"cahyata/neonnet-browser"

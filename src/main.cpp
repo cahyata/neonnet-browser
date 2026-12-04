@@ -84,9 +84,12 @@
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
+#include "fastdl.h"
 #include "updater.h"
 #include "updfetch.h"
 #include "updstate.h"
+#include "updwin.h"
+#include "uninstall.h"
 #include "store.h"
 #include "perf.h"
 #include "perfpanel.h"
@@ -130,14 +133,10 @@ static const wchar_t* BOOKMARKS_PAGE = L"https://neonnet.ui/bookmarks.html";
 static const wchar_t* DOWNLOADS_PAGE = L"https://neonnet.ui/downloads.html";
 static const wchar_t* SETTINGS_PAGE = L"https://neonnet.ui/settings.html";
 static const wchar_t* EXTENSIONS_PAGE = L"https://neonnet.ui/extensions.html";
-static const wchar_t* APP_DIR_NAME = L"NeonNet";
-static const wchar_t* REG_KEY = L"Software\\NeonNet";
-static const wchar_t* UNINSTALL_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NeonNet";
-static const wchar_t* SHORTCUT_NAME = L"NeonNet.lnk";
 
 static const UINT WM_APP_CMD = WM_APP + 1;      // lParam = new std::wstring (chrome UI command)
 static const UINT WM_APP_OPEN = WM_APP + 2;     // lParam = new std::wstring (url from a 2nd instance)
-static const UINT WM_APP_UPDATE = WM_APP + 3;   // lParam = new UpdateMsg (from the updater thread)
+static const UINT WM_APP_UPDATE = WM_APP + 3;   // lParam = new updwin::Msg (from the updater thread)
 static const UINT WM_APP_API = WM_APP + 4;      // lParam = new std::function<void()>: an /api request to answer on this thread (WindowResource)
 static const UINT WM_APP_FINISH = WM_APP + 5;   // all browsers closed: destroy the window (posted, not called from OnBeforeClose)
 static const UINT WM_APP_DOWNLOAD = WM_APP + 6; // wParam = DlAction, lParam = download id (from the downloads page)
@@ -155,13 +154,6 @@ static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_N
 
 enum DlAction { DLA_CANCEL = 1, DLA_OPEN, DLA_SHOW, DLA_RETRY, DLA_ROOT_FOLDER };
 
-// What the updater thread reports (see "Auto update" below). The state itself is g.upd.
-enum class UpdEvent { Progress, Ready, Available, UpToDate, Failed };
-struct UpdateMsg {
-    UpdEvent event = UpdEvent::Failed;
-    int percent = 0;
-    std::wstring version, path, page, error;
-};
 enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
        MENU_VIEW_SOURCE, MENU_OPEN_IMAGE_TAB, MENU_OPEN_LINK_INCOGNITO, MENU_SEARCH_SELECTION, MENU_COPY_CLEAN_LINK };
 
@@ -3620,79 +3612,23 @@ static void OpenStartTabs() {
     else Follow(g.strip.Resume(plan.active >= 0 ? ids[plan.active] : 0));
 }
 
-static void PostUpdate(const UpdateMsg& m) {
-    auto* p = new UpdateMsg(m);
+static void PostUpdate(const updwin::Msg& m) {
+    auto* p = new updwin::Msg(m);
     if (!PostMessageW(g.hwnd, WM_APP_UPDATE, 0, (LPARAM)p)) delete p;
 }
 
-// The window's side of the update check (updfetch.h): WinHTTP, the file calls, the LastUpdateCheck
-// value, and the reports to the window. What to do with each answer is decided in updfetch::Run().
-class UpdateHost : public updfetch::Host {
-public:
-    bool GetText(const std::wstring& url, size_t maxBytes, std::string& body, unsigned long& status) override {
-        DWORD code = 0;
-        const bool ok = upd::HttpGet(url, &body, nullptr, maxBytes, nullptr, &g.updCancel, &code);
-        status = code;
-        return ok;
-    }
-    updfetch::Downloaded Download(const std::wstring& url, const std::wstring& partPath,
-                                  const std::function<void(unsigned long long, unsigned long long)>& progress,
-                                  unsigned long& status) override {
-        HANDLE f = CreateFileW(partPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (f == INVALID_HANDLE_VALUE) return updfetch::Downloaded::CannotCreate;
-        DWORD code = 0;
-        const bool ok = upd::HttpGet(url, nullptr, f, 0, progress, &g.updCancel, &code);
-        CloseHandle(f);
-        status = code;
-        return ok ? updfetch::Downloaded::Ok : updfetch::Downloaded::Failed;
-    }
-    bool Sha256(const std::wstring& path, std::string& hex) override { return upd::Sha256File(path, hex); }
-    // The installer ends with the footer build.ps1 appends to the setup stub and its payload.
-    bool HasPayloadFooter(const std::wstring& path) override {
-        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (f == INVALID_HANDLE_VALUE) return false;
-        LARGE_INTEGER size{}; GetFileSizeEx(f, &size);
-        char magic[8] = {}; DWORD rd = 0;
-        LARGE_INTEGER pos; pos.QuadPart = size.QuadPart - 8;
-        bool ok = size.QuadPart > 16 && SetFilePointerEx(f, pos, nullptr, FILE_BEGIN) && ReadFile(f, magic, 8, &rd, nullptr) && rd == 8;
-        CloseHandle(f);
-        return ok && memcmp(magic, "NEONPAK1", 8) == 0;
-    }
-    void EnsureDir(const std::wstring& dir) override { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); }
-    void Remove(const std::wstring& path) override { DeleteFileW(path.c_str()); }
-    bool Replace(const std::wstring& from, const std::wstring& to) override {
-        return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
-    }
-    void Checked(unsigned long long nowMs) override { RegSetBin(L"LastUpdateCheck", REG_QWORD, &nowMs, sizeof(nowMs)); }
-    unsigned long long NowMs() override { return ::NowMs(); }
-    void Progress(int percent, const std::wstring& version) override {
-        UpdateMsg m; m.event = UpdEvent::Progress; m.percent = percent; m.version = version;
-        PostUpdate(m);
-    }
-};
-
-// Runs on the updater thread: talks to the network and the disk through UpdateHost, reports back with PostUpdate().
-static void UpdateWorker(bool download) {
-    UpdateHost host;
-    updfetch::Config cfg;
-    cfg.repo = UPDATE_REPO;
-    cfg.currentVersion = APP_VERSION;
-    cfg.updatesDir = UpdatesDir();
-    const updfetch::Outcome o = updfetch::Run(host, cfg, download);
-    UpdateMsg m;
-    m.version = o.version; m.page = o.page; m.path = o.path; m.error = o.error;
-    switch (o.kind) {
-    case updfetch::Outcome::Kind::Failed: m.event = UpdEvent::Failed; break;
-    case updfetch::Outcome::Kind::UpToDate: m.event = UpdEvent::UpToDate; break;
-    case updfetch::Outcome::Kind::Available: m.event = UpdEvent::Available; break;
-    case updfetch::Outcome::Kind::Ready: m.event = UpdEvent::Ready; break;
-    }
-    PostUpdate(m);
-}
-
-static DWORD WINAPI UpdateThread(LPVOID arg) {
-    UpdateWorker((INT_PTR)arg == 1);   // 1: the installed copy downloads the update
-    return 0;
+// What one update check takes from the app (updwin::Env). The check's WinHTTP/file host and its
+// thread are in updwin.cpp; what to do with each answer is decided in updfetch::Run().
+static updwin::Env UpdEnv() {
+    updwin::Env e;
+    e.repo = UPDATE_REPO;
+    e.currentVersion = APP_VERSION;
+    e.updatesDir = UpdatesDir();
+    e.cancel = &g.updCancel;
+    e.checked = [](unsigned long long nowMs) { RegSetBin(L"LastUpdateCheck", REG_QWORD, &nowMs, sizeof(nowMs)); };
+    e.nowMs = [] { return NowMs(); };
+    e.report = [](const updwin::Msg& m) { PostUpdate(m); };
+    return e;
 }
 
 static void ShowToast(const std::wstring& text) { winui::ShowToast(UiEnv(), text); }
@@ -3727,7 +3663,7 @@ static void StartUpdateCheck(bool manual) {
     if (!started.startWorker) return;
     if (g.updThread) { WaitForSingleObject(g.updThread, 0); CloseHandle(g.updThread); g.updThread = nullptr; }
     // the installed copy downloads the update; any other copy only reports it
-    g.updThread = CreateThread(nullptr, 0, UpdateThread, (LPVOID)(INT_PTR)(IsInstalledCopy() ? 1 : 0), 0, nullptr);
+    g.updThread = updwin::Start(UpdEnv(), IsInstalledCopy());
     if (!g.updThread) ApplyUpdate(g.upd.StartFailed(L"Could not start update check."));
 }
 
@@ -3743,13 +3679,13 @@ static void WarnAboutUnreadableFiles() {
     ShowAlert(L"CANNOT READ " + what + L" - CHANGES THERE ARE NOT SAVED UNTIL RESTART");
 }
 
-static void OnUpdateMsg(const UpdateMsg& m) {
+static void OnUpdateMsg(const updwin::Msg& m) {
     switch (m.event) {
-    case UpdEvent::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
-    case UpdEvent::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
-    case UpdEvent::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
-    case UpdEvent::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
-    case UpdEvent::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
+    case updwin::Event::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
+    case updwin::Event::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
+    case updwin::Event::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
+    case updwin::Event::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
+    case updwin::Event::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
     }
 }
 
@@ -5774,126 +5710,23 @@ static std::wstring PromptSaveDownload(HWND hwnd, const std::wstring& initialDir
     return result;
 }
 
-// Adapters connecting dljobs::Jobs to CEF, PartFile, and the main window.
+// Adapters connecting dljobs::Jobs to CEF, PartFile and the main window live in fastdl.cpp.
+// This is what the fast transfer reports back to the running downloads.
 
-static CefRefPtr<CefRequest> FastRequest(const std::wstring& url, long long from, long long to) {
-    CefRefPtr<CefRequest> req = CefRequest::Create();
-    req->SetURL(url);
-    req->SetMethod("GET");
-    req->SetFlags(UR_FLAG_SKIP_CACHE | UR_FLAG_DISABLE_CACHE | UR_FLAG_ALLOW_STORED_CREDENTIALS);
-    CefRequest::HeaderMap hm;
-    hm.insert(std::make_pair("Range", "bytes=" + std::to_string(from) + "-" + std::to_string(to)));
-    hm.insert(std::make_pair("Accept", "*/*"));
-    req->SetHeaderMap(hm);
-    return req;
-}
-
-static CefRefPtr<CefRequestContext> FastContext() { return g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext(); }
-
-class FastProbeClient : public CefURLRequestClient {
+class FastDlReporter : public fastdl::Reporter {
 public:
-    explicit FastProbeClient(unsigned cefId) : cefId_(cefId) {}
-    void CheckResponse(CefRefPtr<CefURLRequest> request, bool fromComplete) {
-        CefRefPtr<FastProbeClient> self(this);
-        CefRefPtr<CefResponse> resp = request->GetResponse();
-        int status = resp ? resp->GetStatus() : 0;
-        std::wstring cr = resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring();
-        std::wstring rurl = resp ? resp->GetURL().ToWString() : std::wstring();
-        DlJobs().OnProbeResponse(cefId_, status, cr, rurl, fromComplete);
+    void OnProbeResponse(unsigned cefId, int status, const std::wstring& contentRange,
+                         const std::wstring& finalUrl, bool fromComplete) override {
+        DlJobs().OnProbeResponse(cefId, status, contentRange, finalUrl, fromComplete);
     }
-    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override { CheckResponse(request, true); }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest> request, int64_t, int64_t) override { CheckResponse(request, false); }
-    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void*, size_t) override { CheckResponse(request, false); }
-    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
-        return false;
+    void OnPartData(unsigned cefId, int request, int status, const std::wstring& contentRange,
+                    const char* data, size_t length) override {
+        DlJobs().OnPartData(cefId, request, status, contentRange, data, length);
     }
-private:
-    unsigned cefId_;
-    IMPLEMENT_REFCOUNTING(FastProbeClient);
+    void OnPartDone(unsigned cefId, int request) override { DlJobs().OnPartDone(cefId, request); }
 };
 
-class CefProbeAdapter : public dljobs::Probe {
-public:
-    explicit CefProbeAdapter(CefRefPtr<CefURLRequest> req) : req_(std::move(req)) {}
-    void Cancel() override { if (req_) { req_->Cancel(); req_ = nullptr; } }
-private:
-    CefRefPtr<CefURLRequest> req_;
-};
-
-// The network of a transfer: one CEF request per part, in the context the pages use.
-class FastNetwork : public downloads::Network {
-public:
-    // The requests in flight, by number. A client sees them only as long as the network lives: CEF
-    // reports a canceled request later, when its download may be gone.
-    using Open = std::map<int, CefRefPtr<CefURLRequest>>;
-    FastNetwork(unsigned cefId, std::wstring url) : cefId_(cefId), url_(std::move(url)) {}
-    int Request(long long from, long long to) override;
-    void Cancel(int request) override {
-        auto it = open_->find(request);
-        if (it == open_->end()) return;
-        CefRefPtr<CefURLRequest> r = it->second;
-        open_->erase(it);
-        r->Cancel();
-    }
-private:
-    unsigned cefId_;
-    std::wstring url_;
-    std::shared_ptr<Open> open_ = std::make_shared<Open>();
-    int last_ = 0;
-};
-
-// Hands what one request of a transfer receives on to it.
-class FastPartClient : public CefURLRequestClient {
-public:
-    FastPartClient(std::weak_ptr<FastNetwork::Open> open, unsigned cefId, int request)
-        : open_(std::move(open)), cefId_(cefId), request_(request) {}
-    void OnRequestComplete(CefRefPtr<CefURLRequest>) override {
-        CefRefPtr<FastPartClient> self(this);   // forgetting the request may drop the last reference
-        if (auto open = open_.lock()) open->erase(request_);
-        DlJobs().OnPartDone(cefId_, request_);
-    }
-    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
-    void OnDownloadData(CefRefPtr<CefURLRequest> request, const void* data, size_t length) override {
-        CefRefPtr<FastPartClient> self(this);
-        CefRefPtr<CefResponse> resp = request->GetResponse();
-        DlJobs().OnPartData(cefId_, request_, resp ? resp->GetStatus() : 0,
-                            resp ? resp->GetHeaderByName("Content-Range").ToWString() : std::wstring(),
-                            static_cast<const char*>(data), length);
-    }
-    bool GetAuthCredentials(bool, const CefString&, int, const CefString&, const CefString&, CefRefPtr<CefAuthCallback>) override {
-        return false;
-    }
-private:
-    std::weak_ptr<FastNetwork::Open> open_;
-    unsigned cefId_;
-    int request_;
-    IMPLEMENT_REFCOUNTING(FastPartClient);
-};
-
-int FastNetwork::Request(long long from, long long to) {
-    const int id = ++last_;
-    CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url_, from, to),
-                                                       new FastPartClient(open_, cefId_, id), FastContext());
-    if (!r) return 0;
-    (*open_)[id] = r;
-    return id;
-}
-
-class WinDiskHandle : public dljobs::DiskHandle {
-public:
-    WinDiskHandle(unsigned cefId, const std::wstring& targetPath)
-        : file_(targetPath,
-                [cefId] { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, 4, (LPARAM)cefId); },
-                [cefId](bool inPlace) { if (g.hwnd) PostMessageW(g.hwnd, WM_APP_FASTDL, inPlace ? 3 : 4, (LPARAM)cefId); }) {}
-    void Write(long long offset, std::vector<char> data) override { file_.Write(offset, std::move(data)); }
-    void Finish() override { file_.Finish(); }
-    void Abort() override { file_.Abort(); }
-    bool Wait() override { return file_.Wait(); }
-private:
-    downloads::PartFile file_;
-};
+static FastDlReporter g_dlReporter;
 
 struct SavePromptReq {
     unsigned cefId = 0;
@@ -5904,87 +5737,39 @@ static std::wstring MediaDir(bool create);
 static std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime);
 static bool OpenTempMedia(const std::wstring& path);
 
-class WinJobsHost : public dljobs::Host {
-public:
-    uint64_t NowMs() override { return GetTickCount64(); }
-    bool AskDownload() override { return On(Setting::AskDownload); }
-    void FastSettings(bool& enabled, int& connections) override {
-        enabled = On(Setting::FastDownload);
-        connections = settings::Number(Setting::FastConnections);
-    }
-    bool IsInternalUrl(const std::wstring& url) override {
-        std::wstring low = url;
-        for (auto& c : low) c = (wchar_t)towlower(c);
-        return low.rfind(UI_HOST, 0) == 0 || low.rfind(CHROME_UI_HOST, 0) == 0;
-    }
-    std::wstring DefaultSavePath(const std::wstring& cleanName, const std::wstring& mime) override {
-        return DownloadTarget(cleanName, mime);
-    }
-    std::wstring TempMediaPath(const std::wstring& name, const std::wstring& mime) override {
-        return ::TempMediaPath(name, mime);
-    }
-    std::wstring MediaDir() override { return ::MediaDir(false); }
-    bool AskMedia(unsigned cefId, const std::wstring& url, const std::wstring& name,
-                  const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) override {
+// The app services the host takes (fastdl::Env): the window and settings are read when a
+// download runs, never here, so this may run before the window exists.
+static fastdl::Env DlEnv() {
+    fastdl::Env e;
+    e.window = [] { return g.hwnd; };
+    e.msgFastDl = WM_APP_FASTDL;
+    e.msgMedia = WM_APP_MEDIA;
+    e.timerTemp = TIMER_TEMP;
+    e.requestContext = [] { return g.reqCtx ? g.reqCtx : CefRequestContext::GetGlobalContext(); };
+    e.defaultSavePath = [](const std::wstring& name, const std::wstring& mime) { return DownloadTarget(name, mime); };
+    e.tempMediaPath = [](const std::wstring& name, const std::wstring& mime) { return TempMediaPath(name, mime); };
+    e.mediaDir = [] { return MediaDir(false); };
+    e.askMedia = [](unsigned cefId, const std::wstring& url, const std::wstring& name,
+                    const std::wstring& mime, std::unique_ptr<dljobs::BeforeCallback>& callback) {
         auto* ask = new MediaAsk{ std::move(callback), cefId, url, name, mime };
         if (g.hwnd && PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) return true;
         callback = std::move(ask->callback);
         delete ask;
         return false;
-    }
-    bool AskSavePath(unsigned cefId, const std::wstring& name, const std::wstring& mime) override {
+    };
+    e.askSavePath = [](unsigned cefId, const std::wstring& name, const std::wstring& mime) {
         auto* req = new SavePromptReq{ cefId, name, mime };
         if (g.hwnd && PostMessageW(g.hwnd, WM_APP_FASTDL, 2, (LPARAM)req)) return true;
         delete req;
         return false;
-    }
-    std::unique_ptr<dljobs::Probe> StartProbe(unsigned cefId, const std::wstring& url) override {
-        CefRefPtr<CefURLRequest> r = CefURLRequest::Create(FastRequest(url, 0, 0), new FastProbeClient(cefId), FastContext());
-        return r ? std::make_unique<CefProbeAdapter>(std::move(r)) : nullptr;
-    }
-    std::unique_ptr<downloads::Network> CreateNetwork(unsigned cefId, const std::wstring& url) override {
-        return std::make_unique<FastNetwork>(cefId, url);
-    }
-    std::unique_ptr<dljobs::DiskHandle> CreateDisk(unsigned cefId, const std::wstring& targetPath) override {
-        return std::make_unique<WinDiskHandle>(cefId, targetPath);
-    }
-    bool UpdateStore(unsigned cefId, const std::wstring& url, const std::wstring& path,
-                     const std::wstring& name, long long total, long long received,
-                     long long speed, dljobs::StoreState state, int connections,
-                     const std::wstring& category, const std::vector<int>* segs) override {
-        return store::DownloadUpdate(cefId, url, path, name, total, received, speed,
-                                     static_cast<int>(state), connections, category, segs);
-    }
-    void ScheduleSave() override { ::ScheduleSave(); }
-    void SaveNow() override { store::SaveIfDirty(); }
-    void NotifyUi(bool sendState) override {
-        if (sendState) SendState();
-        InvalidateStatus();
-    }
-    bool OpenMediaFile(const std::wstring& path) override { return OpenTempMedia(path); }
-    void DeleteTempFile(const std::wstring& path) override { DeleteFileW(path.c_str()); }
-    std::vector<std::wstring> ListTempFiles(const std::wstring& dir) override {
-        std::vector<std::wstring> out;
-        WIN32_FIND_DATAW fd;
-        HANDLE h = FindFirstFileW((dir + L"\\*").c_str(), &fd);
-        if (h != INVALID_HANDLE_VALUE) {
-            do {
-                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-                    out.push_back(dir + L"\\" + fd.cFileName);
-            } while (FindNextFileW(h, &fd));
-            FindClose(h);
-        }
-        return out;
-    }
-    bool TryDeleteTempFile(const std::wstring& path) override { return DeleteFileW(path.c_str()) != 0; }
-    void SetTempTimer(bool on) override {
-        if (!g.hwnd) return;
-        if (on) SetTimer(g.hwnd, TIMER_TEMP, 20000, nullptr);
-        else KillTimer(g.hwnd, TIMER_TEMP);
-    }
-};
+    };
+    e.scheduleSave = [] { ScheduleSave(); };
+    e.notifyUi = [](bool sendState) { if (sendState) SendState(); InvalidateStatus(); };
+    e.openMediaFile = [](const std::wstring& path) { return OpenTempMedia(path); };
+    return e;
+}
 
-static WinJobsHost g_dlHost;
+static fastdl::Host g_dlHost(DlEnv(), g_dlReporter);
 static dljobs::Jobs g_dlJobs(g_dlHost);
 static dljobs::Jobs& DlJobs() { return g_dlJobs; }
 
@@ -6240,7 +6025,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_SAVE) { KillTimer(hwnd, TIMER_SAVE); store::SaveIfDirty(); }
         else if (wp == TIMER_SESSION) { if (!g.closing) SaveSession(); else KillTimer(hwnd, TIMER_SESSION); }
         return 0;
-    case WM_APP_UPDATE: { std::unique_ptr<UpdateMsg> m((UpdateMsg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
+    case WM_APP_UPDATE: { std::unique_ptr<updwin::Msg> m((updwin::Msg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
     case WM_APP_API: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); (*job)(); return 0; }
     case WM_APP_DOWNLOAD: DoDownloadAction((int)wp, (long long)lp); return 0;
     case WM_APP_FASTDL: OnFastDlMsg(wp, lp); return 0;
@@ -6289,53 +6074,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 // ---------------------------------------------------------------------------
 // Uninstall (NeonNet.exe --uninstall)
 
-static bool IsElevated() {
-    HANDLE t = nullptr; TOKEN_ELEVATION e{}; DWORD n = 0; bool r = false;
-    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) {
-        r = GetTokenInformation(t, TokenElevation, &e, sizeof(e), &n) && e.TokenIsElevated;
-        CloseHandle(t);
-    }
-    return r;
-}
-
+// The removal itself is in uninstall.cpp; this says where this copy is and where it was installed.
 static int Uninstall() {
-    // An install for all users has to be removed with administrator rights: ask Windows for them and run again.
-    bool machine = IsMachineInstall();
-    if (machine && !IsElevated()) {
-        wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        SHELLEXECUTEINFOW sei{ sizeof(sei) };
-        sei.lpVerb = L"runas"; sei.lpFile = exe; sei.lpParameters = L"--uninstall"; sei.nShow = SW_SHOWNORMAL;
-        if (!ShellExecuteExW(&sei)) MessageBoxW(nullptr, L"NeonNet is installed for all users. Removing it needs administrator rights.", L"NeonNet uninstall", MB_OK | MB_ICONWARNING);
-        return 0;
-    }
-    if (MessageBoxW(nullptr, L"Uninstall NeonNet from this computer?", L"NeonNet uninstall",
-                    MB_YESNO | MB_ICONQUESTION) != IDYES) return 0;
-    bool wipe = MessageBoxW(nullptr, machine ? L"Also delete your own browsing data (history, cookies, saved logins)?\nOther users of this computer keep theirs."
-                                             : L"Also delete browsing data (history, cookies, saved logins)?",
-                            L"NeonNet uninstall", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) == IDYES;
-    std::wstring installDir = RegisteredInstallDir(machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER);
-    if (installDir.empty()) installDir = KnownFolder(FOLDERID_LocalAppData) + L"\\Programs\\" + APP_DIR_NAME;
-    DeleteFileW((KnownFolder(machine ? FOLDERID_CommonPrograms : FOLDERID_Programs) + L"\\" + SHORTCUT_NAME).c_str());
-    DeleteFileW((KnownFolder(machine ? FOLDERID_PublicDesktop : FOLDERID_Desktop) + L"\\" + SHORTCUT_NAME).c_str());
-    if (machine) { RegDeleteTreeW(HKEY_LOCAL_MACHINE, UNINSTALL_KEY); browserreg::Unregister(HKEY_LOCAL_MACHINE); }
-    RegDeleteTreeW(HKEY_CURRENT_USER, UNINSTALL_KEY);
-    browserreg::Unregister(HKEY_CURRENT_USER);   // the browser entry this user may have added from the settings page
-    RegDeleteTreeW(HKEY_CURRENT_USER, REG_KEY);
-
-    std::wstring local = KnownFolder(FOLDERID_LocalAppData);
-    std::wstring self = SelfDir();
-    std::wstring script = L"/c timeout /t 3 /nobreak >nul";
-    if (SameDir(self, installDir) && installDir.size() > 12) script += L" & rmdir /s /q \"" + installDir + L"\"";
-    script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\\Updates\"";
-    if (wipe) script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\"";
-    // Tell the user first: the folder cannot be deleted while this program is still running, and the cleanup
-    // below only waits a few seconds, so it must start after the message was dismissed.
-    MessageBoxW(nullptr, L"NeonNet has been removed.", L"NeonNet uninstall", MB_OK | MB_ICONINFORMATION);
-    if (script.find(L"rmdir") != std::wstring::npos) {
-        wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
-        ShellExecuteW(nullptr, L"open", (std::wstring(sys) + L"\\cmd.exe").c_str(), script.c_str(), sys, SW_HIDE);
-    }
-    return 0;
+    uninstall::Env e;
+    e.machine = IsMachineInstall();
+    e.selfDir = SelfDir();
+    e.installDir = RegisteredInstallDir(e.machine ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER);
+    e.localAppData = KnownFolder(FOLDERID_LocalAppData);
+    return uninstall::Run(e);
 }
 
 static void EnableDarkMenus() {
@@ -6351,17 +6097,6 @@ static void EnableDarkMenus() {
 
 // ---------------------------------------------------------------------------
 // Entry point (browser process and all sub-processes)
-
-// Delete a folder and everything in it (best effort; files still in use are left for the next start).
-static void PurgeDir(const std::wstring& dir) {
-    if (dir.size() < 20) return;   // never a drive root or a short path by mistake
-    std::wstring from = dir; from.push_back(L'\0');
-    SHFILEOPSTRUCTW op{};
-    op.wFunc = FO_DELETE;
-    op.pFrom = from.c_str();
-    op.fFlags = FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
-    SHFileOperationW(&op);
-}
 
 static std::wstring IncognitoDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Incognito"; }
 
@@ -6407,7 +6142,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
             DWORD pid = (DWORD)_wtoi(at + wcslen(key));
             if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid)) { WaitForSingleObject(h, 60000); CloseHandle(h); }
             for (int i = 0; i < 10; i++) {   // the engine's own processes may need a moment to let go of files
-                PurgeDir(IncognitoDir());
+                uninstall::PurgeDir(IncognitoDir());
                 if (GetFileAttributesW(IncognitoDir().c_str()) == INVALID_FILE_ATTRIBUTES) break;
                 Sleep(1000);
             }
@@ -6512,7 +6247,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
         // incognito window is handed to the running one as a new tab.
         CefString(&settings.root_cache_path) = incogDir;
         CefString(&settings.cache_path) = L"";
-        if (incogOwner) PurgeDir(incogDir);   // left over from a crash
+        if (incogOwner) uninstall::PurgeDir(incogDir);   // left over from a crash
     }
     // Must stay off: with session cookies persisted CEF switches Chromium to "restore last
     // session" and re-opens old tabs as stray Chrome-style windows on every start.
@@ -6562,7 +6297,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     UpdateShutdown();
     if (incogOwner) StartIncognitoCleanup();   // the whole incognito session goes with the window
     CefShutdown();
-    if (incogOwner) PurgeDir(incogDir);        // normally never reached, see StartIncognitoCleanup()
+    if (incogOwner) uninstall::PurgeDir(incogDir);        // normally never reached, see StartIncognitoCleanup()
     if (incogMutex) CloseHandle(incogMutex);
     if (instMutex) CloseHandle(instMutex);
     if (g.font) DeleteObject(g.font);

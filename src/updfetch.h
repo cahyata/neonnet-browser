@@ -6,7 +6,7 @@
 // the release is newer, and in download mode fetches the checksum and the installer, verifies both,
 // and stores the installer under its final name. Every error message the user can see is decided here.
 //
-// Nothing in this module calls a Windows, CEF or registry function, or the network: main.cpp supplies
+// Nothing in this module calls a Windows, CEF or registry function, or the network: updwin.cpp supplies
 // a Host (WinHTTP, files, the LastUpdateCheck value, the reports to the window) and takes an Outcome
 // back. The parsers are upd::ParseLatest() and upd::ParseShaFile() in updater.h, which are pure as
 // well. tests/updfetch_test.cpp runs the whole sequence against a fake Host.
