@@ -71,6 +71,7 @@
 #include "webrules.h"
 #include "commands.h"
 #include "chromestate.h"
+#include "settingspage.h"
 #include "tabs.h"
 #include "sleep.h"
 #include "clearing.h"
@@ -3202,46 +3203,29 @@ static bool ProxyDelete(int id) { return Proxy().RemoveProfile(id); }
 
 // Settings, and what else the settings page shows. Runs on the IO thread.
 static std::string SettingsJson() {
-    auto b = [](bool v) { return v ? "true" : "false"; };
     const engines::Engine chosen = engines::Current();
-    std::string o = "{\"searchUrl\":" + JsonUtf8(chosen.url) + ",\"search\":" + JsonUtf8(chosen.id) + ",\"engines\":" + engines::Json(true);
-    std::wstring chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
-                            std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
-    size_t scriptTotal = 0, scriptEnabled = 0;
-    userscripts::Counts(scriptTotal, scriptEnabled);
-    updstate::Snapshot us;
-    { std::lock_guard<std::mutex> lk(g_updMu); us = g_updSnap; }
-    o += std::string(",\"incognito\":") + b(g.incognito) + ",\"installed\":" + b(IsInstalledCopy()) +
-         ",\"updState\":\"" + updstate::StateName(us.state) + "\",\"updPercent\":" + std::to_string(us.percent) + ",\"updVersion\":" + JsonUtf8(us.version) +
-         ",\"updResult\":" + JsonUtf8(updstate::ResultName(us.result)) + ",\"updError\":" + JsonUtf8(us.error) +
-         ",\"defaultBrowser\":" + b(browserreg::IsDefault()) + ",\"strippedCount\":" + std::to_string(g.strippedCount.load()) +
-         ",\"passwordCount\":" + std::to_string(passwords::Count()) + ",\"blocked\":" + std::to_string(g.blockedCount.load()) +
-         ",\"scriptTotal\":" + std::to_string(scriptTotal) + ",\"scriptEnabled\":" + std::to_string(scriptEnabled) +
-         ",\"downloadDir\":" + JsonUtf8(DownloadBaseDir(false)) + ",";
-    settings::AppendJson(o);
-    o += ",\"dohProviders\":[";
-    for (int i = 0; i < DOH_PROVIDER_COUNT; i++) {
-        if (i) o += ",";
-        o += "{\"id\":" + JsonUtf8(DOH_PROVIDERS[i].id) + ",\"name\":" + JsonUtf8(DOH_PROVIDERS[i].name) + ",\"tmpl\":" + JsonUtf8(DOH_PROVIDERS[i].tmpl) + "}";
-    }
-    o += "],\"accentPresets\":[";
-    for (int i = 0; i < THEME_PRESET_COUNT; i++) {
-        if (i) o += ",";
-        o += "{\"id\":" + JsonUtf8(THEME_PRESETS[i].id) + ",\"name\":" + JsonUtf8(THEME_PRESETS[i].name) +
-             ",\"pink\":" + JsonUtf8(THEME_PRESETS[i].pink) + ",\"cyan\":" + JsonUtf8(THEME_PRESETS[i].cyan) + "}";
-    }
-    auto exceptions = [&](const char* name, sites::List list) {
-        o += std::string("],\"") + name + "\":[";
-        bool first = true;
-        for (const auto& h : sites::Entries(list)) { if (!first) o += ","; first = false; o += JsonUtf8(h); }
-    };
-    exceptions("adsExempt", sites::List::Ads);
-    exceptions("trackersExempt", sites::List::Trackers);
-    exceptions("cookie3pExempt", sites::List::ThirdPartyCookies);
-    exceptions("darkExempt", sites::List::ForceDark);
-    o += "],\"version\":" + JsonUtf8(APP_VERSION) +
-         ",\"chromium\":" + JsonUtf8(chromium) + "}";
-    return o;
+    settingspage::View v;
+    v.searchUrl = chosen.url;
+    v.searchId = chosen.id;
+    v.enginesJson = engines::Json(true);
+    v.chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
+                 std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
+    userscripts::Counts(v.scriptTotal, v.scriptEnabled);
+    { std::lock_guard<std::mutex> lk(g_updMu); v.upd = g_updSnap; }
+    v.incognito = g.incognito;
+    v.installed = IsInstalledCopy();
+    v.defaultBrowser = browserreg::IsDefault();
+    v.strippedCount = g.strippedCount.load();
+    v.passwordCount = (int)passwords::Count();
+    v.blockedCount = g.blockedCount.load();
+    v.downloadDir = DownloadBaseDir(false);
+    settings::AppendJson(v.settingsFragment);
+    v.adsExempt = sites::Entries(sites::List::Ads);
+    v.trackersExempt = sites::Entries(sites::List::Trackers);
+    v.cookie3pExempt = sites::Entries(sites::List::ThirdPartyCookies);
+    v.darkExempt = sites::Entries(sites::List::ForceDark);
+    v.version = APP_VERSION;
+    return settingspage::Build(v);
 }
 
 static void ApplySetting(const std::wstring& key, const std::wstring& val);

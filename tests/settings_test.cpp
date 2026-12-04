@@ -255,6 +255,7 @@ void PopupsTests();    // popups_test.cpp
 void UserRulesTests();   // usrules_test.cpp
 void ChromeStateTests(); // chromestate_test.cpp
 void GeometryTests();    // geometry_test.cpp
+void SettingsPageTests(); // settingspage_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -303,6 +304,7 @@ int main() {
     UserRulesTests();
     ChromeStateTests();
     GeometryTests();
+    SettingsPageTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
