@@ -269,6 +269,7 @@ struct App {
     double splitRatio = 0.5;        // split view: the left pane's share of the width
     bool splitDragging = false;
     int dropX0 = 0, dropX1 = 0, dropY0 = 0;       // extent of dropdown/palette, CSS px (0 = default)
+    int dropCut = 0;                // size of the cut corners of that popup, CSS px (0 = square)
     int dropNeed = 0;               // address bar suggestions open: toolbar height needed, CSS px (0 = closed)
     bool fsUser = false, fsElement = false, fullscreen = false;
     WINDOWPLACEMENT fsPrev{ sizeof(WINDOWPLACEMENT) };
@@ -729,7 +730,17 @@ static void UpdateChromeRegion() {
         if (g.dropX1 > g.dropX0) {
             HRGN a = CreateRectRgn(0, 0, w, navH);
             int y0 = (g.dropY0 > 0) ? std::max(navH, S(g.dropY0)) : navH;
-            HRGN b = CreateRectRgn(std::max(0, S(g.dropX0)), y0, std::min(w, S(g.dropX1)), dropH);
+            int bx0 = std::max(0, S(g.dropX0)), bx1 = std::min(w, S(g.dropX1));
+            HRGN b;
+            if (g.dropCut > 0 && bx1 - bx0 > 2 * S(g.dropCut) && dropH - y0 > 2 * S(g.dropCut)) {
+                // the popup has cut corners (top right, bottom left): leave them out of the window,
+                // or the toolbar's own background shows there as a square
+                int c = S(g.dropCut);
+                POINT pts[6] = { {bx0, y0}, {bx1 - c, y0}, {bx1, y0 + c}, {bx1, dropH}, {bx0 + c, dropH}, {bx0, dropH - c} };
+                b = CreatePolygonRgn(pts, 6, WINDING);
+            } else {
+                b = CreateRectRgn(bx0, y0, bx1, dropH);
+            }
             CombineRgn(a, a, b, RGN_OR);
             DeleteObject(b);
             SetWindowRgn(cw, a, TRUE);
@@ -2358,7 +2369,7 @@ public:
     void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
         if (g.extPopup && !g.openingExtPopup && !IsExtPopup(browser)) ExtPopupEvent(extpopup::Event::ClickOutside);
         if (!IsChrome(browser) && g.dropNeed > 0) {
-            g.dropNeed = 0; g.dropX0 = 0; g.dropX1 = 0; g.dropY0 = 0;
+            g.dropNeed = 0; g.dropX0 = 0; g.dropX1 = 0; g.dropY0 = 0; g.dropCut = 0;
             UpdateChromeRegion();
             RunInChrome(L"window.__nn&&window.__nn({type:'closeDrops'})");
         }
@@ -4907,8 +4918,8 @@ static void OnChromeCommand(const std::wstring& msg) {
     else if (cmd == L"home") ExecCmd(Cmd::Home);
     else if (cmd == L"dropdown") {
         // address bar suggestions / palette: the toolbar height they need (CSS px, 0 = closed)
-        // arguments: bottom, then optionally x0, x1, y0
-        int n = std::max(0, std::min(_wtoi(arg.c_str()), 2400)), x0 = 0, x1 = 0, y0 = 0;
+        // arguments: bottom, then optionally x0, x1, y0, cut (corner size of a cut-corner popup)
+        int n = std::max(0, std::min(_wtoi(arg.c_str()), 2400)), x0 = 0, x1 = 0, y0 = 0, cut = 0;
         size_t p1 = arg.find(L'\n');
         if (p1 != std::wstring::npos) {
             size_t p2 = arg.find(L'\n', p1 + 1);
@@ -4916,12 +4927,16 @@ static void OnChromeCommand(const std::wstring& msg) {
             if (p2 != std::wstring::npos) {
                 size_t p3 = arg.find(L'\n', p2 + 1);
                 x1 = std::max(0, _wtoi(arg.c_str() + p2 + 1));
-                if (p3 != std::wstring::npos) y0 = std::max(0, _wtoi(arg.c_str() + p3 + 1));
+                if (p3 != std::wstring::npos) {
+                    size_t p4 = arg.find(L'\n', p3 + 1);
+                    y0 = std::max(0, _wtoi(arg.c_str() + p3 + 1));
+                    if (p4 != std::wstring::npos) cut = std::max(0, std::min(_wtoi(arg.c_str() + p4 + 1), 40));
+                }
             }
         }
-        if (n == 0) x0 = x1 = y0 = 0;
-        if (n != g.dropNeed || x0 != g.dropX0 || x1 != g.dropX1 || y0 != g.dropY0) {
-            g.dropNeed = n; g.dropX0 = x0; g.dropX1 = x1; g.dropY0 = y0;
+        if (n == 0) x0 = x1 = y0 = cut = 0;
+        if (n != g.dropNeed || x0 != g.dropX0 || x1 != g.dropX1 || y0 != g.dropY0 || cut != g.dropCut) {
+            g.dropNeed = n; g.dropX0 = x0; g.dropX1 = x1; g.dropY0 = y0; g.dropCut = cut;
             UpdateChromeRegion();
         }
     }

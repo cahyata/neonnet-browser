@@ -509,7 +509,7 @@ const send = (...a) => {
   queue = queue.then(() => fetch(u, {cache: 'no-store'})).catch(() => {});
 };
 let dropRaf = 0, dropTmr = 0, dropShown = false;
-function syncDrop(need, x0, x1, y0){
+function syncDrop(need, x0, x1, y0, cut){
   cancelAnimationFrame(dropRaf); clearTimeout(dropTmr);
   if(!need){ dropShown = false; send('dropdown', 0); return; }
   let fired = false;
@@ -518,7 +518,8 @@ function syncDrop(need, x0, x1, y0){
     fired = true;
     cancelAnimationFrame(dropRaf); clearTimeout(dropTmr);
     dropShown = true;
-    if(x0 !== undefined && x1 !== undefined && y0 !== undefined) send('dropdown', need, x0, x1, y0);
+    if(cut !== undefined) send('dropdown', need, x0, x1, y0, cut);
+    else if(x0 !== undefined && x1 !== undefined && y0 !== undefined) send('dropdown', need, x0, x1, y0);
     else if(x0 !== undefined && x1 !== undefined) send('dropdown', need, x0, x1);
     else send('dropdown', need);
   };
@@ -2152,10 +2153,11 @@ function layoutPal(){
   const top = Math.min(maxTop, Math.max(barBottom + 28, Math.round((window.innerHeight - Math.max(palH, 340)) / 2)));
   pal.style.top = top + 'px';
   const rect = pal.getBoundingClientRect();
-  const need = Math.ceil(rect.bottom) + 4;
+  const need = Math.ceil(rect.bottom);
   if(need !== palNeed || top !== palTop){
     palNeed = need; palTop = top;
-    syncDrop(need, Math.floor(rect.left) - 2, Math.ceil(rect.right) + 2, Math.floor(rect.top) - 2);
+    // exactly the palette's box, with its 12px cut corners (see #pal clip-path): the host cuts the window to that shape
+    syncDrop(need, Math.floor(rect.left), Math.ceil(rect.right), Math.floor(rect.top), 12);
   }
 }
 
