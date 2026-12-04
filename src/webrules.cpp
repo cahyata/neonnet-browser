@@ -105,6 +105,13 @@ bool IsWeb(const std::wstring& address) {
     return address.rfind(L"http://", 0) == 0 || address.rfind(L"https://", 0) == 0;
 }
 
+// Scheme and host, without the path: what a tab compares to know when its icon is out of date.
+std::wstring SchemeHost(const std::wstring& u) {
+    const size_t s = u.find(L"://");
+    const size_t e = s == std::wstring::npos ? s : u.find(L'/', s + 3);
+    return u.substr(0, e);
+}
+
 bool IsTrackingParam(const std::wstring& k, const std::wstring& host) {
     static const wchar_t* prefixes[] = { L"utm_", L"mc_", L"hsa_", L"_hs", L"pk_" };
     for (auto* p : prefixes) if (k.rfind(p, 0) == 0) return true;
@@ -244,6 +251,34 @@ Redirect CheckNavigation(const Navigation& navigation, const std::set<std::wstri
     tab.from_ = url;
     tab.to_ = L"https://" + url.substr(7);
     return { tab.to_ };
+}
+
+LoadFailure OnLoadFailure(HttpsUpgrade& tab, const std::wstring& url, bool certError) {
+    LoadFailure f;
+    if (tab.Failed(url, f.shown)) {
+        // HTTPS-only mode: the secure address did not work, so ask before using plain http
+        f.kind = LoadFailure::HttpsWarning;
+        f.warnedKey = L"http|" + sites::HostOf(f.shown);
+    } else if (certError) {
+        f.kind = LoadFailure::CertWarning;
+        f.warnedKey = L"cert|" + sites::HostPortKey(url);
+        f.shown = url;
+    } else {
+        f.shown = url;
+    }
+    return f;
+}
+
+AddressVisit AddressChanged(const std::wstring& from, const std::wstring& to, bool errorPending,
+                            const std::wstring& errorUrl) {
+    AddressVisit v;
+    v.clearIcon = SchemeHost(from) != SchemeHost(to);
+    // The failure page is a load like any other: the failure survives that one address change and
+    // ends at the next, so its address can be kept off the history the whole time it is shown.
+    v.errorPending = false;
+    v.errorUrl = errorPending ? errorUrl : std::wstring();
+    v.recordVisit = v.errorUrl.empty();
+    return v;
 }
 
 }  // namespace webrules

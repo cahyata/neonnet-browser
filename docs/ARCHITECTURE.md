@@ -299,7 +299,7 @@ HTTPS-only mode (setting `HttpsOnly`): `OnBeforeBrowse()` asks `webrules::CheckN
 
 ## Web requests
 
-`src/webrules.h` / `webrules.cpp` decide what NeonNet does with the requests of a tab: the block list, which of ads and trackers a listed host is, trimming the referrer, tracking parameters and HTTPS-only mode. The module has no CEF and no window code; the handlers in `main.cpp` say what they know, ask once and carry the answer out. Hosts, sites and site exceptions come from `sites`. `tests/webrules_test.cpp` checks the rules with a small block list of its own.
+`src/webrules.h` / `webrules.cpp` decide what NeonNet does with the requests of a tab: the block list, which of ads and trackers a listed host is, trimming the referrer, tracking parameters and HTTPS-only mode. They also say what a failed load shows and remembers, and what a tab does with a new address. The module has no CEF and no window code; the handlers in `main.cpp` say what they know, ask once and carry the answer out. Hosts, sites and site exceptions come from `sites`. `tests/webrules_test.cpp` checks the rules with a small block list of its own.
 
 | Function | Asked by | Answer | Thread |
 |---|---|---|---|

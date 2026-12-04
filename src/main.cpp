@@ -2554,19 +2554,18 @@ public:
     }
     void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override {
         if (!frame->IsMain()) return;
-        if (Tab* t = TabOf(browser)) {
-            // a page on another site brings its own icon; until it arrives the tab shows none
-            auto site = [](const std::wstring& u) { size_t s = u.find(L"://"); size_t e = s == std::wstring::npos ? s : u.find(L'/', s + 3); return u.substr(0, e); };
-            if (site(url.ToWString()) != site(t->url)) t->icon.clear();
-            t->url = url.ToWString();
-            t->readerMode = false;
-            if (t->errorPending) t->errorPending = false;
-            else t->errorUrl.clear();
-            if (t->errorUrl.empty()) {
-                t->histId = store::Visit(t->histId, t->url);
-                if (t->histId) ScheduleSave();
-            }
-            SendState();
+        Tab* t = TabOf(browser);
+        if (!t) return;
+        const std::wstring to = url.ToWString();
+        const webrules::AddressVisit v = webrules::AddressChanged(t->url, to, t->errorPending, t->errorUrl);
+        if (v.clearIcon) t->icon.clear();
+        t->url = to;
+        t->readerMode = false;
+        t->errorPending = v.errorPending;
+        t->errorUrl = v.errorUrl;
+        if (v.recordVisit) {
+            t->histId = store::Visit(t->histId, t->url);
+            if (t->histId) ScheduleSave();
         }
     }
     void OnStatusMessage(CefRefPtr<CefBrowser> browser, const CefString& value) override {
@@ -2579,6 +2578,7 @@ public:
         g.fsElement = fullscreen;
         UpdateFullscreen();
     }
+        SendState();
 
     // --- load ---
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool isLoading, bool canGoBack, bool canGoForward) override {
@@ -2640,20 +2640,15 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (!t) return;
         std::wstring url = failedUrl.ToWString();
         if (url.rfind(UI_HOST, 0) == 0 || url.rfind(L"data:", 0) == 0) return;
-        std::wstring shown = url, page;
-        if (t->upgrade.Failed(url, shown)) {
-            // HTTPS-only mode: the secure address did not work, so ask before using plain http
-            g.warned.insert(L"http|" + sites::HostOf(shown));
-            page = WarningPageUrl(L"https", shown, (int)errorCode);
-        } else if (IsCertError((int)errorCode)) {
-            g.warned.insert(L"cert|" + HostPortKey(url));
-            page = WarningPageUrl(L"cert", url, (int)errorCode);
-        } else page = ErrorPageUrl(url, (int)errorCode);
-        t->errorUrl = shown;
+        const webrules::LoadFailure failure = webrules::OnLoadFailure(t->upgrade, url, IsCertError((int)errorCode));
+        if (!failure.warnedKey.empty()) g.warned.insert(failure.warnedKey);
+        t->errorUrl = failure.shown;
         t->errorPending = true;
-        store::Forget(t->histId, shown);   // failed loads stay out of the history
+        store::Forget(t->histId, failure.shown);   // failed loads stay out of the history
         t->histId = 0;
-        frame->LoadURL(page);
+        if (failure.kind == webrules::LoadFailure::Error) frame->LoadURL(ErrorPageUrl(failure.shown, (int)errorCode));
+        else frame->LoadURL(WarningPageUrl(failure.kind == webrules::LoadFailure::CertWarning ? L"cert" : L"https",
+                                           failure.shown, (int)errorCode));
     }
 
     // --- certificates and HTTPS-only mode ---

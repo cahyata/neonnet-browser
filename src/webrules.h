@@ -98,4 +98,31 @@ private:
 // thread is the one `plainHosts` and `tab` belong to.
 Redirect CheckNavigation(const Navigation& navigation, const std::set<std::wstring>& plainHosts, HttpsUpgrade& tab);
 
+// ---- a page that failed to load
+
+// What a failed main frame load shows, and what the tab remembers about it.
+struct LoadFailure {
+    enum Kind { Error, HttpsWarning, CertWarning };
+    Kind kind = Error;
+    std::wstring warnedKey;   // the tab's "do not ask again" key: "http|" + host, "cert|" + host:port; empty for none
+    std::wstring shown;       // the address the page is about; the tab keeps it as its errorUrl
+};
+
+// `certError` says the code is a certificate error (the caller knows CEF's codes). An HTTPS-only
+// attempt that failed comes first: it explains the failure better than the certificate would.
+LoadFailure OnLoadFailure(HttpsUpgrade& tab, const std::wstring& url, bool certError);
+
+// ---- a tab that moved to another address
+
+// What the tab should do with a new address, and the failure it should still remember.
+struct AddressVisit {
+    bool clearIcon = false;     // another site: the old icon does not belong to this page
+    bool recordVisit = false;   // the address goes into the history (the failure page does not)
+    bool errorPending = false;  // the failure survives the page that shows it, and ends after that
+    std::wstring errorUrl;      // what it was about; empty once it has ended
+};
+
+// `from` is the address the tab showed before, `to` the one it is on now.
+AddressVisit AddressChanged(const std::wstring& from, const std::wstring& to, bool errorPending, const std::wstring& errorUrl);
+
 }  // namespace webrules
