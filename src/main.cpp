@@ -3097,7 +3097,15 @@ static void CALLBACK StrayWindowEvent(HWINEVENTHOOK, DWORD event, HWND hwnd, LON
     f.hasOwner = GetWindow(hwnd, GW_OWNER) != nullptr;
     f.visible = IsWindowVisible(hwnd) != FALSE;
     f.captioned = (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
-    if (straywin::IsStray(f)) PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    if (!straywin::IsStray(f)) return;
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    // Chromium's own "... has been added" bubble went with that window, so say it here. The window is
+    // shown and then renamed, so the same one is reported twice: tell the user once.
+    static HWND told = nullptr;
+    if (told != hwnd) {
+        told = hwnd;
+        ShowAlert(L"EXTENSION ADDED - SEE IT IN THE EXTENSIONS PAGE");
+    }
 }
 static CefRefPtr<Client> g_client;
 static CefRefPtr<CefClient> MainClient() { return g_client.get(); }
