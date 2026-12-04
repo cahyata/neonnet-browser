@@ -2121,7 +2121,29 @@ function buildPalCommands(d){
     { kind:'CMD', title:'User guide', sub:'Open NeonNet documentation', aliases:'help docs manual bantuan', badge:k('help','F1'), run:() => send('exec', 'help') },
     { kind:'CMD', title:'About NeonNet', sub:'Show version & build information', aliases:'version build info tentang', badge:'', run:() => send('exec', 'about') },
   ];
+  // what the user has set up: one command for each search engine and each proxy profile
+  for(const e of (Array.isArray(state.engines) ? state.engines : [])){
+    const on = e.id === state.searchId;
+    cmds.push({ kind:'CMD', title:'Search engine: ' + e.name, sub:'Use it for text typed in the address bar', aliases:'search engine default mesin pencari cari ' + (e.custom ? 'custom' : ''), badge: on ? 'ACTIVE' : 'USE', badgeOn: on, run:() => send('engine.select', e.id) });
+  }
+  const px = state.proxy || {};
+  for(const p of (Array.isArray(px.profiles) ? px.profiles : [])){
+    const on = p.id === px.activeId;
+    cmds.push({ kind:'CMD', title:'Proxy: ' + p.name, sub:'Switch to ' + p.scheme + '://' + p.host + ':' + p.port, aliases:'proxy profile vpn tunnel socks5 profil ' + p.scheme, badge: on ? 'ACTIVE' : 'USE', badgeOn: on, run:() => send('proxy.select', p.id) });
+  }
   return cmds.filter(Boolean);
+}
+
+// Downloads for the palette, read from the app each time it opens. Shown only for a typed query.
+let palDl = [], palDlReq = 0;
+function loadPalDownloads(){
+  palDl = [];
+  const my = ++palDlReq;   // not palReq: typing bumps that, and this answer is still good then
+  fetch('/api/downloads', {cache:'no-store'}).then(r => r.ok ? r.json() : []).then(list => {
+    if(!palOpen || my !== palDlReq) return;
+    palDl = Array.isArray(list) ? list.filter(d => d.state === 1 && d.exists).slice(0, 40) : [];
+    renderPal();
+  }).catch(() => {});
 }
 
 function palScoreToken(tok, t){
@@ -2230,6 +2252,20 @@ function renderPal(){
   }
 
   if(!cmdOnly && !tabOnly && q.length >= 2){
+    const dls = [];
+    for(const d of palDl){
+      const sc = palScore(q, d.name || '');
+      if(sc) dls.push({ sc, d });
+    }
+    dls.sort((a, b) => b.sc - a.sc);
+    for(const { d } of dls.slice(0, 4)){
+      const open = !!d.openable;
+      out.push({
+        kind:'DL', cls:'his', title: d.name || 'Download', sub: open ? 'Open the downloaded file' : 'Show the file in its folder',
+        badge: open ? 'OPEN' : 'FOLDER',
+        run: () => { fetch('/api/downloads/' + (open ? 'open' : 'show') + '?id=' + d.id, {cache:'no-store'}); }
+      });
+    }
     for(const s of palSug){
       out.push({
         kind: s.bookmark ? 'BM' : 'HIS', cls: s.bookmark ? 'bm' : 'his',
@@ -2276,7 +2312,7 @@ function renderPal(){
 function closePal(focusPg){
   clearTimeout(palTimer); palReq++;
   if(!palOpen) return;
-  palOpen = false; palItems = []; palSug = []; palSel = 0;
+  palOpen = false; palItems = []; palSug = []; palDl = []; palDlReq++; palSel = 0;
   pal.classList.remove('on'); palList.textContent = ''; palIn.value = '';
   $('#palb').classList.remove('on');
   if(palNeed){ palNeed = 0; palTop = 0; syncDrop(0); }
@@ -2296,6 +2332,7 @@ function openPal(data){
   palSug = []; palSel = 0;
   palIn.value = '';
   palOpen = true;
+  loadPalDownloads();
   palOpenedAt = performance.now();
   pal.classList.add('on');
   $('#palb').classList.add('on');
