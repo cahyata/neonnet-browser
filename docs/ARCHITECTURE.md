@@ -120,6 +120,8 @@ NeonNet is told things in three ways: its pages ask `https://neonnet.ui/api/...`
 
 **Adding an API address:** an `Api` value and a table row in the requests module (`Window` if it changes anything), its case in `RunApi()`, and a line in `tests/requests_test.cpp`.
 
+A JSON payload from a NeonNet page is read by `src/jsonval.h` / `jsonval.cpp` (`jsonval::Parse()`, strict RFC 8259 with no CEF) and decoded in the module that owns the data: `newtab::Decode()`, `commands::RebindFromJson()`, `engines::SaveFromJson()`, `proxies::DecodeProfile()` and `pwcapture::DecodeSubmit()`. So each rule about what a payload may hold is tested through the module that keeps it.
+
 ## Embedded pages
 
 | URL | Resource | Used by |
@@ -160,7 +162,7 @@ Each saved list has a module, none with CEF or window code, and a test:
 | `passwords` (and `secrets`: DPAPI, base64) | `passwords.dat` | saved logins and the sites to save none for |
 | `proxies` | `proxies.dat` | proxy server profiles; the tunnel's state is in `proxyconn` |
 | `engines` | `engines.dat` | the user's search engines, and which engine is chosen (registry) |
-| `newtab` | `newtab.dat` | the quick note and speed dial; `main.cpp` reads the JSON with CEF and passes it in |
+| `newtab` | `newtab.dat` | the quick note and speed dial; `newtab::Decode()` reads the JSON |
 | `permissions` | `sitepermissions.txt` | what each origin may do; `main.cpp` maps CEF's flags to them and tells Chromium (`OnSiteAnswer()`) |
 | `commands` | `keybindings.dat` | changed shortcuts (see [Commands and shortcuts](#commands-and-shortcuts)) |
 | `store` (rules in `history`, `bookmarks`, `downloadlist`) | `history.txt`, `bookmarks.txt`, `downloads.txt` | the three lists behind one lock, and their files |
@@ -343,7 +345,7 @@ What this cannot stop: a page that gets a real click from the user can still use
 
 The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page in `OnContextCreated()` next to `MEDIA_HOOK_JS`. It receives two native functions (`send` and `reg`, removed from the global object at once, like the media reporter). It reports a login being sent (a trusted `submit`, click on a button, or Enter in a password field: `isTrusted` is checked), then whether the password field went away on the same page (`ok`) or what the next page shows (`page`, sent by every page). It shows the list of saved user names in a closed shadow root under the field, and fills the fields only when a trusted click on an entry comes back as a `fill` message. The browser process (`Client::OnPw()`) works from the frame's address as the browser knows it, never from what the page claims. Replies go to the renderer as the process message `nn.pw`; the renderer keeps the page's receiving function in C++ (`g_pwRecv`, by frame), out of the page's reach. The save question is a `DlgReq::PWSAVE` in the normal dialog queue.
 
-`src/pwcapture.h` / `pwcapture.cpp` decide what each message does: which user names to offer, which login to fill, which login to keep in `Tab::pw` for 25 seconds, and when to ask to save it. The module has no CEF and no Windows headers; `main.cpp` parses the message (`CefParseJSON` for a submitted login), supplies a `pwcapture::Host` over `passwords::`, the `SavePasswords` setting and `GetTickCount64()`, and carries out the result (a `nn.pw` reply or a `DlgReq::PWSAVE`). A submitted login is kept only when saving is on, the site is not on the never-save list, the password is 1..500 characters, the user name at most 300, and it is not the saved one; it is offered only while fresh and the page says the login worked, otherwise it is wiped. `tests/pwcapture_test.cpp` checks these rules with a fake host.
+`src/pwcapture.h` / `pwcapture.cpp` decide what each message does: which user names to offer, which login to fill, which login to keep in `Tab::pw` for 25 seconds, and when to ask to save it. The module has no CEF and no Windows headers; `main.cpp` supplies a `pwcapture::Host` over `passwords::`, the `SavePasswords` setting and `GetTickCount64()`, `pwcapture::DecodeSubmit()` reads a submitted login, and `main.cpp` carries out the result (a `nn.pw` reply or a `DlgReq::PWSAVE`). A submitted login is kept only when saving is on, the site is not on the never-save list, the password is 1..500 characters, the user name at most 300, and it is not the saved one; it is offered only while fresh and the page says the login worked, otherwise it is wiped. `tests/pwcapture_test.cpp` checks these rules with a fake host.
 
 ## Dialogs and permission prompts
 

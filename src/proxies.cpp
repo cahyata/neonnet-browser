@@ -4,6 +4,7 @@
 #include "proxies.h"
 #include "files.h"
 #include "json.h"
+#include "jsonval.h"
 #include "secrets.h"
 #include <windows.h>
 #include <algorithm>
@@ -186,6 +187,24 @@ bool Password(int id, std::wstring& password) {
     if (!e || e->blob.empty() || !secrets::Unprotect(e->blob, plain)) return false;
     password = Wide(plain);
     if (!plain.empty()) SecureZeroMemory(plain.data(), plain.size());
+    return true;
+}
+
+// The settings page's profile: one to change (by its "id") or to add. Every key it leaves out is
+// empty, and "port" is 0 unless it is an integer, as CefDictionaryValue::GetInt() said.
+bool DecodeProfile(const std::string& body, Profile& wanted, std::wstring& password, bool& keepPassword,
+                   std::string& error) {
+    jsonval::Value v;
+    if (!jsonval::Parse(body, v) || v.type != jsonval::Type::Dict) { error = "Invalid JSON payload."; return false; }
+    wanted.id = v.Has("id") ? v.Int("id") : 0;
+    wanted.name = v.WStr("name");
+    wanted.scheme = v.WStr("scheme");
+    wanted.host = v.WStr("host");
+    wanted.port = v.Int("port");
+    wanted.user = v.WStr("user");
+    wanted.bypass = v.WStr("bypass");
+    password = v.WStr("pass");
+    keepPassword = v.Has("keepPass") && v.Bool("keepPass");
     return true;
 }
 

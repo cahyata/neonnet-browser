@@ -4,7 +4,8 @@
 // Deciding what the password manager does with a message from a page: which saved user names to
 // offer, which login to fill in, which login to keep until the page shows whether it worked, and
 // whether to ask the user to save it. The saved logins themselves are in passwords.h. Nothing here
-// touches Windows, CEF or the page: main.cpp parses the message and supplies a Host.
+// touches Windows, CEF or the page: main.cpp supplies a Host and the payload is read by
+// DecodeSubmit() below.
 //
 // The rules: a submitted login is kept only when saving is on, the site is not on the never-save
 // list, the password is 1..500 characters, the user name at most 300, and it is not the saved one.
@@ -51,9 +52,13 @@ struct Result {
 };
 
 // One message from the page. `origin` is the frame's, as the browser knows it. `a` and `b` are the
-// message's arguments: for "get" the user name, for "submit" the user name and the password (the
-// JSON parsed already), for "page" its flag. `pending` is the tab's login, updated in place.
+// message's arguments: for "get" the user name, for "submit" the user name and the password, for
+// "page" its flag. `pending` is the tab's login, updated in place.
 Result Handle(Host& host, const std::wstring& origin, const std::wstring& kind,
               const std::wstring& a, const std::wstring& b, Pending& pending);
+
+// The "submit" message's payload, {"u":"...","p":"..."}: the user name and the password, both empty
+// when the object has no such string. False when it is not a JSON object.
+bool DecodeSubmit(const std::string& json, std::wstring& user, std::wstring& pass);
 
 }  // namespace pwcapture

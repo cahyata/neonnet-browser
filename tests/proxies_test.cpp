@@ -179,6 +179,41 @@ void AFileThatCannotBeRead() {
     CHECK(File(folder) == before);
 }
 
+// The settings page's profile: every key it leaves out is empty, and "port" is 0 unless it is an
+// integer, as CefDictionaryValue::GetInt() said.
+void APayload() {
+    Profile p;
+    std::wstring pass;
+    bool keep = false;
+    std::string error;
+    CHECK(proxies::DecodeProfile("{\"id\":7,\"name\":\"local\",\"scheme\":\"socks5\",\"host\":\"127.0.0.1\",\"port\":9050,"
+                                 "\"user\":\"u\",\"bypass\":\"b\",\"pass\":\"secret\",\"keepPass\":true}",
+                                 p, pass, keep, error));
+    CHECK(p.id == 7 && p.name == L"local" && p.scheme == L"socks5" && p.host == L"127.0.0.1" && p.port == 9050);
+    CHECK(p.user == L"u" && p.bypass == L"b" && pass == L"secret" && keep);
+    CHECK(!p.hasPassword);   // Save() decides that, from the password it is given
+
+    p = Profile();
+    pass = L"?";
+    keep = true;
+    CHECK(proxies::DecodeProfile("{}", p, pass, keep, error));
+    CHECK(p.id == 0 && p.name.empty() && p.host.empty() && p.port == 0 && pass.empty() && !keep);
+    CHECK(proxies::DecodeProfile("{\"port\":8080.0,\"keepPass\":1}", p, pass, keep, error) && p.port == 0 && !keep);
+    CHECK(!proxies::DecodeProfile("not json", p, pass, keep, error) && error == "Invalid JSON payload.");
+    CHECK(!proxies::DecodeProfile("[]", p, pass, keep, error) && error == "Invalid JSON payload.");
+
+    // what it reads, Save() keeps
+    Folder folder;
+    proxies::Load(folder.path, false);
+    p = Profile();
+    CHECK(proxies::DecodeProfile("{\"name\":\"decoded\",\"scheme\":\"http\",\"host\":\"proxy.example\",\"port\":3128}",
+                                 p, pass, keep, error));
+    int id = 0;
+    CHECK(proxies::Save(p, pass, keep, error, id) && id == 1);
+    Profile stored;
+    CHECK(proxies::Find(1, stored) && stored.name == L"decoded" && stored.scheme == L"http" && stored.port == 3128);
+}
+
 }  // namespace
 
 void ProxiesTests() {
@@ -190,4 +225,5 @@ void ProxiesTests() {
     WhatCannotBeDecryptedStays();
     ADamagedFile();
     AFileThatCannotBeRead();
+    APayload();
 }

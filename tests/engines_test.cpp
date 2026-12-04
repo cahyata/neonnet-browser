@@ -123,6 +123,23 @@ void ADamagedFile() {
     CHECK(Content(folder.File(L"engines.dat")) == "NEONNET-ENGINES 1\nc1\tGood\thttps://good.example/\nc2\tNew\thttps://new.example/\n");
 }
 
+// The settings page's payload, {"id","name","url"}, and what it refuses.
+void APayload() {
+    Folder folder;
+    chosen = Memory();
+    Start(folder);
+    std::string error;
+    std::wstring id;
+    CHECK(engines::SaveFromJson("{\"name\":\"Mine\",\"url\":\"https://mine.example/?q=%s\"}", error, id));
+    CHECK(id == L"c1" && engines::Current().id == L"c1" && Chosen() == L"c1");
+    CHECK(!engines::SaveFromJson("not json", error, id) && error == "Invalid JSON payload.");
+    CHECK(!engines::SaveFromJson("[]", error, id) && error == "Invalid JSON payload.");
+    CHECK(!engines::SaveFromJson("", error, id) && error == "Invalid JSON payload.");
+    CHECK(!engines::SaveFromJson("{\"name\":5,\"url\":true}", error, id) && error == "Engine name must be 1-40 characters.");
+    CHECK(engines::SaveFromJson("{\"id\":\"c1\",\"name\":\"Renamed\",\"url\":\"https://renamed.example/\"}", error, id));
+    CHECK(id == L"c1" && engines::Current().id == L"c1" && engines::Exists(L"c1"));
+}
+
 }  // namespace
 
 void EnginesTests() {
@@ -132,4 +149,5 @@ void EnginesTests() {
     ResultAddresses();
     Incognito();
     ADamagedFile();
+    APayload();
 }

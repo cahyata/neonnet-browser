@@ -4,6 +4,7 @@
 #include "engines.h"
 #include "files.h"
 #include "json.h"
+#include "jsonval.h"
 #include <windows.h>
 #include <algorithm>
 #include <cwctype>
@@ -193,6 +194,13 @@ bool Save(const std::wstring& id, std::wstring name, std::wstring url, std::stri
     SaveLocked();
     ChooseLocked(savedId);
     return true;
+}
+
+// The settings page's {"id":"","name":"","url":""}: an engine to add or to change.
+bool SaveFromJson(const std::string& body, std::string& error, std::wstring& savedId) {
+    jsonval::Value v;
+    if (!jsonval::Parse(body, v) || v.type != jsonval::Type::Dict) { error = "Invalid JSON payload."; return false; }
+    return Save(v.WStr("id"), v.WStr("name"), v.WStr("url"), error, savedId);
 }
 
 bool Remove(const std::wstring& id) {

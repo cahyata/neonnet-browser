@@ -1412,65 +1412,10 @@ static void BroadcastThemeAccent();
 
 static std::wstring KeybindsPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\keybindings.dat"; }
 
-static bool KeybindSetFromJson(const std::string& body, std::string& errOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    return commands::Rebind(d->GetString("id").ToString(), d->GetString("combo").ToWString(), errOut);
-}
-
-// ---------------------------------------------------------------------------
-// The new tab page's note and links (newtab.h keeps them)
-
-// For newtab.h: a JSON object with "note", "dials" or both, from newtab.dat or from the page.
-static bool DecodeNewTab(const std::string& json, newtab::Document& doc) {
-    CefRefPtr<CefValue> v = CefParseJSON(json, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) return false;
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    doc.complete = d->GetSize() == (size_t)d->HasKey("note") + (size_t)d->HasKey("dials");
-    if (d->HasKey("note")) {
-        doc.hasNote = true;
-        doc.note = d->GetString("note").ToWString();
-        if (d->GetType("note") != VTYPE_STRING) doc.complete = false;
-    }
-    if (!d->HasKey("dials")) return true;
-    if (d->GetType("dials") != VTYPE_LIST) { doc.complete = false; return true; }
-    doc.hasDials = true;
-    CefRefPtr<CefListValue> list = d->GetList("dials");
-    for (size_t i = 0; i < list->GetSize(); i++) {
-        if (list->GetType(i) != VTYPE_DICTIONARY) { doc.complete = false; continue; }
-        CefRefPtr<CefDictionaryValue> item = list->GetDictionary(i);
-        doc.dials.push_back({ item->GetString("title").ToWString(), item->GetString("url").ToWString() });
-    }
-    return true;
-}
-
-static bool NewTabSaveNoteFromJson(const std::string& body) {
-    newtab::Document doc;
-    if (!DecodeNewTab(body, doc) || !doc.hasNote) return false;
-    newtab::SetNote(std::move(doc.note));
-    return true;
-}
-
-static bool NewTabSaveDialsFromJson(const std::string& body, std::string& errOut) {
-    newtab::Document doc;
-    if (!DecodeNewTab(body, doc)) { errOut = "Invalid JSON payload."; return false; }
-    if (!doc.hasDials) { errOut = "Missing dials list."; return false; }
-    return newtab::SetDials(doc.dials, errOut);
-}
-
 // ---------------------------------------------------------------------------
 // Search engines (engines.h keeps them)
 
 static std::wstring SearchUrlFor(const std::wstring& query) { return engines::SearchUrl(CefURIEncode(query, false).ToWString()); }
-
-// The settings page's {"id":"","name":"","url":""}: an engine to add or to change.
-static bool EngineSaveFromJson(const std::string& body, std::string& errOut, std::wstring& savedIdOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-    return engines::Save(d->GetString("id").ToWString(), d->GetString("name").ToWString(), d->GetString("url").ToWString(), errOut, savedIdOut);
-}
 
 // ---------------------------------------------------------------------------
 // Site permissions (permissions.h keeps them): what CEF asks in its own words, and what Chromium
@@ -2898,10 +2843,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (kind == L"get") {
             arg1 = a->GetString(1).ToWString();
         } else if (kind == L"submit") {
-            CefRefPtr<CefValue> v = CefParseJSON(a->GetString(1), JSON_PARSER_RFC);
-            if (!v || v->GetType() != VTYPE_DICTIONARY) return;
-            CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
-            arg1 = d->GetString("u").ToWString(); arg2 = d->GetString("p").ToWString();
+            if (!pwcapture::DecodeSubmit(a->GetString(1).ToString(), arg1, arg2)) return;
         } else if (kind == L"page") {
             arg1 = a->GetString(1).ToWString();
         }
@@ -3175,19 +3117,10 @@ static std::string ProxyJsonList() {
 
 // The settings page's profile: one to change (by its "id") or to add.
 static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int& savedIdOut) {
-    CefRefPtr<CefValue> v = CefParseJSON(body, JSON_PARSER_RFC);
-    if (!v || v->GetType() != VTYPE_DICTIONARY) { errOut = "Invalid JSON payload."; return false; }
-    CefRefPtr<CefDictionaryValue> d = v->GetDictionary();
     proxies::Profile wanted;
-    wanted.id = d->HasKey("id") ? d->GetInt("id") : 0;
-    wanted.name = d->GetString("name").ToWString();
-    wanted.scheme = d->GetString("scheme").ToWString();
-    wanted.host = d->GetString("host").ToWString();
-    wanted.port = d->GetInt("port");
-    wanted.user = d->GetString("user").ToWString();
-    wanted.bypass = d->GetString("bypass").ToWString();
-    const std::wstring pass = d->GetString("pass").ToWString();
-    const bool keepPass = d->HasKey("keepPass") && d->GetBool("keepPass");
+    std::wstring pass;
+    bool keepPass = false;
+    if (!proxies::DecodeProfile(body, wanted, pass, keepPass, errOut)) return false;
     return Proxy().SaveProfile(wanted, pass, keepPass, errOut, savedIdOut);
 }
 
@@ -3379,7 +3312,7 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
     case Api::KeybindingCapture: g_kbCapturing = (QueryParam(query, L"on") == L"1"); break;
     case Api::KeybindingSet: {
         std::string err;
-        if (!KeybindSetFromJson(body, err)) return fail(err);
+        if (!commands::RebindFromJson(body, err)) return fail(err);
         SendState();
         a.body = commands::SettingsJson();
         break;
@@ -3393,10 +3326,10 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
     }
 
     case Api::NewTab: a.body = newtab::Json(); break;
-    case Api::NewTabNote: if (!NewTabSaveNoteFromJson(body)) return fail("invalid note payload"); break;
+    case Api::NewTabNote: if (!newtab::SaveNoteFromJson(body)) return fail("invalid note payload"); break;
     case Api::NewTabDials: {
         std::string err;
-        if (!NewTabSaveDialsFromJson(body, err)) return fail(err);
+        if (!newtab::SaveDialsFromJson(body, err)) return fail(err);
         break;
     }
     case Api::NewTabReset: newtab::ResetDials(); a.body = newtab::Json(); break;
@@ -3404,7 +3337,7 @@ static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std:
     case Api::EngineSave: {
         std::string err;
         std::wstring savedId;
-        if (!EngineSaveFromJson(body, err, savedId)) return fail(err);
+        if (!engines::SaveFromJson(body, err, savedId)) return fail(err);
         SendState();
         a.body = "{\"ok\":true,\"id\":" + JsonUtf8(savedId) + ",\"engines\":" + engines::Json(true) + "}";
         break;
@@ -6544,7 +6477,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     passwords::Load(DataFolder(), g.incognito);
     static commands::FileStorage shortcuts(KeybindsPath());
     commands::Load(shortcuts, g.incognito);
-    newtab::Load(DataFolder(), DecodeNewTab, g.incognito);
+    newtab::Load(DataFolder(), newtab::Decode, g.incognito);
     engines::Load(DataFolder(), Registry(), g.incognito);
     ProxyLoad();
     permissions::Load(DataFolder(), g.incognito, OnSiteAnswer);

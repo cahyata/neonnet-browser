@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "pwcapture.h"
+#include "jsonval.h"
 #include <cstdio>
 
 namespace pwcapture {
@@ -28,6 +29,15 @@ void Wipe(Pending& p) {
     p.at = 0;
 }
 
+// The same for a UTF-8 string, so that a parsed password does not stay in memory behind the value.
+void WipeBytes(std::string& s) {
+    if (!s.empty()) {
+        volatile char* p = &s[0];
+        for (size_t i = 0; i < s.size(); i++) p[i] = 0;
+    }
+    s.clear();
+}
+
 // JSON string, escaped as JsonStr() in main.cpp does it.
 std::wstring JsonStr(const std::wstring& s) {
     std::wstring o = L"\"";
@@ -49,6 +59,18 @@ std::wstring JsonStr(const std::wstring& s) {
 }
 
 }  // namespace
+
+// The page's {"u":"...","p":"..."} for a submitted login. False when it is not a JSON object, which
+// leaves both strings empty: a message with no login in it is not one.
+bool DecodeSubmit(const std::string& json, std::wstring& user, std::wstring& pass) {
+    jsonval::Value v;
+    if (!jsonval::Parse(json, v) || v.type != jsonval::Type::Dict) return false;
+    user = v.WStr("u");
+    pass = v.WStr("p");
+    for (auto& kv : v.dict)
+        if (kv.first == "p") WipeBytes(kv.second.s);   // the wide copy above is the one that is used
+    return true;
+}
 
 Result Handle(Host& host, const std::wstring& origin, const std::wstring& kind,
               const std::wstring& a, const std::wstring& b, Pending& pending) {

@@ -4,6 +4,7 @@
 #include "newtab.h"
 #include "files.h"
 #include "json.h"
+#include "jsonval.h"
 #include <cwctype>
 #include <mutex>
 
@@ -63,7 +64,7 @@ void SaveLocked() {
     if (!g_incognito) g_file.Save("{\"note\":" + JsonUtf8(g_note) + ",\"dials\":" + DialsJsonLocked() + "}\n");
 }
 
-void ReadLocked(const Decode& decode) {
+void ReadLocked(const Reader& decode) {
     std::string data;
     if (g_file.Load(data) != files::Saved::State::Read) return;
     Document doc;
@@ -87,13 +88,49 @@ void ReadLocked(const Decode& decode) {
 
 }  // namespace
 
-void Load(const std::wstring& folder, const Decode& decode, bool incognito) {
+void Load(const std::wstring& folder, const Reader& decode, bool incognito) {
     std::lock_guard<std::mutex> lock(g_mu);
     g_note.clear();
     DefaultDialsLocked();
     g_incognito = incognito;
     g_file = files::Saved(folder + L"\\newtab.dat", 512 * 1024);
     ReadLocked(decode);
+}
+
+// A JSON object with "note", "dials" or both. It is complete only when it holds those two keys and
+// nothing else, each of the expected type; a "note" that is not text and a "dials" that is not a
+// list are read as absent, and an entry of the list that is not an object is left out.
+bool Decode(const std::string& json, Document& doc) {
+    jsonval::Value v;
+    if (!jsonval::Parse(json, v) || v.type != jsonval::Type::Dict) return false;
+    doc.complete = v.dict.size() == (size_t)v.Has("note") + (size_t)v.Has("dials");
+    if (v.Has("note")) {
+        doc.hasNote = true;
+        doc.note = v.WStr("note");
+        if (v.TypeOf("note") != jsonval::Type::String) doc.complete = false;
+    }
+    if (!v.Has("dials")) return true;
+    if (v.TypeOf("dials") != jsonval::Type::List) { doc.complete = false; return true; }
+    doc.hasDials = true;
+    for (const jsonval::Value& item : v.Find("dials")->list) {
+        if (item.type != jsonval::Type::Dict) { doc.complete = false; continue; }
+        doc.dials.push_back({ item.WStr("title"), item.WStr("url") });
+    }
+    return true;
+}
+
+bool SaveNoteFromJson(const std::string& body) {
+    Document doc;
+    if (!Decode(body, doc) || !doc.hasNote) return false;
+    SetNote(std::move(doc.note));
+    return true;
+}
+
+bool SaveDialsFromJson(const std::string& body, std::string& error) {
+    Document doc;
+    if (!Decode(body, doc)) { error = "Invalid JSON payload."; return false; }
+    if (!doc.hasDials) { error = "Missing dials list."; return false; }
+    return SetDials(doc.dials, error);
 }
 
 std::string Json() {

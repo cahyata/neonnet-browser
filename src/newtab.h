@@ -21,12 +21,20 @@ struct Document {
     std::vector<Dial> dials;   // the entries of the list that are objects
     bool complete = true;      // false: the object says more than the above
 };
-// Reads one; false when the text is not a JSON object. The caller brings it: this module has no
-// JSON reader of its own.
-using Decode = std::function<bool(const std::string& json, Document&)>;
+// Reads one; false when the text is not a JSON object. The caller brings it, so that Load() can be
+// tested with a document handed over ready made; the app passes Decode() below.
+using Reader = std::function<bool(const std::string& json, Document&)>;
 
 // Reads <folder>\newtab.dat. An incognito window changes the note and links without saving them.
-void Load(const std::wstring& folder, const Decode& decode, bool incognito);
+void Load(const std::wstring& folder, const Reader& decode, bool incognito);
+
+// The decoder for newtab.dat and for what the page sends: a JSON object with "note", "dials" or
+// both. False when the text is not an object.
+bool Decode(const std::string& json, Document& doc);
+// The page's payload for one of them: {"note":"..."} or {"dials":[...]}. False when the text is
+// not a JSON object with that key, or when a link cannot be kept.
+bool SaveNoteFromJson(const std::string& body);
+bool SaveDialsFromJson(const std::string& body, std::string& error);
 
 // For the new tab page: {"incognito":false,"note":"...","dials":[{"title":"...","url":"..."}]}
 std::string Json();
