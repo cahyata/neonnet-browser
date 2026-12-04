@@ -196,6 +196,8 @@ The history module is a `List` that takes an id source and the time: `Visit(prev
   | `settings/set?key=&value=` | Change one setting. Keys: `search` (an engine id), `scan`, `autoUpdate`, `askDownload` (`0` or `1`), `home` (empty, or an http, https or file address under 500 characters). Anything else answers 400 |
 
   The API answers only NeonNet's own pages (403 otherwise, see "API security"). A website's `fetch`, even with `no-cors`, cannot read or change the lists. A change made through the API runs on the UI thread, which then saves and refreshes the star (`OnStoreChanged()`).
+
+  The dispatch is `api::Run()` in `src/api.h` / `api.cpp`: one case per request, the rules left in the module that owns them, and everything only the window can do (a changed list, the proxy, the posted download action, the clear-data run) arriving through an `api::Hooks` struct that `main.cpp` fills once. `settings::ValidSetValue()` owns which `settings/set` keys and values are accepted, including the actions the page sends under a name that is not a setting.
 - **Pages:** `history.html`, `bookmarks.html` and the new tab page fetch this API and build their lists with `textContent`. Links are only made for http, https and file URLs.
 
 ## Toolbar host and zoom

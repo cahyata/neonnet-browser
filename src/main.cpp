@@ -54,8 +54,10 @@
 #include "include/cef_v8.h"
 #include "resource.h"
 #include "renderer.h"
+#include "api.h"
 #include "json.h"
 #include "files.h"
+#include "listtext.h"
 #include "geometry.h"
 #include "engines.h"
 #include "newtab.h"
@@ -456,20 +458,6 @@ static std::wstring Wide(const std::string& s) {
     std::wstring w(n, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), w.data(), n);
     return w;
-}
-
-static std::wstring PercentDecode(const std::wstring& in) {
-    std::string bytes;
-    std::string raw = Utf8(in);
-    for (size_t i = 0; i < raw.size(); i++) {
-        if (raw[i] == '%' && i + 2 < raw.size() && isxdigit((unsigned char)raw[i + 1]) && isxdigit((unsigned char)raw[i + 2])) {
-            char hex[3] = { raw[i + 1], raw[i + 2], 0 };
-            bytes += (char)strtol(hex, nullptr, 16);
-            i += 2;
-        } else if (raw[i] == '+') bytes += ' ';
-        else bytes += raw[i];
-    }
-    return Wide(bytes);
 }
 
 static std::wstring KnownFolder(REFKNOWNFOLDERID id) {
@@ -2904,7 +2892,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             // the whole page is a video that failed to play: offer the system player right away
             std::wstring url = frame->GetURL().ToWString();
             std::wstring name = url.substr(0, url.find_first_of(L"?#"));
-            name = PercentDecode(name.substr(name.find_last_of(L'/') + 1));
+            name = listtext::PercentDecode(name.substr(name.find_last_of(L'/') + 1));
             auto* ask = new MediaAsk{ nullptr, 0, url, name, message->GetArgumentList()->GetString(1).ToWString(), browser };
             if (!PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) delete ask;
             return true;
@@ -2962,13 +2950,6 @@ static CefRefPtr<CefClient> MainClient() { return g_client.get(); }
 
 // ---------------------------------------------------------------------------
 // https://neonnet.ui/* : embedded pages + command channel for the chrome UI
-
-// What one /api request is answered with.
-struct ApiAnswer {
-    std::string body = "{}";
-    const char* mime = "application/json";
-    int status = 200;
-};
 
 class StringResource : public CefResourceHandler {
 public:
@@ -3036,7 +3017,7 @@ private:
 // while it closes (the new tab page's note) may be gone by then, and the change has to happen all the same.
 class WindowResource : public StringResource {
 public:
-    static CefRefPtr<WindowResource> Start(std::function<ApiAnswer()> work) {
+    static CefRefPtr<WindowResource> Start(std::function<api::Answer()> work) {
         CefRefPtr<WindowResource> self(new WindowResource());
         auto* job = new std::function<void()>([self, work = std::move(work)] { self->Finish(work()); });
         if (!PostMessageW(g.hwnd, WM_APP_API, 0, (LPARAM)job)) { delete job; self->lost_ = true; }   // NeonNet is closing
@@ -3054,7 +3035,7 @@ public:
     }
 private:
     WindowResource() : StringResource("", "application/json", 200) {}
-    void Finish(ApiAnswer a) {   // window thread
+    void Finish(api::Answer a) {   // window thread
         std::lock_guard<std::mutex> lk(mu_);
         data_ = std::move(a.body); mime_ = a.mime; status_ = a.status;
         done_ = true;
@@ -3064,28 +3045,6 @@ private:
     bool done_ = false, lost_ = false;
     CefRefPtr<CefCallback> waiting_;
 };
-
-static std::wstring QueryParam(const std::wstring& query, const wchar_t* name) {
-    std::wstring key = std::wstring(name) + L"=";
-    for (size_t p = 0; p < query.size();) {
-        size_t amp = query.find(L'&', p);
-        if (amp == std::wstring::npos) amp = query.size();
-        if (query.compare(p, key.size(), key) == 0) return PercentDecode(query.substr(p + key.size(), amp - p - key.size()));
-        p = amp + 1;
-    }
-    return {};
-}
-
-static bool HasQueryParam(const std::wstring& query, const wchar_t* name) {
-    std::wstring key = std::wstring(name) + L"=";
-    for (size_t p = 0; p < query.size();) {
-        size_t amp = query.find(L'&', p);
-        if (amp == std::wstring::npos) amp = query.size();
-        if (query.compare(p, key.size(), key) == 0) return true;
-        p = amp + 1;
-    }
-    return false;
-}
 
 static std::wstring RegGetString(const wchar_t* name);
 static bool AutoUpdateEnabled();
@@ -3154,192 +3113,35 @@ static void OnProxyChanged() {
     SendState();
 }
 
-// The answer to one /api request that requests::Check() accepted. It runs on the thread that module
-// names: what only reads arrives on the IO thread, every change on the window thread.
-static ApiAnswer RunApi(requests::Api api, const std::wstring& query, const std::string& body) {
-    using requests::Api;
-    ApiAnswer a;
-    const long long id = _wtoi64(QueryParam(query, L"id").c_str());
-    auto fail = [](const std::string& error, int status = 400) {
-        return ApiAnswer{ "{\"error\":" + JsonUtf8(Wide(error)) + "}", "application/json", status };
-    };
-    switch (api) {
-    case Api::History: a.body = store::HistoryJson(QueryParam(query, L"q"), 1500); break;
-    case Api::HistoryDelete: if (store::DeleteHistory(id)) OnStoreChanged(); break;
-
-    case Api::Bookmarks: a.body = store::BookmarksJson(); break;
-    case Api::BookmarkAdd:
-    case Api::BookmarkFolder: {
-        const long long made = api == Api::BookmarkAdd
-            ? store::AddBookmark(QueryParam(query, L"url"), QueryParam(query, L"title"), QueryParam(query, L"parent"))
-            : store::AddFolder(QueryParam(query, L"title"), QueryParam(query, L"parent"));
-        if (!made) return fail(api == Api::BookmarkAdd ? "invalid address" : "invalid or duplicate folder");
-        OnStoreChanged();
-        a.body = "{\"id\":" + std::to_string(made) + "}";
-        break;
-    }
-    case Api::BookmarkDelete: if (store::DeleteBookmark(id)) OnStoreChanged(); break;
-    case Api::BookmarkEdit:
-        if (!store::EditBookmark(id, QueryParam(query, L"title"), QueryParam(query, L"url"),
-                                 QueryParam(query, L"parent"), HasQueryParam(query, L"parent")))
-            return fail("could not save");
-        OnStoreChanged();
-        break;
-    case Api::BookmarkExport: a.body = store::ExportBookmarksHtml(); a.mime = "text/html; charset=utf-8"; break;
-    case Api::BookmarkImport: {
-        int added = 0, folders = 0;
-        if (!store::ImportBookmarksHtml(body, added, folders)) return fail("could not import");
-        if (added > 0 || folders > 0) OnStoreChanged();
-        a.body = "{\"added\":" + std::to_string(added) + ",\"folders\":" + std::to_string(folders) + "}";
-        break;
-    }
-
-    case Api::ClearDataRun: {
-        // The time range is a name, turned into a cut-off by clearing::Parse; the page never sends a time.
-        bool cookies = QueryParam(query, L"cookies") == L"1", cache = QueryParam(query, L"cache") == L"1";
-        bool history = QueryParam(query, L"history") == L"1";
-        FILETIME ft; GetSystemTimeAsFileTime(&ft);
-        long long nowMs = (((long long)ft.dwHighDateTime << 32 | ft.dwLowDateTime) / 10000) - 11644473600000LL;
-        clearing::Request req;
-        if (!clearing::Parse(QueryParam(query, L"range"), cookies, cache, history, nowMs, req)) return fail("invalid request");
-        if (!ClearRun().Start(req)) return fail("already running", 409);
-        a.body = "{\"started\":true}";
-        break;
-    }
-    case Api::ClearDataStatus: a.body = ClearRun().StatusJson(); break;
-
-    case Api::Downloads: a.body = store::DownloadsJson(); break;
-    case Api::DownloadRemove: if (store::DownloadRemove(id)) { DlJobs().BumpSeq(); OnStoreChanged(); } break;
-    case Api::DownloadClear: store::DownloadsClear(); DlJobs().BumpSeq(); OnStoreChanged(); break;
-    // The page sends only an id; what to open is looked up from it, never taken from the request. The
-    // action is posted, so the page has its answer even when the action asks a question first.
-    case Api::DownloadCancel:
-    case Api::DownloadOpen:
-    case Api::DownloadShow:
-    case Api::DownloadRetry:
-    case Api::DownloadFolder: {
-        const WPARAM act = api == Api::DownloadCancel ? DLA_CANCEL :
-                           api == Api::DownloadOpen   ? DLA_OPEN :
-                           api == Api::DownloadShow   ? DLA_SHOW :
-                           api == Api::DownloadRetry  ? DLA_RETRY : DLA_ROOT_FOLDER;
-        PostMessageW(g.hwnd, WM_APP_DOWNLOAD, act, (LPARAM)id);
-        break;
-    }
-
-    case Api::Passwords: a.body = passwords::ListJson(); break;
-    case Api::PasswordDelete: passwords::Remove((int)id); break;
-    case Api::PasswordNeverRemove: passwords::NeverRemove(QueryParam(query, L"origin")); break;
-    case Api::PasswordClear: passwords::Clear(); break;
-
-    case Api::SitePerms: a.body = permissions::ListJson(); break;
-    case Api::SitePermSet:
-    case Api::SitePermReset: {
-        std::wstring origin = QueryParam(query, L"origin"), key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        if (!permissions::ValidOrigin(origin)) return fail("invalid site");
-        if (api == Api::SitePermReset) permissions::Reset(origin);
-        else if (permissions::Find(key) && (val == L"0" || val == L"1" || val == L"2")) permissions::Set(origin, key, _wtoi(val.c_str()));
-        else return fail("invalid value");
-        SendState();   // the lock icon panel shows the new values
-        break;
-    }
-    case Api::SitePermClear: permissions::Clear(); SendState(); break;
-
-    case Api::Userscripts: a.body = userscripts::ListJson(); break;
-    case Api::UserscriptSave: {
-        std::string err;
-        const long long savedId = userscripts::SaveFromJson(body, err);
-        if (!savedId) return fail(err, userscripts::IsReadOnly() ? 403 : 400);
-        a.body = "{\"ok\":true,\"id\":" + std::to_string(savedId) + "}";
-        break;
-    }
-    case Api::UserscriptToggle:
-        if (!userscripts::SetEnabled(id, QueryParam(query, L"enabled") == L"1"))
-            return fail("cannot update script", userscripts::IsReadOnly() ? 403 : 400);
-        break;
-    case Api::UserscriptDelete:
-        if (!userscripts::Delete(id)) return fail("cannot delete script", userscripts::IsReadOnly() ? 403 : 400);
-        break;
-
-    case Api::Proxy: a.body = ProxyJsonList(); break;
-    // a proxy that is being switched on tells the window itself, once it is known to be reachable
-    case Api::ProxyToggle: if (!Proxy().SetEnabled(QueryParam(query, L"enabled") == L"1" ? 1 : 0)) OnProxyChanged(); break;
-    case Api::ProxySelect: if (!Proxy().Select((int)id)) OnProxyChanged(); break;
-    case Api::ProxyWebRtc: Proxy().SetWebRtc(QueryParam(query, L"on") == L"1"); OnProxyChanged(); break;
-    case Api::ProxySave: {
-        std::string err; int savedId = 0;
-        if (!ProxySaveFromJson(body, err, savedId)) return fail(err);
-        OnProxyChanged();
-        a.body = "{\"ok\":true,\"id\":" + std::to_string(savedId) + "}";
-        break;
-    }
-    case Api::ProxyDelete:
-        if (!ProxyDelete((int)id)) return fail("not found", 404);
-        OnProxyChanged();
-        break;
-
-    case Api::Settings: a.body = SettingsJson(); break;
-    case Api::SettingSet: {
-        std::wstring key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        bool ok = false;
-        Setting setting;
-        if (settings::Find(key, setting)) ok = settings::Allowed(setting, val);
-        // the rest are actions, not settings
-        else if (key == L"search") ok = engines::Exists(val);
-        else if (key == L"adsExemptDel" || key == L"trackersExemptDel" || key == L"darkExemptDel" || key == L"cookie3pExemptAdd" || key == L"cookie3pExemptDel") ok = !val.empty() && val.size() < 256;
-        else if (key == L"defaultBrowser") ok = (val == L"1");
-        else if (key == L"checkUpdate") ok = (val == L"1" || val == L"restart" || val == L"download");
-        else if (key == L"proceed") ok = val.size() < 2100 && (val.rfind(L"cert|https://", 0) == 0 || val.rfind(L"http|http://", 0) == 0);
-        if (!ok) return fail("invalid value");
-        ApplySetting(key, val);   // done before the page is answered, so it can read the result back
-        a.body = "{\"ok\":true}";
-        break;
-    }
-
-    case Api::Keybindings: a.body = commands::SettingsJson(); break;
-    case Api::KeybindingCapture: g_kbCapturing = (QueryParam(query, L"on") == L"1"); break;
-    case Api::KeybindingSet: {
-        std::string err;
-        if (!commands::RebindFromJson(body, err)) return fail(err);
-        SendState();
-        a.body = commands::SettingsJson();
-        break;
-    }
-    case Api::KeybindingReset: {
-        std::string err;
-        if (!commands::Reset(Utf8(QueryParam(query, L"id")), err)) return fail(err);
-        SendState();
-        a.body = commands::SettingsJson();
-        break;
-    }
-
-    case Api::NewTab: a.body = newtab::Json(); break;
-    case Api::NewTabNote: if (!newtab::SaveNoteFromJson(body)) return fail("invalid note payload"); break;
-    case Api::NewTabDials: {
-        std::string err;
-        if (!newtab::SaveDialsFromJson(body, err)) return fail(err);
-        break;
-    }
-    case Api::NewTabReset: newtab::ResetDials(); a.body = newtab::Json(); break;
-
-    case Api::EngineSave: {
-        std::string err;
-        std::wstring savedId;
-        if (!engines::SaveFromJson(body, err, savedId)) return fail(err);
-        SendState();
-        a.body = "{\"ok\":true,\"id\":" + JsonUtf8(savedId) + ",\"engines\":" + engines::Json(true) + "}";
-        break;
-    }
-    case Api::EngineDelete:
-        if (!engines::Remove(QueryParam(query, L"id"))) return fail("engine not found", 404);
-        SendState();
-        a.body = "{\"ok\":true,\"engines\":" + engines::Json(true) + "}";
-        break;
-
-    case Api::ProxyTest:   // see ProxyTestResource()
-    case Api::Count:
-        return { "not found", "text/plain", 404 };
-    }
-    return a;
+// What the /api answers need from the window, filled once. The switch itself is in src/api.cpp.
+static const api::Hooks& ApiHooks() {
+    static const api::Hooks hooks = [] {
+        api::Hooks h;
+        h.onStoreChanged = OnStoreChanged;
+        h.onProxyChanged = OnProxyChanged;
+        h.sendState = SendState;
+        h.applySetting = ApplySetting;
+        h.settingsJson = SettingsJson;
+        h.proxyJsonList = ProxyJsonList;
+        h.proxySetEnabled = [](int mode) { return Proxy().SetEnabled(mode); };
+        h.proxySelect = [](int id) { return Proxy().Select(id); };
+        h.proxySetWebRtc = [](bool on) { Proxy().SetWebRtc(on); };
+        h.proxySave = ProxySaveFromJson;
+        h.proxyDelete = ProxyDelete;
+        h.downloadAction = [](requests::Api kind, long long id) {
+            const WPARAM act = kind == requests::Api::DownloadCancel ? DLA_CANCEL :
+                               kind == requests::Api::DownloadOpen   ? DLA_OPEN :
+                               kind == requests::Api::DownloadShow   ? DLA_SHOW :
+                               kind == requests::Api::DownloadRetry  ? DLA_RETRY : DLA_ROOT_FOLDER;
+            PostMessageW(g.hwnd, WM_APP_DOWNLOAD, act, (LPARAM)id);
+        };
+        h.bumpDownloadSeq = [] { DlJobs().BumpSeq(); };
+        h.clearStart = [](const clearing::Request& req) { return ClearRun().Start(req); };
+        h.clearStatusJson = [] { return ClearRun().StatusJson(); };
+        h.setKeyCapture = [](bool on) { g_kbCapturing = on; };
+        return h;
+    }();
+    return hooks;
 }
 
 // Whether the proxy server of a saved profile can be reached: it changes nothing, but waits for the network.
@@ -3360,10 +3162,10 @@ static CefRefPtr<CefResourceHandler> ProxyTestResource(int id) {
 // requests that requests::Check() accepted get here: with ApiKey(), from a main frame that shows a
 // NeonNet page, so websites can neither read nor change anything. Runs on the IO thread.
 static CefRefPtr<CefResourceHandler> ServeApi(const requests::Decision& what, const std::wstring& query, std::string body) {
-    if (what.api == requests::Api::ProxyTest) return ProxyTestResource((int)_wtoi64(QueryParam(query, L"id").c_str()));
-    std::function<ApiAnswer()> run = [api = what.api, query, body = std::move(body)] { return RunApi(api, query, body); };
+    if (what.api == requests::Api::ProxyTest) return ProxyTestResource((int)_wtoi64(listtext::QueryParam(query, L"id").c_str()));
+    std::function<api::Answer()> run = [kind = what.api, query, body = std::move(body)] { return api::Run(ApiHooks(), kind, query, body); };
     if (what.thread == requests::Thread::Window) return WindowResource::Start(std::move(run));
-    ApiAnswer a = run();
+    api::Answer a = run();
     return new StringResource(std::move(a.body), a.mime, a.status);
 }
 
@@ -3405,7 +3207,7 @@ public:
 
         if (path == L"cmd") {
             if (query.rfind(L"m=", 0) == 0) {
-                const std::wstring message = PercentDecode(query.substr(2));   // the command's name, then its arguments on lines of their own
+                const std::wstring message = listtext::PercentDecode(query.substr(2));   // the command's name, then its arguments on lines of their own
                 if (requests::MayCommand(SenderOf(browser, frame), std::wstring_view(message).substr(0, message.find(L'\n')))) {
                     auto* msg = new std::wstring(message);
                     if (!PostMessageW(g.hwnd, WM_APP_CMD, 0, (LPARAM)msg)) delete msg;
@@ -3416,8 +3218,8 @@ public:
         if (path == L"suggest" || path == L"bookmarks") {
             // address bar suggestions, and the contents of a bookmarks bar folder
             if (!requests::MayReadToolbarData(SenderOf(browser, frame))) return new StringResource("", "text/plain", 403);
-            return new StringResource(path == L"suggest" ? store::SuggestJson(QueryParam(query, L"q"), 8)
-                                                         : store::BookmarksBarJson(QueryParam(query, L"parent")), "application/json", 200);
+            return new StringResource(path == L"suggest" ? store::SuggestJson(listtext::QueryParam(query, L"q"), 8)
+                                                         : store::BookmarksBarJson(listtext::QueryParam(query, L"parent")), "application/json", 200);
         }
         if (path.rfind(L"api/", 0) == 0) {
             const bool keyMatches = !ApiKey().empty() && request->GetHeaderByName("X-NeonNet-Key").ToString() == ApiKey();
@@ -5591,7 +5393,7 @@ static void LoadSettings() {
     g.dockState.active = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
 }
 
-// A change made on the settings page, already validated by RunApi(). Runs on the window thread.
+// A change made on the settings page, already checked by settings::ValidSetValue() (see api::Run). Runs on the window thread.
 static void ApplySetting(const std::wstring& key, const std::wstring& val) {
     Setting id;
     if (settings::Find(key, id)) {
