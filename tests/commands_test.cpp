@@ -273,6 +273,19 @@ void ToolbarUsesRealNames() {
     };
     CHECK(names("send('exec', '", false) >= 35);   // buttons and the command palette
     CHECK(names("k('", true) >= 30);               // the shortcut shown beside a palette command
+    // The other way round: a command with a label must be in the palette, or be left out on purpose here.
+    // (The palette list is written by hand in chrome.html, so this is what keeps it complete.)
+    const std::string items = commands::SettingsJson();
+    const std::string marker = "{\"id\":\"";
+    for (size_t at = items.find(marker); at != std::string::npos; at = items.find(marker, at + 1)) {
+        const size_t start = at + marker.size();
+        const std::string name = items.substr(start, items.find('"', start) - start);
+        if (name == "palette" || name == "findnext" || name == "findprev") continue;   // itself; only meaningful with the find bar open
+        if (page.find("send('exec', '" + name + "')") == std::string::npos) {
+            printf("command missing from the palette: %s\n", name.c_str());
+            CHECK(false);
+        }
+    }
     for (const char* name : { "newtab", "back", "fwd", "wa", "palette", "perf", "downloads", "bookmarks" })
         CHECK(page.find(std::string("', '") + name + "', '") != std::string::npos);   // the tooltips with a shortcut
     CHECK(commands::FromName(L"newtab") == Id::NewTab && commands::FromName(L"about") == Id::About);
