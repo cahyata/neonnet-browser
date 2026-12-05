@@ -30,7 +30,7 @@ The installer adds NeonNet to the list too, so the button is only needed for a c
 
 | Part | What it does |
 |---|---|
-| Top row | Logo, workspace switcher (`MAIN`, `+`), tab strip (numbered 01, 02, ...), `+` button, the `▾` button that opens **Tab search**, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
+| Top row | Logo, workspace switcher (`MAIN`, `+`), tab strip (each tab shows its site's icon: a globe until it loads or when the site has none, and a pink N on NeonNet's own pages), `+` button, the `▾` button that opens **Tab search**, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
 | Navigation row | `DOCK` (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, `PROXY` tunnel, address bar (lock icon, search engine selector, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, `☆` bookmark star), `GO`, `>_` Command Palette, `PERF`, `⬇` Downloads popover, Shield (Ad & Tracker Blocker), and `≡` menu |
 | Find bar | Shown under the navigation row while you search the page (see [Find in page](#find-in-page)) |
 | Thin line under the address bar | Animated pink-cyan bar while a page is loading |
