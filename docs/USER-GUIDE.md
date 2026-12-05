@@ -41,6 +41,15 @@ Moving and resizing:
 - **Maximize:** double-click an empty part of the tab row.
 - **Resize:** drag a window edge or corner.
 
+## Side tabs
+
+To stand the tabs on the left edge instead of the top, open **Settings > LOOK > TOOLBAR** and set **Tab layout** to `SIDE`, or right-click the tab strip and choose the side layout. The tab strip becomes a 240 DIP column on the left, and the navigation buttons, address bar, extension icons and `≡` menu move up into the window title bar beside minimize, maximize and close, so the browser saves a row. `TOP` brings back the tab row.
+
+- **Collapse side tab strip:** shows the strip as a 48 DIP column of site icons instead of the full width.
+- **Address bar width:** `FULL` stretches the address bar across the toolbar; `SHORT` keeps it at most 560 DIP, centered, and the free space beside it moves the window.
+
+The command palette's **Toggle side tabs** does the same, and both commands can be given a shortcut under Settings → Keybindings.
+
 ## Address bar
 
 | You type | What happens |

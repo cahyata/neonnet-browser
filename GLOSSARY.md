@@ -31,8 +31,16 @@ _Avoid_: database, store
 ## Tabs
 
 **Tab strip**:
-All the tabs of a window in their order, left to right, with the pinned tabs at the left end. NeonNet shows those of the active **Workspace**.
+All the tabs of a window in their order, left to right (top to bottom as **Side tabs**), with the pinned tabs at the start. NeonNet shows those of the active **Workspace**.
 _Avoid_: tab bar, tab list
+
+**Side tabs**:
+The **Tab strip** standing on the left edge of the window instead of above the page, 240 DIP wide or 48 DIP collapsed to site icons. The **Toolbar** then shares the window title bar.
+_Avoid_: vertical tabs, sidebar
+
+**Toolbar**:
+The browser's own controls above the page: navigation buttons, address bar, extension icons and the `≡` menu, painted by `ui/chrome.html`. With **Side tabs** it shares the top row with the window buttons.
+_Avoid_: navigation bar, chrome
 
 **Tab search**:
 The popup under the `▾` button beside `+`: every tab of the active **Workspace** with a box that filters them by title or address. Ctrl+Shift+A opens it.

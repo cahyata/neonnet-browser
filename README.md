@@ -28,6 +28,7 @@ NeonNet is a native Win32 browser built on the [Chromium Embedded Framework](htt
 ### Tabs and navigation
 
 - **Workspaces** to group tabs, with pinning, drag to reorder, muting, duplicating, reopening closed tabs and session restore.
+- **Side tabs** for a vertical tab strip on the left, with the toolbar moved into the window title bar.
 - **Split View** for two tabs side by side, and a **Social Dock** for WhatsApp, Instagram and Discord.
 - **Command Palette** (`Ctrl+Shift+P`) to search open tabs, bookmarks, history and browser commands.
 - **Address bar** with local suggestions from bookmarks and history, and custom search engines.
