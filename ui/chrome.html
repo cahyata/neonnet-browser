@@ -12,7 +12,7 @@
 html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px);}
 html.light .tab.active{color:var(--accent-primary);font-weight:bold;}
 /* incognito window: the pink accent becomes green, and the brand carries a badge */
-#incog{display:none;margin-left:8px;padding:0 6px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:11px;letter-spacing:1px;vertical-align:1px}
+#incog{display:none;padding:0 6px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:11px;letter-spacing:1px;vertical-align:1px}
 :root.incog #incog{display:inline-block}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--surface);color:var(--text);
@@ -27,13 +27,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;app-re
 #url:focus-visible,#fq:focus-visible,#palIn:focus-visible{outline:none;box-shadow:none}
 /* A clip-path also clips outlines and outer shadows, so on the cut-corner shapes the focus ring is drawn inside them */
 #addr:has(#url:focus-visible),#fbox:has(#fq:focus-visible),#pal .pal-hd:has(#palIn:focus-visible){box-shadow:inset 0 0 0 2px var(--accent-secondary),inset 0 0 12px rgba(var(--accent-secondary-rgb,0,229,255),.3)}
-.tab:focus-visible,#go:focus-visible,#vpnBtn:focus-visible,#lock:focus-visible,#star:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
+.tab:focus-visible,#vpnBtn:focus-visible,#lock:focus-visible,#star:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
 #wsModal input[type=text]:focus-visible{box-shadow:0 0 0 2px var(--accent-secondary)}
 
 /* row 1: brand, tabs, window controls */
 #top{height:38px;display:flex;align-items:flex-end;gap:6px;padding:0 0 0 12px;border-bottom:1px solid var(--accent-secondary);app-region:drag}
-#brand{align-self:center;color:var(--highlight);font-weight:bold;letter-spacing:1px;white-space:nowrap;margin-right:6px}
-#brand b{color:var(--accent-primary)}
+#brand{display:none;align-self:center;white-space:nowrap;margin-right:6px}
+:root.incog #brand{display:block}
 #tabs{display:flex;gap:4px;align-items:flex-end;min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:hidden}
 #tabs::-webkit-scrollbar{display:none}
 #tabListBtn{app-region:no-drag;width:28px;height:28px;color:var(--text-muted);font-size:11px;flex:none;display:inline-flex;align-items:center;justify-content:center;align-self:center;margin-top:6px}
@@ -110,15 +110,12 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 #url{flex:1;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:13px "Cascadia Mono","Consolas",monospace;user-select:text}
 #url::placeholder{color:var(--text-muted);opacity:1}
 #url::selection{background:var(--accent-primary);color:var(--surface)}
-#go{height:30px;padding:0 14px;background:var(--accent-primary);color:var(--surface);font-weight:bold;
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
-#go:hover{background:var(--accent-secondary)}
 #perfb{height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted)}
 #perfb.on{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 #dockb{position:relative;height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);display:inline-flex;align-items:center;gap:5px;font-weight:bold}
 #dockb:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 #dockb.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:rgba(0,229,255,.12)}
-#dockBadge{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent-primary);color:var(--surface);font-size:11px;font-weight:bold;line-height:16px;text-align:center}
+#dockBadge{position:absolute;top:-6px;right:-6px;display:none;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--accent-primary);color:var(--surface);font-size:11px;font-weight:bold;line-height:16px;text-align:center}
 #dockBadge.on{display:inline-block}
 #palb{height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold}
 #palb:hover,#palb.on{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -276,6 +273,11 @@ body.find #find{display:flex}
 .sg.bm .i{color:var(--highlight)}
 .sg.q .i{color:var(--accent-primary)}
 .sg:hover,.sg.sel{background:rgba(0,229,255,.14)}
+.sge{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid rgba(138,111,192,.25);cursor:default}
+.sge .sl{color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:1px;margin-right:2px}
+.sgc{height:22px;padding:0 8px;border:1px solid rgba(138,111,192,.4);color:var(--text);font-size:11px;font-weight:bold}
+.sgc:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
+.sgc.on{border-color:var(--accent-primary);background:rgba(255,46,151,.14);color:var(--accent-primary-soft)}
 .sg:hover .tt,.sg.sel .tt{color:var(--accent-secondary)}
 
 /* workspaces bar (Opera GX-style) */
@@ -375,25 +377,11 @@ body.find #find{display:flex}
 #vpnPop .vft{display:flex;justify-content:flex-end;margin-top:10px}
 #vpnPop .vft button{height:26px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-weight:bold;font-size:11px}
 #vpnPop .vft button:hover{background:var(--accent-primary);color:var(--surface)}
-#engBtn{height:22px;padding:0 7px;margin-right:4px;border:1px solid rgba(0,229,255,.35);background:rgba(0,229,255,.08);color:var(--accent-secondary);font-size:11px;font-weight:bold;letter-spacing:.7px;display:inline-flex;align-items:center;gap:4px;flex:none;white-space:nowrap}
-#engBtn:hover,#engBtn.open{border-color:var(--accent-primary);color:var(--accent-primary);background:rgba(255,46,151,.12)}
-#engPop{position:absolute;z-index:23;display:none;width:260px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 28px var(--shadow);padding:8px}
-#engPop.on{display:block}
-#engPop .eh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-#engPop .et{color:var(--highlight);font-weight:bold;font-size:11px;letter-spacing:1px}
-#engPop .elist{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto}
-#engPop .ep{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:1px solid rgba(138,111,192,.35);text-align:left;color:var(--text);font-size:11px}
-#engPop .ep:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-#engPop .ep.on{border-color:var(--accent-primary);background:rgba(255,46,151,.12);color:var(--accent-primary-soft)}
-#engPop .ep .en{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold}
-#engPop .ep .ec{color:var(--text-muted);font-size:11px;letter-spacing:.8px;flex:none}
-#engPop .eft{display:flex;justify-content:flex-end;margin-top:8px;padding-top:6px;border-top:1px solid rgba(138,111,192,.25)}
-#engPop .eft button{height:24px;padding:0 9px;border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:.6px}
-#engPop .eft button:hover{background:var(--accent-secondary);color:var(--surface)}
-#shieldb{position:relative;height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:bold}
-#shieldb.on{border-color:var(--accent-primary);color:var(--accent-primary);background:rgba(255,46,151,.12)}
-#shieldb:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-#shieldb .scnt{font-size:11px;color:var(--accent-secondary)}
+#shieldb{position:relative;height:22px;width:26px;padding:0;margin-right:2px;border:0;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none}
+#shieldb img{display:block;pointer-events:none;filter:grayscale(1) opacity(.55);transition:filter .15s}
+#shieldb.on img,#shieldb:hover img,#shieldb[aria-expanded="true"] img{filter:none}
+#shieldb:hover,#shieldb[aria-expanded="true"]{color:var(--accent-secondary)}
+#addr #shieldb .scnt{position:absolute;top:-4px;right:-5px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--accent-secondary);color:var(--surface);font-size:9px;font-weight:bold;line-height:14px;text-align:center}
 #shieldb .scnt:empty{display:none}
 #shieldPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-primary);border-top:2px solid var(--accent-secondary);
   box-shadow:0 14px 32px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
@@ -439,7 +427,7 @@ body.find #find{display:flex}
 </head>
 <body>
 <div id="top">
-  <div id="brand">&#9632; NEON<b>//</b>NET<span id="incog">INCOGNITO</span></div>
+  <div id="brand"><span id="incog">INCOGNITO</span></div>
   <div id="wsbar" role="tablist" aria-label="Workspaces"></div>
   <button id="wsAdd" title="New workspace" aria-label="New workspace">+</button>
   <div id="tabs" role="tablist" aria-label="Open tabs"></div>
@@ -453,18 +441,16 @@ body.find #find{display:flex}
   </div>
 </div>
 <div id="nav" role="toolbar" aria-label="Browser navigation">
-  <button id="dockb" title="Social Dock - WA / IG / Discord (Ctrl+Alt+W)" aria-label="Toggle Social Dock" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="1"/><line x1="6" y1="2" x2="6" y2="14"/></svg><span>DOCK</span><span id="dockBadge"></span></button>
+  <button id="dockb" title="Social Dock - WA / IG / Discord (Ctrl+Alt+W)" aria-label="Toggle Social Dock" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="1"/><line x1="6" y1="2" x2="6" y2="14"/></svg><span id="dockBadge"></span></button>
   <button class="nb" id="back" title="Back (Alt+Left)" aria-label="Back">[&#9664;]</button>
   <button class="nb" id="fwd" title="Forward (Alt+Right)" aria-label="Forward">[&#9654;]</button>
   <button class="nb" id="reload" title="Reload (F5)" aria-label="Reload page">[&#10227;]</button>
   <button class="nb" id="home" title="Home" aria-label="Home">[&#8962;]</button>
-  <button id="vpnBtn" title="Built-in Proxy Tunnel" aria-label="Built-in Proxy Tunnel" aria-pressed="false"><span class="vd"></span><span id="vpnTxt">PROXY</span></button>
-  <div id="addr"><button id="lock" title="Site information and permissions" aria-label="Site information and permissions"></button><span id="pr" aria-hidden="true">&gt;&gt;</span><button id="engBtn" type="button" title="Search engine (click to switch)" aria-label="Switch search engine"><span id="engTxt">GOOGLE</span> &#9662;</button><input id="url" spellcheck="false" autocomplete="off" aria-label="Address bar" placeholder="search the grid or enter address"><button id="zoomb" title="Page zoom (click for controls)" aria-label="Page zoom controls"></button><button id="darkb" title="Force Dark Mode exception for this site" aria-label="Toggle Force Dark Mode for this site" aria-pressed="false">DARK</button><button id="readb" title="Reader Mode (Ctrl+Alt+R)" aria-label="Toggle Reader Mode" aria-pressed="false">READ</button><button id="star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark this page" aria-pressed="false">&#9734;</button></div>
-  <button id="go" aria-label="Go to address">GO</button>
-  <button id="palb" title="Command palette (Ctrl+Shift+P)" aria-label="Command palette">&gt;_</button>
-  <button id="perfb" title="Performance panel (Ctrl+Shift+M)" aria-label="Toggle Performance panel" aria-pressed="false">PERF</button>
+  <button id="vpnBtn" title="Built-in Proxy Tunnel" aria-label="Built-in Proxy Tunnel" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"/><ellipse cx="8" cy="8" rx="2.6" ry="6"/><path d="M2 8h12"/></svg><span class="vd"></span><span id="vpnTxt" hidden></span></button>
+  <div id="addr"><button id="lock" title="Site information and permissions" aria-label="Site information and permissions"></button><input id="url" spellcheck="false" autocomplete="off" aria-label="Address bar" placeholder="search the grid or enter address"><button id="zoomb" title="Page zoom (click for controls)" aria-label="Page zoom controls"></button><button id="darkb" title="Force Dark Mode exception for this site" aria-label="Toggle Force Dark Mode for this site" aria-pressed="false">DARK</button><button id="readb" title="Reader Mode (Ctrl+Alt+R)" aria-label="Toggle Reader Mode" aria-pressed="false">READ</button><button id="shieldb" title="NeonNet Shield - Ad &amp; Tracker Blocker" aria-label="NeonNet Shield - Ad and Tracker Blocker" aria-haspopup="dialog" aria-expanded="false"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAAEnQAABJ0Ad5mH3gAAAgHSURBVGhDzZoJcNTVHcdfdjeb+9xAIQRCjs1uNnskQMtAlNR6QQ2HDEUYh6GiMDZT6XhMxYogHcByCBSSLBAIR4ASkNbSUrQIVRFGLdNSi1IGgQxyBJpwRrAC++m8t5uwZ8K0+RP+M9/ZZN/L+/8+733fHeFxuI95XDXNHqf7HtLyZo9r9XmPY9nToqPH43BfpXgNlKyFfnXQb30Xqw5K1kBxLTIuj73yqeCYAx5JLP9gVe8KnkwfzpSM0V2mZzIe58emkRws+KUXwlXjg6iODKEA+tWp4IXIIkqf36USuhx6xRZz0DI7CCJCS3gB1qsakAWkG+1dKpPRQbSh4M4h7jUAKZPRriCyYsJBBNnpbgCYRD4mkRekAr88DtKjLAHpGSIPo+hDVowrDIRfS2gKEG0n3WAjNfdRUmzlpFh9spWTmv0g6dE2Xz4rad0Gk1Lkl8daTqptBIa4InrFOCNDaAkgaz4152Gijl9DnANx2qeroNvwAQmiN4l6KybRl+j176vv2/JcALG/gYR4O0JkkxmmJW4WVU3SGCCT+MlzEd+CaPTTdUjauA+7wY5F7yCl9w8QDf9BNPnl+RYy5tZjj7LgShhEQnQhvfwhimvxOKpbtAMwFGESuRh+dyCwZqWuwMgtX3I9fxkfpVegnzhDQbWln0HB7Bm7hev5SzhlW0BObH+EPp+s2GIOtM4TjuqLmgHIjpiSPwxx6oa3RoMAnth8DMzL+bTni4j6jwIhm8Hy8UVwuMG1lm19X2iLTejzGJJU5m0B5/JmDQEyif/JfMQ3QcH7AMZvPApZi/mgrArRcD0Q8mt4ecnfoM8iKKllfHo5Or1ZlRtjsDA4cQi4VmkIIO0TlY/hDwdVsOEAJtQdgfQ3qHx1L6LFL03a59/w1zFvgbmKc7Y31aSW5BuxJMD9sgW0BJDeT7EOR5y5FWofqaswac1h6LGAsnfOIC75pV0A2/4L3LJXg6uWDdlTlfdby75LAJnET10U3j4+gJ9V/YOLg1cTfSoIsgWmLzwA2YugeDU/Svthm32ktAcw2DDpzOh3HkJcDhO8D2DG/AOsf353oH3OouaLg49vhYIqztoW0iPG1WYfKc0BlH3soxCNnvD28QHITjpy24kQ+zj3NoGtElxrWNvnp2rU8S//LgBkEvfissj2kWqCR7efJONw6Ogz61efQp/FULKaUWlD0fvZR0pbAL2NdL0F/a5/RbaPT7ENN70jTut3ZyGqEQ6NqAdLNV8Vzqd7jJNkP/tIaQpgEjkku8Ygzvv8HCZw/4ADfr8I/d4/D4WVap1T07sixD5SGgNkEveyO9Q+wcGGUwvMnfMxZC+G4lUMT30EgyHQPlLaAUj7GArR7zka2DHPQ/bfr5B25JvIIGdBd8bD4cc2g8VNQ+E8MowOko2B9pHSDEAuiZP7P+FdUfoH2gRTqz+j++fXIo9Kl2Dg7nNgWabsU531bFj7SGkIkEnc9JpA+zSian775J3EyE4bqQVaYMGs/T771DAs5SEMBv8d221pAyDtY7Sh+/CE6oxtgV2G0VuPc6h8s3dDEw6gEQynb3F06CawujlmfUOVmWIsCn2PVgDKPgOfVMvggCBboP65XXw2ot6b5j9stuoSlP75LBQsVfZZmjUlon2kNALIJHbW2hD7xDXc4Op3a9gzYbu3ZcIBtMCSGfva7PNwyoPqRCL4Ha3qfABdIemxDnT7Tnr3sa2BXYahvz8J3efxVsW74Se2Roj+6hYnHtkIhcs5YplDanRRRPtIdTqASWSTXDoxtIZboPalv6g1/7oX9oTfF1yCsp2nwbxUbRHf7PVMu/aR0gAgk9g5GwLtcw4Sjt+gsWwdZC5kxS/2hgdogapXP/Tax7WSB5IfwNiOfaQ6F0BnJT3ehe6T04H2uQLDf9sAuUtUcD9/7b3QjX0jxJy8ycmH6pR9PrfMVsvm1HbsI9WpACbRh8THnkMA4po3cBWoB7XWp+8SbvWag3P2Nm8eufaXeaQ8Pvvk/Vod7c/LnNShfaQ6F0CXQ+LYaURvfAfj8j8xcsMXjKs/pva7zaW1YK/hQM+X0I1+HlG3g4LafYz/zXHGbTrK2Le/ZMfTOyB/KR7XCu5P+j5GgyXkHcHqVAB1piksGEVPhkZ9D8xuMK/wfjpXwYBNTO85QR3bC9GNuQmjwbrOm57vBttKGLCBLyyz1cFVR/aRiggw+X8C8Cpab2aSaRR7zDN5L3eaV3mv8G7eKzgTBhFvsKo8T5lGsjv/dp5dudPYbZ5JRbcxGII2LpEUAaBO3YzIywV5tN2aWf6cpJdnk0V3oEKEMIeR/L41jzVMupn4aGvAe9tTCIA8npNj8Cfm1+kZ41KzYGthiXo7zh5OZpQP4LVh/dvV9AhqL8+M4f2ZOLCEJH3H1okI4HG4v5bHFxJCnjnKU4BWCL0oYlxJMbxdBluHwJZO1h/L+OfMQcSIItLkUXyYgIMVCuCsflbdULpWquFMQsiWkBOKMcpOua2Y5sr7aFpcStOizlWz+z62Vwwk7v8BUHcE9soptyFut4RBX8B34hzkpjrI0UCy3N5JDtLCBBpJYQEUhCsUQraEhEjS2UnUSMn60CDbU0SA0JYItNOdjhJaq12AUIjQjh1c4N1WhwDyCWcnCSHXKrKArpTQ5TIgobR9APmE2Mn8OvcllVGaNETVQFdpQGKpmnQ7BJBPG4RvnlCf8obQtarrJa9aHe6rwTGHPNJOHlfteUl7T0n+i5DDfey/YxyYtfqN9NIAAAAASUVORK5CYII=" width="18" height="18" alt="" draggable="false"><span class="scnt" id="shieldCnt"></span></button><button id="star" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark this page" aria-pressed="false">&#9734;</button></div>
+  <button id="palb" title="Command palette (Ctrl+Shift+P)" aria-label="Command palette"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l4 3.5-4 3.5M8.5 12H13"/></svg></button>
+  <button id="perfb" title="Performance panel (Ctrl+Shift+M)" aria-label="Toggle Performance panel" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.2 12A6 6 0 1 1 13.8 12"/><path d="M8 9l2.6-3.4"/></svg></button>
   <button id="dlb" title="Downloads (Ctrl+J)" aria-label="Downloads"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10"/></svg><span class="dl-pct" id="dlPct"></span><i class="dl-prog" id="dlProg"></i></button>
-  <button id="shieldb" title="Ad & Tracker Blocker" aria-label="Ad and Tracker Blocker" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 1.5l5.5 2v4.3c0 3.4-2.3 5.7-5.5 6.7C4.8 13.5 2.5 11.2 2.5 7.8V3.5z"/><path class="sh-chk" d="M5.5 8l1.8 1.8 3.4-3.6"/></svg><span class="scnt" id="shieldCnt"></span></button>
   <button id="extb" title="Extensions" aria-label="Extensions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 4V3a1.5 1.5 0 013 0V4h2.5a1 1 0 011 1v2.5h1a1.5 1.5 0 010 3h-1V13a1 1 0 01-1 1H9v-1a1.5 1.5 0 00-3 0v1H3.5a1 1 0 01-1-1V5a1 1 0 011-1H6z"/></svg></button>
   <button id="menu" title="Menu" aria-label="System menu">&#8801;</button>
   <div id="line"></div>
@@ -488,7 +474,6 @@ body.find #find{display:flex}
 <div id="bmdrop"></div>
 <div id="wsModal"></div>
 <div id="vpnPop"></div>
-<div id="engPop"></div>
 <div id="shieldPop"></div>
 <div id="zoomPop"></div>
 <div id="dlPop"></div>
@@ -745,7 +730,7 @@ function render(){
   findWas = !!state.find;
   $('#fcase').classList.toggle('on', !!state.findCase);
   updateVpnBtn();
-  updateEngBtn();
+  updateEngine();
   updateShieldBtn();
   updateZoomBtn();
   updateDlBtn();
@@ -770,7 +755,6 @@ const siteShown = () => state.site && state.url && !state.url.startsWith(NEWTAB)
 function updateLock(){
   const s = siteShown();
   lock.classList.toggle('on', !!s);
-  $('#pr').style.display = s ? 'none' : '';
   if(s){
     const bad = s.kind === 'insecure' || s.warn;
     lock.classList.toggle('bad', bad);
@@ -787,7 +771,7 @@ function closeSite(){
 }
 function openSite(){
   const s = siteShown(); if(!s) return;
-  closeSug(); closeBmDrop(); closePal(false); closeVpn(); closeEng(); closeShield(); siteOpen = true; siteOrigin = s.origin; siteChanged = false; renderSite();
+  closeSug(); closeBmDrop(); closePal(false); closeVpn(); closeShield(); siteOpen = true; siteOrigin = s.origin; siteChanged = false; renderSite();
 }
 function renderSite(){
   const s = siteShown(); if(!s){ closeSite(); return; }
@@ -865,8 +849,7 @@ function applyChromeLang(l){
   curChromeLang = next;
   const id = next === 'id';
   document.documentElement.lang = next;
-  $('#url').placeholder = id ? 'telusuri jaringan atau masukkan alamat' : 'search the grid or enter address';
-  $('#go').textContent = id ? 'BUKA' : 'GO';
+  $('#url').placeholder = searchPlaceholder();
   $('#fq').placeholder = id ? 'cari di halaman' : 'find in page';
   $('#bmMgr').textContent = id ? 'KELOLA' : 'MANAGE';
   $('#wsAdd').title = id ? 'Workspace baru' : 'New workspace';
@@ -923,7 +906,7 @@ window.__nn = m => {
   else if(m.type === 'focusFind'){ fq.focus(); fq.select(); }
   else if(m.type === 'findResult'){ showCount(m.count, m.active); }
   else if(m.type === 'wsEdit'){ openWsModal(m.id || 0); }
-  else if(m.type === 'closeDrops'){ closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closeVpn(); closeEng(); closeShield(); closeZoom(); closeDl(); closeExt(); closeTabList(); hideTabTip(); closePal(false); }
+  else if(m.type === 'closeDrops'){ closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closeVpn(); closeShield(); closeZoom(); closeDl(); closeExt(); closeTabList(); hideTabTip(); closePal(false); }
   else if(m.type === 'togglePalette'){ if(palOpen) closePal(true); else openPal(m.data || {}); }
 };
 
@@ -1019,7 +1002,7 @@ function pick(i){
   if(u){ closeSug(); editing = false; url.blur(); send('navigate', u); }
 }
 function renderSug(){
-  closeSite(); closeBmDrop(); closePal(false); closeVpn(); closeEng();
+  closeSite(); closeBmDrop(); closePal(false); closeVpn();
   sug.textContent = '';
   const row = (cls, icon, title, sub, i) => {
     const d = document.createElement('div'); d.className = 'sg ' + cls + (i === sugSel ? ' sel' : '');
@@ -1035,11 +1018,44 @@ function renderSug(){
   const isSearch = target && target === buildSearchUrl(state.search, typed);
   row('q', '>>', typed, isSearch ? ('search with ' + (state.searchName || 'search')) : 'go to this address', -1);
   sugItems.forEach((s, i) => row(s.bookmark ? 'bm' : '', s.bookmark ? '★' : '⏱', s.title || bareUrl(s.url), s.title ? bareUrl(s.url) : '', i));
+  const engines = Array.isArray(state.engines) ? state.engines : [];
+  if(engines.length > 1){
+    const bar = document.createElement('div'); bar.className = 'sge';
+    const lb = document.createElement('span'); lb.className = 'sl'; lb.textContent = curChromeLang === 'id' ? 'CARI DENGAN' : 'SEARCH WITH';
+    bar.appendChild(lb);
+    for(const e of engines){
+      const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1;
+      b.className = 'sgc' + (e.id === state.searchId ? ' on' : '');
+      b.textContent = e.name;
+      b.title = (curChromeLang === 'id' ? 'Pakai ' : 'Use ') + e.name;
+      b.setAttribute('aria-pressed', e.id === state.searchId ? 'true' : 'false');
+      b.onmousedown = ev => { ev.preventDefault(); if(ev.button === 0 && e.id !== state.searchId) send('engine.select', e.id); };   // no blur: the list must stay open
+      bar.appendChild(b);
+    }
+    const mg = document.createElement('button'); mg.type = 'button'; mg.tabIndex = -1; mg.className = 'sgc';
+    mg.textContent = '+'; mg.title = curChromeLang === 'id' ? 'Kelola atau tambah mesin pencari' : 'Manage or add search engines';
+    mg.onmousedown = ev => { ev.preventDefault(); closeSug(); editing = false; url.blur(); send('opentab', NN_BASE + 'settings.html#sec-search'); };
+    bar.appendChild(mg);
+    sug.appendChild(bar);
+  }
   const r =$('#addr').getBoundingClientRect();
   sug.style.left = r.left + 'px'; sug.style.width = r.width + 'px'; sug.style.top = r.bottom + 'px';
   sug.classList.add('on'); sugOpen = true;
   const need = Math.ceil(sug.getBoundingClientRect().bottom) + 8;
   if(need !== sugNeed){ sugNeed = need; syncDrop(need, Math.floor(r.left), Math.ceil(r.right)); }   // clipped to the list: the page shows beside it
+}
+// The search engine is chosen from the chips under the suggestions; the address bar's hint names the one in use.
+function searchPlaceholder(){
+  const n = state.searchName || 'Google';
+  return curChromeLang === 'id' ? 'cari di ' + n + ' atau masukkan alamat' : 'search ' + n + ' or enter address';
+}
+let engKey = '';
+function updateEngine(){
+  url.placeholder = searchPlaceholder();
+  const key = (state.searchId || '') + '|' + JSON.stringify(state.engines || []);
+  if(key === engKey) return;
+  engKey = key;
+  if(sugOpen) renderSug();
 }
 // "git" -> "hub.com/user" when the best suggestion starts with what was typed
 function completion(q, best){
@@ -1155,7 +1171,7 @@ function renderBmBar(){
 }
 
 function showBmDropList(anchor, items, canBack){
-  closeSug(); closeSite(); closePal(false); closeVpn(); closeEng();
+  closeSug(); closeSite(); closePal(false); closeVpn();
   if(bmAnchor && bmAnchor !== anchor) bmAnchor.classList.remove('open');
   bmAnchor = anchor; bmAnchor.classList.add('open');
   bmDrop.textContent = '';
@@ -1242,7 +1258,7 @@ function closeWsModal(){
 }
 
 function openWsModal(id){
-  closeSug(); closeSite(); closeBmDrop(); closePal(false); closeVpn(); closeEng();
+  closeSug(); closeSite(); closeBmDrop(); closePal(false); closeVpn();
   const list = state.workspaces || [];
   const existing = id ? list.find(w => w.id === id) : null;
   let selIcon = existing ? existing.icon : WS_ICONS[list.length % WS_ICONS.length];
@@ -1316,7 +1332,7 @@ window.addEventListener('blur', closeWsModal);
 
 // The host resizes this window itself to show the list, so only a change of width closes it.
 let lastW = window.innerWidth;
-window.addEventListener('resize', () => { if(window.innerWidth !== lastW){ lastW = window.innerWidth; closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closePal(false); closeVpn(); closeEng(); layoutBmBar(); } });
+window.addEventListener('resize', () => { if(window.innerWidth !== lastW){ lastW = window.innerWidth; closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closePal(false); closeVpn(); layoutBmBar(); } });
 
 // ---- Built-in Proxy / Tunnel popover ---------------------------------------------------
 const vpnBtn = $('#vpnBtn'), vpnPop = $('#vpnPop');
@@ -1338,6 +1354,7 @@ function updateVpnBtn(){
   vpnBtn.classList.toggle('checking', chk);
   vpnBtn.classList.toggle('err', hasErr);
   $('#vpnTxt').textContent = chk ? 'PROXY...' : (on ? ('PROXY: ' + cur.name.slice(0, 10).toUpperCase()) : 'PROXY');
+  vpnBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   vpnBtn.title = chk
     ? 'Checking proxy server...'
     : on
@@ -1433,75 +1450,13 @@ function renderVpn(){
 
 vpnBtn.onclick = () => {
   if(vpnOpen) closeVpn();
-  else { closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closePal(false); closeEng(); closeShield(); vpnOpen = true; renderVpn(); }
+  else { closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closePal(false); closeShield(); vpnOpen = true; renderVpn(); }
 };
 document.addEventListener('mousedown', e => { if(vpnOpen && !vpnPop.contains(e.target) && !vpnBtn.contains(e.target)) closeVpn(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && vpnOpen){ e.preventDefault(); closeVpn(); } });
 window.addEventListener('blur', closeVpn);
 
 // ---- Search Engine Selector ----------------------------------------------------------
-const engBtn = $('#engBtn'), engTxt = $('#engTxt'), engPop = $('#engPop');
-let engOpen = false, engNeed = 0;
-
-function updateEngBtn(){
-  const name = state.searchName || 'Google';
-  engTxt.textContent = name.toUpperCase();
-  engBtn.title = 'Search engine: ' + name + ' (click to switch)';
-  if(engOpen) renderEng();
-}
-function closeEng(){
-  if(!engOpen) return;
-  engOpen = false; engBtn.classList.remove('open');
-  engPop.classList.remove('on'); engPop.textContent = '';
-  if(engNeed){ engNeed = 0; syncDrop(0); }
-}
-function renderEng(){
-  engPop.textContent = '';
-  const hd = document.createElement('div'); hd.className = 'eh';
-  const tt = document.createElement('span'); tt.className = 'et'; tt.textContent = 'SEARCH ENGINE';
-  hd.appendChild(tt);
-  engPop.appendChild(hd);
-
-  const list = document.createElement('div'); list.className = 'elist';
-  const engines = Array.isArray(state.engines) ? state.engines : [];
-  for(const e of engines){
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'ep' + (e.id === state.searchId ? ' on' : '');
-    const nm = document.createElement('span'); nm.className = 'en'; nm.textContent = e.name;
-    b.appendChild(nm);
-    if(e.custom){
-      const cc = document.createElement('span'); cc.className = 'ec'; cc.textContent = 'CUSTOM';
-      b.appendChild(cc);
-    }
-    b.onclick = () => { send('engine.select', e.id); closeEng(); url.focus(); };
-    list.appendChild(b);
-  }
-  engPop.appendChild(list);
-
-  const ft = document.createElement('div'); ft.className = 'eft';
-  const mgr = document.createElement('button'); mgr.type = 'button'; mgr.textContent = 'MANAGE / + ADD CUSTOM';
-  mgr.onclick = () => { closeEng(); send('opentab', NN_BASE + 'settings.html#sec-search'); };
-  ft.appendChild(mgr);
-  engPop.appendChild(ft);
-
-  const r = engBtn.getBoundingClientRect();
-  const w = 260;
-  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-  engPop.style.left = left + 'px';
-  engPop.style.top = (r.bottom + 6) + 'px';
-  engPop.classList.add('on');
-  engBtn.classList.add('open');
-  const need = Math.ceil(engPop.getBoundingClientRect().bottom) + 8;
-  if(need !== engNeed){ engNeed = need; syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
-}
-engBtn.onclick = () => {
-  if(engOpen) closeEng();
-  else { closeSug(); closeSite(); closeBmDrop(); closeWsModal(); closePal(false); closeVpn(); closeShield(); engOpen = true; renderEng(); }
-};
-document.addEventListener('mousedown', e => { if(engOpen && !engPop.contains(e.target) && !engBtn.contains(e.target)) closeEng(); });
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && engOpen){ e.preventDefault(); closeEng(); } });
-window.addEventListener('blur', closeEng);
 
 // ---- Opera GX-style Ad & Tracker Shield ---------------------------------------------
 const shieldBtn = $('#shieldb'), shieldPop = $('#shieldPop'), shieldCnt = $('#shieldCnt');
@@ -1513,12 +1468,13 @@ function updateShieldBtn(){
   shieldBtn.classList.toggle('on', !!active);
   const tot = (s.ads || 0) + (s.trackers || 0);
   shieldCnt.textContent = tot > 0 ? (tot > 99 ? '99+' : String(tot)) : '';
-  shieldBtn.title = active ? ('Shield active (' + tot + ' blocked on this page)') : 'Shield disabled';
+  shieldBtn.title = active ? ('NeonNet Shield active (' + tot + ' blocked on this page)') : 'NeonNet Shield disabled';
   if(shieldOpen) renderShield();
 }
 function closeShield(){
   if(!shieldOpen) return;
   shieldOpen = false; shieldPop.classList.remove('on'); shieldPop.textContent = '';
+  shieldBtn.setAttribute('aria-expanded', 'false');
   if(shieldNeed){ shieldNeed = 0; syncDrop(0); }
 }
 function renderShield(){
@@ -1582,6 +1538,7 @@ function renderShield(){
   shieldPop.style.top = (Math.ceil(r.bottom) + 6) + 'px';
   shieldPop.style.width = w + 'px';
   shieldPop.classList.add('on');
+  shieldBtn.setAttribute('aria-expanded', 'true');
   const need = Math.ceil(shieldPop.getBoundingClientRect().bottom) + 8;
   if(need !== shieldNeed){ shieldNeed = need; syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
 }
@@ -1599,7 +1556,6 @@ function closeAllDrops(except){
   if(except !== 'bm') closeBmDrop();
   if(except !== 'ws') closeWsModal();
   if(except !== 'vpn') closeVpn();
-  if(except !== 'eng') closeEng();
   if(except !== 'shield') closeShield();
   if(except !== 'zoom') closeZoom();
   if(except !== 'dl') closeDl();
@@ -1624,12 +1580,12 @@ function hideTabTip(){
   clearTimeout(tabTipTmr);
   if(!tabTip.classList.contains('on')) return;
   tabTip.classList.remove('on'); tabTip.textContent = '';
-  if(tabTipNeed){ tabTipNeed = 0; if(!zoomOpen && !dlOpen && !extOpen && !tabListOpen && !shieldOpen && !palOpen && !siteOpen && !vpnOpen && !engOpen) syncDrop(0); }
+  if(tabTipNeed){ tabTipNeed = 0; if(!zoomOpen && !dlOpen && !extOpen && !tabListOpen && !shieldOpen && !palOpen && !siteOpen && !vpnOpen) syncDrop(0); }
 }
 function scheduleTabTip(el){
   clearTimeout(tabTipTmr);
   if(drag && drag.on) return;
-  if(zoomOpen || dlOpen || extOpen || tabListOpen || shieldOpen || palOpen || siteOpen || vpnOpen || engOpen) return;
+  if(zoomOpen || dlOpen || extOpen || tabListOpen || shieldOpen || palOpen || siteOpen || vpnOpen) return;
   tabTipTmr = setTimeout(() => {
     if(drag && drag.on) return;
     const t = (state.tabs || []).find(x => x.id === Number(el.dataset.id));
@@ -2433,7 +2389,7 @@ window.addEventListener('blur', () => {
   closePal(false);
 });
 
-url.addEventListener('focus', () => { closeSite(); closeEng(); editing = true; setTimeout(() => url.select(), 0); });
+url.addEventListener('focus', () => { closeSite(); editing = true; setTimeout(() => url.select(), 0); });
 url.addEventListener('blur', () => { editing = false; closeSug(); url.value = shownUrl(state.url); });
 url.addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); go(); }
@@ -2449,7 +2405,6 @@ url.addEventListener('keydown', e => {
 });
 function go(){ const u = toUrl(url.value); if(u){ closeSug(); editing = false; url.blur(); send('navigate', u); } }
 
-$('#go').onclick = go;
 $('#back').onclick = () => send('back');
 $('#fwd').onclick = () => send('fwd');
 $('#reload').onclick = () => send(state.loading ? 'stop' : 'reload');
