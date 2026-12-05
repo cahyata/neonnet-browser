@@ -9,6 +9,7 @@
 #include <windowsx.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace winui {
 
@@ -458,14 +459,43 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
     int c = Sc(env, MENU_CUT_DIP);
     POINT rp[6] = { {0, 0}, {w - c, 0}, {w, c}, {w, h}, {c, h}, {0, h - c} };
     SetWindowRgn(hwnd, CreatePolygonRgn(rp, 6, WINDING), FALSE);
+    // The menu fades in while it slides down a few pixels. While it does, it is a layered window (a layered
+    // window has no drop shadow, so that goes back at the end). Not with the Reduced motion setting.
+    const bool anim = !(env.reducedMotion && env.reducedMotion());
+    const int slide = Sc(env, 8);
+    const UINT_PTR ANIM_TIMER = 77;
+    const DWORD ANIM_MS = 140;
+    ULONGLONG animStart = 0;
+    if (anim) {
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);
+        SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
+        SetWindowPos(hwnd, nullptr, x, top - slide, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
     SetFocus(hwnd);
+    if (anim) { animStart = GetTickCount64(); SetTimer(hwnd, ANIM_TIMER, 15, nullptr); }
 
     MSG m;
     while (!st.done && !Closing(env)) {
         BOOL r = GetMessageW(&m, nullptr, 0, 0);
         if (r <= 0) { if (r == 0) PostQuitMessage((int)m.wParam); break; }
+        if (anim && animStart && m.message == WM_TIMER && m.wParam == ANIM_TIMER && m.hwnd == hwnd) {
+            const double t = std::min(1.0, (double)(GetTickCount64() - animStart) / ANIM_MS);
+            const double u = 1.0 - t;
+            const double e = 1.0 - u * u * u;
+            if (t >= 1.0) {
+                KillTimer(hwnd, ANIM_TIMER);
+                animStart = 0;
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & ~(LONG_PTR)WS_EX_LAYERED);
+                SetWindowPos(hwnd, nullptr, x, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+                RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW | RDW_FRAME);
+            } else {
+                SetLayeredWindowAttributes(hwnd, 0, (BYTE)(255 * e), LWA_ALPHA);
+                SetWindowPos(hwnd, nullptr, x, top - (int)std::lround(slide * (1.0 - e)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+            continue;
+        }
         // keys typed while the menu is open belong to the menu
         if (m.message >= WM_KEYFIRST && m.message <= WM_KEYLAST && m.hwnd != hwnd) m.hwnd = hwnd;
         TranslateMessage(&m);
