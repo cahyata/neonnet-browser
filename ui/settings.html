@@ -424,9 +424,9 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
     </section>
 
     <section class="sec" id="sec-ext">
-      <h2 id="extensions">EXTENSIONS (USERSCRIPTS) <span class="tag">05 // SCRIPTS &amp; SECURITY</span></h2>
+      <h2 id="extensions">EXTENSIONS <span class="tag">05 // SCRIPTS &amp; SECURITY</span></h2>
       <div class="row">
-        <div class="lab"><b>Userscripts (.user.js)</b><span id="extHint"></span></div>
+        <div class="lab"><b>Extensions and userscripts</b><span id="extHint"></span></div>
         <a class="btn" href="https://neonnet.ui/extensions.html">MANAGE</a>
       </div>
 
@@ -737,7 +737,7 @@ pageLanguage({
   'START': 'MULAI', '02 // STARTUP & TABS': '02 // AWAL & TAB',
   'PRIVACY': 'PRIVASI',
   '04 // CREDENTIALS & PERMISSIONS': '04 // KREDENSIAL & IZIN',
-  'EXTENSIONS (USERSCRIPTS)': 'EKSTENSI (USERSCRIPT)', '05 // SCRIPTS & SECURITY': '05 // SKRIP & KEAMANAN',
+  '05 // SCRIPTS & SECURITY': '05 // SKRIP & KEAMANAN',
   'SECURITY': 'KEAMANAN', 'PROXY TUNNEL': 'TEROWONGAN PROXY',
   'SCROLLING': 'GULIR', 'DEVELOPER TOOLS': 'ALAT PENGEMBANG (DEVTOOLS)', 'ACCESSIBILITY': 'AKSESIBILITAS',
   '07 // FILES & APPEARANCE': '07 // BERKAS & TAMPILAN',
@@ -815,9 +815,9 @@ pageLanguage({
   'NeonNet asks once when a site wants one of these and remembers the answer. Change it for the page you are on with the lock icon in the address bar, or for all sites here.':
     'NeonNet bertanya sekali saat sebuah situs meminta salah satunya, lalu mengingat jawaban Anda. Ubah untuk halaman yang sedang dibuka lewat ikon gembok di bilah alamat, atau untuk semua situs di sini.',
   // 05 userscripts and security
-  'Userscripts (.user.js)': 'Userscript (.user.js)',
-  "{0} enabled ({1} installed). NeonNet runs .user.js userscripts (like Tampermonkey / Greasy Fork) instead of Chrome Web Store (.crx) extensions, which depend on Chrome's own toolbar and window UI.":
-    '{0} aktif ({1} terpasang). NeonNet menjalankan userscript .user.js (seperti Tampermonkey / Greasy Fork), bukan ekstensi Chrome Web Store (.crx) yang bergantung pada toolbar dan tampilan jendela milik Chrome.',
+  'Extensions and userscripts': 'Ekstensi dan userscript',
+  "{0} userscripts enabled ({1} installed). Add browser extensions from the Chrome Web Store; the Extensions page turns them on or off and shows what each one can do.":
+    '{0} userscript aktif ({1} terpasang). Tambahkan ekstensi browser dari Chrome Web Store; halaman Ekstensi mengaktifkan atau mematikannya dan menunjukkan apa yang bisa dilakukan tiap ekstensi.',
   ' Incognito windows run existing scripts read-only.': ' Jendela incognito menjalankan skrip yang ada tanpa bisa mengubahnya.',
   'HTTPS-only mode': 'Mode HTTPS-only',
   'Opens every http:// address over https:// instead. If the site has no secure version, NeonNet asks before using plain http. Addresses on this computer or the local network are left alone.':
@@ -1062,7 +1062,7 @@ async function load(){
   setTog('#savePasswords', cfg.savePasswords);
   $('#pwHint').textContent = cfg.incognito ? tr('Incognito windows never save or fill passwords.')
     : tr('{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.', cfg.passwordCount);
-  $('#extHint').textContent = tr("{0} enabled ({1} installed). NeonNet runs .user.js userscripts (like Tampermonkey / Greasy Fork) instead of Chrome Web Store (.crx) extensions, which depend on Chrome's own toolbar and window UI.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0)
+  $('#extHint').textContent = tr("{0} userscripts enabled ({1} installed). Add browser extensions from the Chrome Web Store; the Extensions page turns them on or off and shows what each one can do.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0)
     + (cfg.incognito ? tr(' Incognito windows run existing scripts read-only.') : '');
   setTog('#blockAds', cfg.blockAds);
   setTog('#blockTrackers', cfg.blockTrackers);
