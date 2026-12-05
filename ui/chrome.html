@@ -137,11 +137,7 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 /* A popup unrolls downward and fades in. Only opacity and clip-path move: a transform would change the box
    the page measures when it opens (getBoundingClientRect), and the host sizes its window from that box. */
 @keyframes popIn{from{opacity:0;clip-path:inset(0 0 100% 0)}to{opacity:1;clip-path:inset(0)}}
-@keyframes palIn{
-  from{opacity:0;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 0,100% 0,12px 0,0 0)}
-  to{opacity:1;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}}
-#wsModal.on{animation:popIn .18s cubic-bezier(.2,.8,.2,1)}   /* the others open with genie(), below */
-#pal.on{animation:palIn .2s cubic-bezier(.2,.8,.2,1)}
+#wsModal.on{animation:popIn .18s cubic-bezier(.2,.8,.2,1)}   /* the others, and the palette, open with genie(), below */
 @media (prefers-reduced-motion:reduce){:is(#site,#bmdrop,#wsModal,#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop,#extPop,#pal).on{animation:none}}
 #line{position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--accent-primary);opacity:.6}
 #star{color:var(--text-muted);font-size:15px;width:30px;height:100%}
@@ -2768,21 +2764,34 @@ $('#perfb').onclick = () => send('perf');
 // content is still being filled in.
 const GENIE_ANCHOR = {
   site: () => lock, bmdrop: () => (typeof bmAnchor !== 'undefined' && bmAnchor) || bmMore, vpnPop: () => vpnBtn,
-  shieldPop: () => shieldBtn, zoomPop: () => zoomBtn, dlPop: () => dlBtn, extPop: () => extBtn, tabListPop: () => tabListBtn
+  shieldPop: () => shieldBtn, zoomPop: () => zoomBtn, dlPop: () => dlBtn, extPop: () => extBtn, tabListPop: () => tabListBtn,
+  pal: () => $('#palb')
 };
-function genieFrames(cx){
-  const N = 12, F = 18, TIP = 0.05, out = [];
+// `cut` ({x, y} in percent of the box) keeps a popup's cut corners (top right, bottom left) in every frame, so
+// the last frame is the shape its CSS clip-path draws and nothing jumps when the animation ends.
+function genieFrames(cx, cut){
+  const N = 12, F = 22, TIP = 0.05, out = [];
   const smooth = t => t * t * (3 - 2 * t);
   const clamp = t => Math.max(0, Math.min(1, t));
+  const S = [];
+  for(let i = 0; i <= N; i++) S.push(i / N);
+  if(cut) S.push(cut.y / 100, 1 - cut.y / 100);
+  S.sort((a, b) => a - b);
   for(let k = 0; k <= F; k++){
-    const u = 1 - k / F, p = 1 - u * u * u;   // ease out
+    const u = 1 - k / F, p = 1 - u * u * u * u;   // ease out, a long soft landing
     const L = [], R = [];
-    for(let i = 0; i <= N; i++){
-      const s = i / N, y = (p * s * 100).toFixed(2);
+    for(const s of S){
+      const yv = p * s * 100, y = yv.toFixed(2);
       const c = p * 1.6 - (1 - s) * (1 - p) * 1.2;
       const w = TIP + (1 - TIP) * smooth(clamp(c));
-      L.push((cx * (1 - w)).toFixed(2) + '% ' + y + '%');
-      R.push((cx + (100 - cx) * w).toFixed(2) + '% ' + y + '%');
+      let lx = cx * (1 - w), rx = cx + (100 - cx) * w;
+      if(cut){
+        // yv is the point's height in the box, which is where the corner is cut
+        if(yv < cut.y) rx = Math.min(rx, 100 - cut.x + yv * cut.x / cut.y);
+        if(yv > 100 - cut.y) lx = Math.max(lx, (yv - (100 - cut.y)) * cut.x / cut.y);
+      }
+      L.push(lx.toFixed(2) + '% ' + y + '%');
+      R.push(rx.toFixed(2) + '% ' + y + '%');
     }
     out.push({ clipPath: 'polygon(' + L.concat(R.reverse()).join(',') + ')', opacity: Math.min(1, p * 3), offset: k / F });
   }
@@ -2795,7 +2804,8 @@ function genie(el){
   const b = btn.getBoundingClientRect(), r = el.getBoundingClientRect();
   if(!r.width || !b.width) return;
   const cx = Math.max(0, Math.min(100, (b.left + b.width / 2 - r.left) / r.width * 100));
-  el.animate(genieFrames(cx), { duration: 280, easing: 'linear' });
+  const cut = el.id === 'pal' ? { x: 12 / r.width * 100, y: 12 / r.height * 100 } : null;
+  el.animate(genieFrames(cx, cut), { duration: cut ? 340 : 280, easing: 'linear' });
 }
 new MutationObserver(list => {
   for(const m of list){
