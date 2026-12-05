@@ -30,7 +30,7 @@ The installer adds NeonNet to the list too, so the button is only needed for a c
 
 | Part | What it does |
 |---|---|
-| Top row | Logo, workspace switcher (`MAIN`, `+`), tab list (numbered 01, 02, ...), `+` button, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
+| Top row | Logo, workspace switcher (`MAIN`, `+`), tab strip (numbered 01, 02, ...), `+` button, the `▾` button that opens **Tab search**, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
 | Navigation row | `DOCK` (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, `PROXY` tunnel, address bar (lock icon, search engine selector, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, `☆` bookmark star), `GO`, `>_` Command Palette, `PERF`, `⬇` Downloads popover, Shield (Ad & Tracker Blocker), and `≡` menu |
 | Find bar | Shown under the navigation row while you search the page (see [Find in page](#find-in-page)) |
 | Thin line under the address bar | Animated pink-cyan bar while a page is loading |
@@ -109,7 +109,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 | Ctrl+Shift+E | Extensions (Userscripts) |
 | Ctrl+, | Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
-| Ctrl+Shift+A | Search tabs: open the tab list (`▾` beside `+`) with its search box focused |
+| Ctrl+Shift+A | **Tab search**: list the tabs of this workspace (the `▾` button beside `+` does the same) with the search box focused. Type to filter by title or address, ↑/↓ to choose, Enter to switch, Esc to close. Rebind it under Settings → Keybindings |
 | Ctrl+1 … Ctrl+8 | Go to tab 1–8 |
 | Ctrl+9 | Go to the last tab |
 | Ctrl+L, F6 | Focus the address bar |

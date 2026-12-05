@@ -34,6 +34,10 @@ _Avoid_: database, store
 All the tabs of a window in their order, left to right, with the pinned tabs at the left end. NeonNet shows those of the active **Workspace**.
 _Avoid_: tab bar, tab list
 
+**Tab search**:
+The popup under the `▾` button beside `+`: every tab of the active **Workspace** with a box that filters them by title or address. Ctrl+Shift+A opens it.
+_Avoid_: tab list, tab finder
+
 **Active tab**:
 The one tab that commands, the address bar and the keyboard act on. The **Workspace** it belongs to remembers it.
 _Avoid_: selected tab, current tab, focused tab
