@@ -31,8 +31,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and run the tests
-        run: powershell -ExecutionPolicy Bypass -File build.ps1 -Test
+      - name: Build and run the tests (warnings are errors)
+        run: powershell -ExecutionPolicy Bypass -File build.ps1 -Test -Strict
+
+  # The same tests under AddressSanitizer: finds out-of-bounds access and use after free.
+  # Not tried on the runner yet: if it only fails to link (clang_rt.asan_*.lib missing), the image lacks the
+  # component. Once it has passed once, delete the continue-on-error line so that it blocks.
+  sanitize:
+    name: Test (AddressSanitizer)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and run the tests with AddressSanitizer
+        run: powershell -ExecutionPolicy Bypass -File build.ps1 -Test -Sanitize
 
   build:
     name: Build

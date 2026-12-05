@@ -5,8 +5,9 @@
 #   build\app\              runnable app folder (NeonNet.exe + NeonNet.dll + Chromium runtime)
 #   dist\NeonNet-Setup.exe   installer (setup stub + zipped app folder appended)
 #   build\test\              test programs (-Test builds and runs them, nothing else)
-# Usage: powershell -ExecutionPolicy Bypass -File build.ps1 [-NoInstaller] [-Clean] [-Test]
-param([switch]$NoInstaller, [switch]$Clean, [switch]$Test)
+#                            -Strict makes the test build use /W4 /WX; -Sanitize adds AddressSanitizer
+# Usage: powershell -ExecutionPolicy Bypass -File build.ps1 [-NoInstaller] [-Clean] [-Test [-Strict] [-Sanitize]]
+param([switch]$NoInstaller, [switch]$Clean, [switch]$Test, [switch]$Strict, [switch]$Sanitize)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 Set-Location $root
@@ -29,11 +30,14 @@ function Run($exe, [string[]]$a) { & $exe @a; if ($LASTEXITCODE -ne 0) { throw "
 # --- tests: the modules that need neither CEF nor a window (run before anything is downloaded) ---
 if ($Test) {
     New-Item -ItemType Directory -Force build\test | Out-Null
-    Run cl @('/nologo','/EHsc','/utf-8','/W3','/wd4244','/wd4996','/std:c++20','/MT','/DUNICODE','/D_UNICODE','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN',
+    # 4127: the tests CHECK constants on purpose
+    $warn = @(if ($Strict) { '/W4','/WX','/wd4127' } else { '/W3' })
+    $asan = @(if ($Sanitize) { '/fsanitize=address','/Zi' })
+    Run cl ($warn + $asan + @('/nologo','/EHsc','/utf-8','/wd4244','/wd4996','/std:c++20','/MT','/DUNICODE','/D_UNICODE','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN',
              '/Isrc','/Fobuild\test\','/Febuild\test\tests.exe','tests\settings_test.cpp','tests\sites_test.cpp','tests\commands_test.cpp',
              'tests\requests_test.cpp','tests\downloads_test.cpp','tests\dljobs_test.cpp','tests\files_test.cpp','tests\bookmarks_test.cpp','tests\history_test.cpp','tests\downloadlist_test.cpp','tests\listtext_test.cpp','tests\suggest_test.cpp','tests\proxies_test.cpp','tests\passwords_test.cpp','tests\permissions_test.cpp','tests\newtab_test.cpp','tests\engines_test.cpp','tests\tabs_test.cpp','tests\webrules_test.cpp','tests\sleep_test.cpp','tests\clearing_test.cpp','tests\perfpanel_test.cpp','tests\reactions_test.cpp','tests\proxyconn_test.cpp','tests\pageeffects_test.cpp', 'tests\session_test.cpp','tests\updstate_test.cpp','tests\popups_test.cpp','tests\pwcapture_test.cpp','tests\ctxmenu_test.cpp','tests\updfetch_test.cpp','tests\updater_test.cpp','tests\usrules_test.cpp','tests\chromestate_test.cpp','tests\geometry_test.cpp','tests\settingspage_test.cpp','tests\dock_test.cpp','tests\jsonval_test.cpp','tests\profileprefs_test.cpp','tests\straywin_test.cpp','tests\extdl_test.cpp','tests\extlist_test.cpp','tests\extscan_test.cpp','tests\extpopup_test.cpp','tests\extctl_test.cpp',
              'src\sleep.cpp','src\clearing.cpp','src\perfpanel.cpp','src\reactions.cpp','src\proxyconn.cpp','src\pageeffects.cpp', 'src\session.cpp','src\updstate.cpp','src\popups.cpp','src\pwcapture.cpp','src\ctxmenu.cpp','src\webrules.cpp','src\tabs.cpp','src\store.cpp','src\bookmarks.cpp','src\history.cpp','src\downloadlist.cpp','src\listtext.cpp','src\suggest.cpp','src\files.cpp','src\engines.cpp','src\newtab.cpp','src\permissions.cpp','src\secrets.cpp','src\passwords.cpp','src\proxies.cpp','src\downloads.cpp','src\dljobs.cpp','src\settings.cpp','src\sites.cpp','src\commands.cpp','src\requests.cpp','src\updfetch.cpp','src\updater.cpp','src\usrules.cpp','src\chromestate.cpp','src\geometry.cpp','src\settingspage.cpp','src\dock.cpp','src\jsonval.cpp','src\profileprefs.cpp','src\straywin.cpp','src\extdl.cpp','src\extlist.cpp','src\extscan.cpp','src\extpopup.cpp','src\extctl.cpp',
-             '/link','advapi32.lib','crypt32.lib','winhttp.lib','bcrypt.lib')
+             '/link','advapi32.lib','crypt32.lib','winhttp.lib','bcrypt.lib'))
     Run build\test\tests.exe @()
     return
 }
