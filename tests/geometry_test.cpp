@@ -509,6 +509,26 @@ void SmallWindowsLeaveEmptyPartsNotNegativeOnes() {
     CHECK(Width(f.rightPane) == 0);
 }
 
+// While the panel and the dock slide open they have a share of their width, and the page takes the rest.
+void SlidingOpen() {
+    geometry::Inputs in = In(1280, 800);
+    in.panelOpen = true;
+    in.panelShown = 0.5;
+    Frames f = Compute(in);
+    CHECK(Width(f.panel) == 170);   // half of 340
+    CHECK(f.content.right + Width(f.panel) == f.chrome.right);
+
+    in = In(1280, 800);
+    in.dockOpen = true;
+    in.dockShown = 0.5;
+    f = Compute(in);
+    CHECK(Width(f.wa) == 250);      // half of 500
+    CHECK(f.content.left == f.wa.right);
+
+    in.dockShown = 1.0;
+    CHECK(Width(Compute(in).wa) == 500);
+}
+
 }  // namespace
 
 void GeometryTests() {
@@ -518,6 +538,7 @@ void GeometryTests() {
     MaximizedAndFullscreen();
     PanelAndDock();
     DockWidth();
+    SlidingOpen();
     SplitView();
     DpiRounding();
     TinyWindowsStayNonNegative();

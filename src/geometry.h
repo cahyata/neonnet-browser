@@ -56,6 +56,8 @@ struct Inputs {
     int sideTabsWidthDip = 240;      // that full width in DIP, as the user dragged it; kept between 160 and 400
     bool panelOpen = false;     // the performance panel, on the right
     bool dockOpen = false;      // the dock, on the left
+    double panelShown = 1.0;    // 0..1 while the panel slides open: the share of its width it has
+    double dockShown = 1.0;     // ... and the same for the dock
     int dockWidthDip = 500;     // the dock's width in DIP, as the setting or a drag left it
     bool split = false;         // two panes side by side
     double splitRatio = 0.5;    // the left pane's share of the content width

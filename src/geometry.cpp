@@ -58,13 +58,15 @@ Frames Compute(const Inputs& in) {
     // page keeps, the open panel and the dock's 300 DIP minimum, down to nothing when the window is
     // too narrow for all of them.
     const int chromeW = f.chrome.right - f.chrome.left;
-    const int panelW = (in.panelOpen && !in.fullscreen) ? Scale(PANEL_DIP, in.dpi) : 0;
+    // While the panel or the dock slides open, `panelShown` and `dockShown` are the share of its width it has.
+    const int panelPx = (int)std::lround(Scale(PANEL_DIP, in.dpi) * in.panelShown);
+    const int panelW = (in.panelOpen && !in.fullscreen) ? panelPx : 0;
     int sideW = 0;
     if (sideTabs) {
         const int wide = std::max(SIDE_TABS_MIN_DIP, std::min(SIDE_TABS_MAX_DIP, in.sideTabsWidthDip));
         const int want = Scale(in.sideTabsCollapsed ? SIDE_TABS_COLLAPSED_DIP : wide, in.dpi);
         int keep = Scale(PAGE_MIN_DIP, in.dpi) + panelW;
-        if (in.dockOpen) keep += Scale(DOCK_MIN_DIP, in.dpi);
+        if (in.dockOpen) keep += (int)std::lround(Scale(DOCK_MIN_DIP, in.dpi) * in.dockShown);
         sideW = std::max(0, std::min(want, chromeW - keep));
     }
     f.sideTabs = {f.chrome.left, f.chrome.bottom, f.chrome.left + sideW, f.status.top};
@@ -77,7 +79,8 @@ Frames Compute(const Inputs& in) {
     const int dockMaxW = std::max(Scale(DOCK_MIN_DIP, in.dpi),
                                   std::min(rowW - Scale(DOCK_KEEP_PAGE_DIP, in.dpi),
                                            rowW - Scale(PAGE_MIN_DIP, in.dpi) - panelW));
-    const int dockW = std::max(Scale(DOCK_MIN_DIP, in.dpi), std::min(dockMaxW, Scale(in.dockWidthDip, in.dpi)));
+    const int dockFull = std::max(Scale(DOCK_MIN_DIP, in.dpi), std::min(dockMaxW, Scale(in.dockWidthDip, in.dpi)));
+    const int dockW = (int)std::lround(dockFull * in.dockShown);
     f.wa = {f.sideTabs.right, f.chrome.bottom, f.sideTabs.right + dockW, f.status.top};
     f.waHeader = {f.wa.left, f.wa.top, f.wa.right, std::min(f.wa.bottom, f.wa.top + Scale(DOCK_HEADER_DIP, in.dpi))};
     f.waGrip = {std::max(f.wa.left, f.wa.right - Scale(DOCK_GRIP_DIP, in.dpi)), f.waHeader.bottom, f.wa.right,
@@ -90,7 +93,7 @@ Frames Compute(const Inputs& in) {
         f.content = {0, 0, in.clientWidth, in.clientHeight};
     } else {
         int left = f.sideTabs.right, right = f.chrome.right;
-        if (in.panelOpen) right = std::max(left + Scale(PAGE_MIN_DIP, in.dpi), right - Scale(PANEL_DIP, in.dpi));
+        if (in.panelOpen) right = std::max(left + Scale(PAGE_MIN_DIP, in.dpi), right - panelPx);
         if (in.dockOpen) left = std::min(right - Scale(PAGE_MIN_DIP, in.dpi), f.wa.right);
         f.content = {left, f.chrome.bottom, right, f.status.top};
     }

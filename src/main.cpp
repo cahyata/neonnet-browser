@@ -157,6 +157,7 @@ static const UINT WM_APP_DIALOG = WM_APP + 12;      // lParam = new DlgReq (a pa
 static const UINT WM_APP_DEVOPEN = WM_APP + 13;     // wParam = tab id: open its developer tools again (after a change of their position)
 static const UINT WM_APP_CLEARSITES = WM_APP + 11;  // lParam = new CookieVisit (cookies are done, site data is next)
 static const UINT WM_APP_PROXY = WM_APP + 14;       // apply proxy & WebRTC prefs after /api/proxy/* changes
+static const UINT WM_APP_ANIM = WM_APP + 17;      // a screen refresh passed while the dock or the panel slides open
 static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection download progress, completion or save prompt
 
 static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_NOTICE = 4, TIMER_SAVE = 5,
@@ -233,6 +234,9 @@ struct App {
     CefRefPtr<CefBrowser> panel;
     std::atomic<int> panelId{ 0 };
     bool panelOpen = false, creatingPanel = false, panelReady = false;
+    // the panel and the dock slide open: the share of their width they have, and when that started (0 = not sliding)
+    double panelShown = 1.0, dockShown = 1.0;
+    ULONGLONG panelAnimAt = 0, dockAnimAt = 0;
     // the popup of one extension, shown under the toolbar (see extpopup.h)
     CefRefPtr<CefBrowser> extPopup;
     std::atomic<int> extPopupId{ 0 };
@@ -624,6 +628,8 @@ static geometry::Inputs GeometryInputs() {
     in.panelOpen = g.panelOpen;
     in.dockOpen = g.dockState.open;
     in.dockWidthDip = g.dockState.widthDip;
+    in.panelShown = g.panelShown;
+    in.dockShown = g.dockShown;
     in.split = g.strip.SplitView() ? true : false;
     in.splitRatio = g.splitRatio;
     return in;
@@ -4012,8 +4018,60 @@ static void CleanMemory() {
     if (g.hwnd) SetTimer(g.hwnd, TIMER_TRIM, 900, nullptr);
 }
 
+// The dock and the performance panel slide open instead of appearing at once (not when the Reduced motion
+// setting is on). Closing stays immediate. Every screen refresh lays the window out again with a bigger share
+// of the width, worked out from the clock, so a slow frame skips ahead and does not stretch the slide.
+// A thread waits for the refresh (DwmFlush) and posts WM_APP_ANIM: a WM_TIMER comes about every 16-31 ms
+// and behind other messages, which makes the slide stutter.
+static std::atomic<int> s_animGen{ 0 };
+static std::atomic<bool> s_animPending{ false };
+static const double ANIM_MS = 230.0;
+
+static void StartAnimPump() {
+    const int id = ++s_animGen;
+    HWND hwnd = g.hwnd;
+    std::thread([id, hwnd] {
+        while (s_animGen.load() == id) {
+            if (FAILED(DwmFlush())) Sleep(8);   // no composition: fall back to a steady beat
+            if (s_animGen.load() != id) break;
+            if (!s_animPending.exchange(true)) PostMessageW(hwnd, WM_APP_ANIM, 0, 0);
+        }
+    }).detach();
+}
+
+static void StartOpenAnim(bool dock) {
+    if (On(Setting::ReducedMotion) || g.fullscreen || !g.hwnd || IsIconic(g.hwnd)) return;
+    // not from zero: a browser is created at this size, and an empty rect is no place for one
+    (dock ? g.dockShown : g.panelShown) = 0.08;
+    (dock ? g.dockAnimAt : g.panelAnimAt) = GetTickCount64();
+    if (!(dock ? g.panelAnimAt : g.dockAnimAt)) StartAnimPump();   // the other slide already has the pump running
+}
+
+static void StopOpenAnim(bool dock) {
+    (dock ? g.dockShown : g.panelShown) = 1.0;
+    (dock ? g.dockAnimAt : g.panelAnimAt) = 0;
+}
+
+static void AnimTick() {
+    s_animPending = false;
+    const ULONGLONG now = GetTickCount64();
+    bool any = false;
+    auto step = [&](double& shown, ULONGLONG& at) {
+        if (!at) return;
+        const double t = std::min(1.0, (double)(now - at) / ANIM_MS);
+        const double u = 1.0 - t;
+        shown = t >= 1.0 ? 1.0 : std::max(0.08, 1.0 - u * u * u * u);   // ease out, a gentle stop
+        if (t >= 1.0) at = 0; else any = true;
+    };
+    step(g.panelShown, g.panelAnimAt);
+    step(g.dockShown, g.dockAnimAt);
+    if (!any) ++s_animGen;   // ends the thread
+    Layout();
+}
+
 static void SetPanelOpen(bool open) {
     if (open == g.panelOpen) return;
+    if (open) StartOpenAnim(false); else StopOpenAnim(false);
     g.panelOpen = open;
     if (open) {
         g.panelReady = false;
@@ -4196,6 +4254,8 @@ static void SelectDockApp(int idx) {
 }
 
 static void SetWaOpen(bool open) {
+    if (open && !g.dockState.open) StartOpenAnim(true);
+    else if (!open) StopOpenAnim(true);
     RunDockPlan(dock::SetOpen(g.dockState, open));
 }
 
@@ -6177,6 +6237,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_SAVE) { KillTimer(hwnd, TIMER_SAVE); store::SaveIfDirty(); }
         else if (wp == TIMER_SESSION) { if (!g.closing) SaveSession(); else KillTimer(hwnd, TIMER_SESSION); }
         return 0;
+    case WM_APP_ANIM: if (!g.closing) AnimTick(); return 0;
     case WM_APP_UPDATE: { std::unique_ptr<updwin::Msg> m((updwin::Msg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
     case WM_APP_API: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); (*job)(); return 0; }
     case WM_APP_DOWNLOAD: DoDownloadAction((int)wp, (long long)lp); return 0;
