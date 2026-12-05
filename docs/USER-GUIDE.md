@@ -31,7 +31,7 @@ The installer adds NeonNet to the list too, so the button is only needed for a c
 | Part | What it does |
 |---|---|
 | Top row | Logo, workspace switcher (`MAIN`, `+`), tab strip (each tab shows its site's icon: a globe until it loads or when the site has none, and a pink N on NeonNet's own pages), `+` button, the `▾` button that opens **Tab search**, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
-| Navigation row | `DOCK` (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, `PROXY` tunnel, address bar (lock icon, search engine selector, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, `☆` bookmark star), `GO`, `>_` Command Palette, `PERF`, `⬇` Downloads popover, Shield (Ad & Tracker Blocker), and `≡` menu |
+| Navigation row | the sidebar icon (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, the globe icon (proxy tunnel, with a small dot while it is on), address bar (lock icon, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, `☆` bookmark star), the terminal-prompt icon (Command Palette), the gauge icon (Performance panel), `⬇` Downloads popover, the NeonNet logo with a blocked-count badge inside the address bar (Shield: Ad & Tracker Blocker), and `≡` menu. Press Enter in the address bar to open what you typed; there is no GO button |
 | Find bar | Shown under the navigation row while you search the page (see [Find in page](#find-in-page)) |
 | Thin line under the address bar | Animated pink-cyan bar while a page is loading |
 | Status bar | Left: download and upload speed of the computer, then the status (LINK STABLE, LOADING..., SIGNAL LOST, the hovered link address, or download progress). Right: zoom (when not 100%), SCAN ON and the clock |
@@ -66,7 +66,7 @@ Matches must contain every word you typed, in the address or the title. Pages yo
 
 ## Performance panel & Battery Saver
 
-Ctrl+Shift+M, the `PERF` button, or **Performance** in the `≡` menu opens a panel on the right side of the window; the page gets narrower. Press the same keys, or `✕` in the panel, to close it. While it is closed it uses no memory itself.
+Ctrl+Shift+M, the gauge icon, or **Performance** in the `≡` menu opens a panel on the right side of the window; the page gets narrower. Press the same keys, or `✕` in the panel, to close it. While it is closed it uses no memory itself.
 
 - **Memory, CPU & Sparklines:** KPI cards with live 24-sample SVG sparklines and a segmented breakdown across **Pages**, **App**, and **Engine**. Tabs above 20% CPU are marked **HOT**.
 - **Battery Saver:** shows live Windows battery percentage and AC status, with manual `ON/OFF` and `Auto <=25%`. When active, it throttles background tabs to EcoQoS and puts tabs idle for over 3 minutes to sleep.
@@ -198,7 +198,7 @@ When a site shows a certificate NeonNet cannot trust (expired, made for another 
 
 ## Blocking trackers and ads (Shield)
 
-Click the **Shield** icon on the toolbar (or configure it in **Settings > SECURITY**) to toggle **Block Ads** (including built-in YouTube ad skipping) and **Block Trackers** independently. Both are on by default and use the EasyList, EasyPrivacy, and Peter Lowe lists (~82,000 domains) while keeping first-party requests intact. You can disable either blocker per site directly from the Shield popup, and inspect the **List of blocked trackers** on the current page. An exception covers the whole site, subdomains included; an IP address counts as a site of its own. **Settings > SECURITY** lists the exceptions and removes them.
+Click the NeonNet logo (the **Shield** button) at the right end of the address bar (or configure it in **Settings > SECURITY**) to toggle **Block Ads** (including built-in YouTube ad skipping) and **Block Trackers** independently. Both are on by default and use the EasyList, EasyPrivacy, and Peter Lowe lists (~82,000 domains) while keeping first-party requests intact. You can disable either blocker per site directly from the Shield popup, and inspect the **List of blocked trackers** on the current page. An exception covers the whole site, subdomains included; an IP address counts as a site of its own. **Settings > SECURITY** lists the exceptions and removes them.
 
 ## Tracking protection
 
@@ -214,7 +214,7 @@ In **Settings > SECURITY**:
 
 ## Proxy tunnel
 
-The `PROXY` button routes NeonNet's own traffic through a SOCKS5, HTTPS or HTTP proxy; other programs are not affected. Add server profiles in **Settings > PROXY TUNNEL** (proxy passwords are encrypted with Windows DPAPI). NeonNet first checks that the server can be reached, so a dead proxy does not cut your connection. **Prevent WebRTC IP leaks** stops WebRTC from going around the tunnel while it is on.
+The globe icon in the navigation row (a small dot on it shows when it is on) routes NeonNet's own traffic through a SOCKS5, HTTPS or HTTP proxy; other programs are not affected. Add server profiles in **Settings > PROXY TUNNEL** (proxy passwords are encrypted with Windows DPAPI). NeonNet first checks that the server can be reached, so a dead proxy does not cut your connection. **Prevent WebRTC IP leaks** stops WebRTC from going around the tunnel while it is on.
 
 A **user name and password** in a profile are sent to an HTTP or HTTPS proxy server when it asks for them. With a wrong one, pages show SIGNAL LOST: correct it in the settings and reload. SOCKS5 servers that require a login do not work, because the browser engine has no way to log in to them.
 
@@ -241,7 +241,7 @@ A card on the new tab page shows the main shortcuts. Dismiss it with **DISMISS**
 
 - **Split View (`Ctrl+Alt+S`):** View 2 tabs side-by-side with a draggable center divider. Also available from a tab's right-click menu (**Split with active tab**, **Swap split panes**, **Exit split view**) and the `≡` menu.
 - **Reader Mode (`Ctrl+Alt+R` / `READ` in address bar):** Strips ads, sidebars, and navigation into an isolated clean reading view with reading-time estimate, `A-`/`A+` font sizing, font family switcher (`SANS`/`SERIF`/`MONO`), and 4 themes (`NEON`, `DARK`, `SEPIA`, `LIGHT`). Default appearance can be set in **Settings**.
-- **Social Dock (`Ctrl+Alt+W` / `DOCK` button):** Opens a resizable left side dock for **WhatsApp**, **Instagram**, and **Discord** with unread indicators, reload, and per-app mute. External links clicked inside the dock open in the main browser.
+- **Social Dock (`Ctrl+Alt+W` / the sidebar icon at the left of the navigation row):** Opens a resizable left side dock for **WhatsApp**, **Instagram**, and **Discord** with unread indicators, reload, and per-app mute. External links clicked inside the dock open in the main browser.
 
 ## Extensions (Userscripts)
 
@@ -301,7 +301,7 @@ Ctrl+, , the `≡` menu (**Settings**), or **SETTINGS** on the new tab page open
 
 | Setting | What it does |
 |---|---|
-| **Search engine** | Google, DuckDuckGo, Bing, Brave, Ecosia, or your own engine (a search address with `%s` or `{query}`). Used for text that is not an address, in the address bar and on the new tab page. |
+| **Search engine** | Google, DuckDuckGo, Bing, Brave, Ecosia, or your own engine (a search address with `%s` or `{query}`). Used for text that is not an address, in the address bar and on the new tab page. You can also switch it from the **SEARCH WITH** chips under the suggestions while you type (the `+` chip opens this setting), or with the **Search engine** commands in the Command Palette. The address bar's hint shows which one is in use. |
 | **Home page** | Opened at start-up (when NeonNet is started without an address) and by the home button. Empty means the NeonNet new tab page. Only `http://`, `https://` and `file:///` addresses are accepted. New tabs always show the new tab page. |
 | **Site icons on tabs** | On (default): each tab shows the site's own icon between its number and its title (a pinned tab shows it in place of the pin). The icon is fetched from the site by the toolbar page, like an image on a web page. Off: no icons, nothing is fetched. |
 | **Show bookmarks bar** | On (default): shows the bookmarks bar under the address bar (`Ctrl+Shift+B`). |
