@@ -56,7 +56,7 @@ const Default kDefaults[] = {
     { Id::SocialDock, C | A, 'W', L"Ctrl+Alt+W" }, { Id::Performance, C | S, 'M', L"Ctrl+Shift+M" }, { Id::DevTools, 0, VK_F12, L"F12" },
     { Id::Print, C, 'P', L"Ctrl+P" }, { Id::Caret, 0, VK_F7, L"F7" }, { Id::Fullscreen, 0, VK_F11, L"F11" },
     { Id::ZoomIn, C, VK_OEM_PLUS, L"Ctrl++" }, { Id::ZoomOut, C, VK_OEM_MINUS, L"Ctrl+-" }, { Id::ZoomReset, C, '0', L"Ctrl+0" },
-    { Id::Help, 0, VK_F1, L"F1" },
+    { Id::Help, 0, VK_F1, L"F1" }, { Id::SearchTabs, C | S, 'A', L"Ctrl+Shift+A" },
 };
 
 void DefaultShortcuts() {
@@ -78,7 +78,7 @@ void HeldKeys() {
     Fresh();
     for (Id id : { Id::NewTab, Id::CloseTab, Id::Reopen, Id::Bookmark, Id::BookmarksBar, Id::Incognito, Id::Performance, Id::History,
                    Id::Downloads, Id::Settings, Id::Bookmarks, Id::Extensions, Id::Palette, Id::Print, Id::SplitView, Id::ReaderMode,
-                   Id::SocialDock, Id::DevTools, Id::Caret, Id::Fullscreen, Id::Help })
+                   Id::SocialDock, Id::DevTools, Id::Caret, Id::Fullscreen, Id::Help, Id::SearchTabs })
         for (const Default& d : kDefaults)
             if (d.id == id) CHECK(Press(d.mods, d.key, true).kind == Action::Swallow);
     for (Id id : { Id::NextTab, Id::PrevTab, Id::FocusAddress, Id::Reload, Id::Back, Id::Forward, Id::Home, Id::Find, Id::FindNext,

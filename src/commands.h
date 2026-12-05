@@ -20,7 +20,7 @@ enum class Id {
     Find, FindNext, FindPrev, Reopen, Bookmark, Bookmarks, BookmarksBar, History,
     Downloads, Settings, Incognito, Performance, BlockAds, BlockTrackers, Extensions, Help, Caret,
     Palette, PinTab, MuteTab, ForceDark, DarkExempt, ProxyToggle,
-    SplitView, SplitSwap, ReaderMode, SocialDock, LightMode, CopyClean,
+    SplitView, SplitSwap, ReaderMode, SocialDock, LightMode, CopyClean, SearchTabs,
     Count
 };
 

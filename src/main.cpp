@@ -4289,6 +4289,12 @@ static void ExecCmd(Cmd cmd) {
     switch (cmd) {
     case Cmd::NewTab: CreateTab(NEWTAB, true); break;
     case Cmd::Palette: OpenPalette(); break;
+    case Cmd::SearchTabs:
+        if (!g.chrome) break;
+        if (g.fullscreen) { g.fsUser = false; g.fsElement = false; UpdateFullscreen(); }
+        FocusChrome();
+        RunInChrome(L"window.__nn&&window.__nn({type:'toggleTabList'})");
+        break;
     case Cmd::PinTab: if (a) SetPinned(a->id(), !a->pinned()); break;
     case Cmd::MuteTab: if (a) ToggleMute(a->id()); break;
     case Cmd::SplitView: ToggleSplitView(); break;

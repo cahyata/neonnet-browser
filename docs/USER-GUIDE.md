@@ -109,6 +109,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 | Ctrl+Shift+E | Extensions (Userscripts) |
 | Ctrl+, | Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+Shift+A | Search tabs: open the tab list (`▾` beside `+`) with its search box focused |
 | Ctrl+1 … Ctrl+8 | Go to tab 1–8 |
 | Ctrl+9 | Go to the last tab |
 | Ctrl+L, F6 | Focus the address bar |
