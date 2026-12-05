@@ -78,6 +78,132 @@ void BarsAddRows() {
     CHECK(Compute(in).chromeHost.bottom == 771);        // the host is still the interior
 }
 
+void SideTabs() {
+    // The tabs on the side: the chrome row keeps the 46 DIP address bar, and the 240 DIP strip
+    // takes the left edge from there down to the status bar.
+    Inputs in = In();
+    in.sideTabs = true;
+    Frames f = Compute(in);
+    CHECK(Same(f.chrome, 5, 5, 1275, 51));
+    CHECK(Same(f.chromeHost, 5, 5, 1275, 771));
+    CHECK(Same(f.sideTabs, 5, 51, 245, 771));
+    CHECK(Same(f.content, 245, 51, 1275, 771));
+    CHECK(Same(f.panel, 1275, 51, 1275, 771));
+    CHECK(Empty(f.panel));
+    CHECK(f.content.left == f.sideTabs.right);
+    CHECK(f.content.top == f.chrome.bottom);
+    CHECK(f.content.bottom == f.status.top);
+    // The dock keeps its width, pushed right by the strip.
+    CHECK(Same(f.wa, 245, 51, 745, 771));
+    CHECK(Same(f.waHeader, 245, 51, 745, 81));
+    CHECK(Same(f.waGrip, 741, 81, 745, 771));
+    CHECK(Same(f.waBrowser, 245, 81, 741, 771));
+
+    // Collapsed: 48 DIP, icons only.
+    in.sideTabsCollapsed = true;
+    f = Compute(in);
+    CHECK(Same(f.sideTabs, 5, 51, 53, 771));
+    CHECK(Same(f.content, 53, 51, 1275, 771));
+
+    // The tab row is the only row the strip replaces: the bookmarks and find rows stay.
+    in = In();
+    in.sideTabs = true;
+    in.bookmarksBar = true;
+    in.findOpen = true;
+    f = Compute(in);
+    CHECK(Same(f.chrome, 5, 5, 1275, 113));   // 5 + 46 + 28 + 34
+    CHECK(Same(f.sideTabs, 5, 113, 245, 771));
+    CHECK(Same(f.content, 245, 113, 1275, 771));
+
+    // With the panel open the strip keeps its width and the page keeps its 200 DIP.
+    in = In();
+    in.sideTabs = true;
+    in.panelOpen = true;
+    f = Compute(in);
+    CHECK(Same(f.sideTabs, 5, 51, 245, 771));
+    CHECK(Same(f.content, 245, 51, 935, 771));
+    CHECK(Same(f.panel, 935, 51, 1275, 771));
+
+    // The dock comes after the strip.
+    in = In();
+    in.sideTabs = true;
+    in.dockOpen = true;
+    f = Compute(in);
+    CHECK(Same(f.sideTabs, 5, 51, 245, 771));
+    CHECK(Same(f.wa, 245, 51, 745, 771));
+    CHECK(Same(f.content, 745, 51, 1275, 771));
+
+    // In the smallest window the strip gives way before the dock and the page do.
+    in = In(640, 420);
+    in.sideTabs = true;
+    in.dockOpen = true;
+    f = Compute(in);
+    CHECK(Width(f.sideTabs) == 130);          // 630 - 200 for the page - 300 for the dock
+    CHECK(Same(f.wa, 135, 51, 435, 391));
+    CHECK(Same(f.content, 435, 51, 635, 391));
+    CHECK(Width(f.content) == 200);
+
+    // ... and it is gone when the panel is open too: there is no room for four columns.
+    in.panelOpen = true;
+    f = Compute(in);
+    CHECK(Empty(f.sideTabs));
+    CHECK(f.content.left == 95);              // the dock still takes its 300 DIP at the left
+
+    // The panel squeezes the strip on its own just as well.
+    in = In(640, 420);
+    in.sideTabs = true;
+    in.panelOpen = true;
+    f = Compute(in);
+    CHECK(Width(f.sideTabs) == 90);           // 630 - 200 for the page - 340 for the panel
+    CHECK(Same(f.content, 95, 51, 295, 391));
+    CHECK(Same(f.panel, 295, 51, 635, 391));
+
+    // Fullscreen ignores the side tabs: the strip is empty and the content is the whole client.
+    in = In();
+    in.sideTabs = true;
+    in.sideTabsCollapsed = true;
+    in.fullscreen = true;
+    f = Compute(in);
+    CHECK(Same(f.chrome, 0, 0, 1280, 84));
+    CHECK(Empty(f.sideTabs));
+    CHECK(Same(f.content, 0, 0, 1280, 800));
+
+    // Maximized: no frame, the strip follows the row.
+    in = In();
+    in.sideTabs = true;
+    in.zoomed = true;
+    f = Compute(in);
+    CHECK(Same(f.chrome, 0, 0, 1280, 46));
+    CHECK(Same(f.sideTabs, 0, 46, 240, 776));
+    CHECK(Same(f.content, 240, 46, 1280, 776));
+
+    // 125%: the 46 DIP row and the strip's two widths scale like every other DIP.
+    in = In();
+    in.sideTabs = true;
+    in.dpi = 125;
+    f = Compute(in);
+    CHECK(Same(f.chrome, 7, 7, 1273, 67));    // 46 DIP -> 59.9 -> 60
+    CHECK(Same(f.sideTabs, 7, 67, 320, 762)); // 240 DIP -> 312.5 -> 313
+    CHECK(Same(f.content, 320, 67, 1273, 762));
+    in.sideTabsCollapsed = true;
+    f = Compute(in);
+    CHECK(Same(f.sideTabs, 7, 67, 70, 762));  // 48 DIP -> 62.5 -> 63
+
+    // Dragged: the full width follows the setting, kept between 160 and 400 DIP; collapsed ignores it.
+    in = In();
+    in.sideTabs = true;
+    in.sideTabsWidthDip = 300;
+    f = Compute(in);
+    CHECK(Same(f.sideTabs, 5, 51, 305, 771));
+    CHECK(Same(f.content, 305, 51, 1275, 771));
+    in.sideTabsWidthDip = 50;
+    CHECK(Same(Compute(in).sideTabs, 5, 51, 165, 771));
+    in.sideTabsWidthDip = 900;
+    CHECK(Same(Compute(in).sideTabs, 5, 51, 405, 771));
+    in.sideTabsCollapsed = true;
+    CHECK(Same(Compute(in).sideTabs, 5, 51, 53, 771));
+}
+
 void MaximizedAndFullscreen() {
     // Maximized: no frame, the host still reaches the status bar.
     Inputs in = In();
@@ -272,17 +398,20 @@ void TinyWindowsStayNonNegative() {
     // sane; every rectangle has a width and a height that is not negative.
     const int sizes[][2] = { {640, 420}, {320, 240} };
     for (const auto& s : sizes) {
-        for (int flags = 0; flags < 32; flags++) {
+        for (int flags = 0; flags < 128; flags++) {
             Inputs in = In(s[0], s[1]);
             in.bookmarksBar = (flags & 1) != 0;
             in.findOpen = (flags & 2) != 0;
             in.panelOpen = (flags & 4) != 0;
             in.dockOpen = (flags & 8) != 0;
             in.split = (flags & 16) != 0;
+            in.sideTabs = (flags & 32) != 0;
+            in.sideTabsCollapsed = (flags & 64) != 0;
             const Frames f = Compute(in);
             CHECK(Width(f.chrome) >= 0 && Height(f.chrome) >= 0);
             CHECK(Width(f.chromeHost) >= 0 && Height(f.chromeHost) >= 0);
             CHECK(Width(f.status) >= 0 && Height(f.status) >= 0);
+            CHECK(Width(f.sideTabs) >= 0 && Height(f.sideTabs) >= 0);
             CHECK(Width(f.wa) >= 0 && Height(f.wa) >= 0);
             CHECK(Width(f.waHeader) >= 0 && Height(f.waHeader) >= 0);
             CHECK(Width(f.waGrip) >= 0 && Height(f.waGrip) >= 0);
@@ -297,15 +426,17 @@ void TinyWindowsStayNonNegative() {
 }
 
 void RectanglesDoNotOverlap() {
-    // Outside fullscreen the four visible rows and columns touch but never cover each other.
+    // Outside fullscreen the visible rows and columns touch but never cover each other.
     const int sizes[][2] = { {1280, 800}, {640, 420}, {320, 240} };
     for (const auto& s : sizes) {
-        for (int flags = 0; flags < 16; flags++) {
+        for (int flags = 0; flags < 64; flags++) {
             Inputs in = In(s[0], s[1]);
             in.zoomed = (flags & 1) != 0;
             in.bookmarksBar = (flags & 2) != 0;
             in.findOpen = (flags & 4) != 0;
             in.panelOpen = (flags & 8) != 0;
+            in.sideTabs = (flags & 16) != 0;
+            in.sideTabsCollapsed = (flags & 32) != 0;
             const Frames f = Compute(in);
             CHECK(!Overlap(f.chrome, f.content));
             CHECK(!Overlap(f.chrome, f.status));
@@ -313,6 +444,11 @@ void RectanglesDoNotOverlap() {
             CHECK(!Overlap(f.content, f.panel));
             CHECK(!Overlap(f.chrome, f.panel));
             CHECK(!Overlap(f.panel, f.status));
+            CHECK(!Overlap(f.sideTabs, f.chrome));
+            CHECK(!Overlap(f.sideTabs, f.status));
+            CHECK(!Overlap(f.sideTabs, f.content));
+            CHECK(!Overlap(f.sideTabs, f.panel));
+            CHECK(!Overlap(f.sideTabs, f.wa));
         }
     }
 }
@@ -378,6 +514,7 @@ void SmallWindowsLeaveEmptyPartsNotNegativeOnes() {
 void GeometryTests() {
     DefaultLayout();
     BarsAddRows();
+    SideTabs();
     MaximizedAndFullscreen();
     PanelAndDock();
     DockWidth();

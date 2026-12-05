@@ -8,18 +8,22 @@
 // The rules, in the order they are applied:
 //  - the frame is 5 DIP on every side, and 0 while the window is maximized or fullscreen;
 //  - the chrome row is 84 DIP tall, plus 28 for the bookmarks bar and 34 for the find bar (scaled
-//    as one sum, not one row at a time);
+//    as one sum, not one row at a time); with the tabs on the side it loses the 38 DIP tab row and
+//    is 46 DIP tall, the address bar alone;
 //  - the chrome host starts as the chrome row and, when not fullscreen, is stretched down to the
 //    top of the status bar: the toolbar browser covers the whole interior and its region clips it
 //    back to the rows it may paint (this keeps a dropdown from flashing the page through it);
 //  - the status bar is the bottom 24 DIP, inside the frame;
-//  - the dock (the WhatsApp/Instagram/Discord panel) takes the left edge from the chrome row down
-//    to the status bar, at least 300 DIP wide and at most 120 DIP narrower than the chrome row and
-//    narrow enough to leave the page 200 DIP beside the panel;
+//  - the side tab strip takes the left edge from the chrome row down to the status bar, 240 DIP
+//    wide unless dragged (kept between 160 and 400 DIP; 48 DIP collapsed); it gives way to the 200 DIP the page keeps, the panel and the dock's
+//    300 DIP minimum, down to nothing in a window too narrow for all of them;
+//  - the dock (the WhatsApp/Instagram/Discord panel) takes the left edge after the strip, from the
+//    chrome row down to the status bar, at least 300 DIP wide and at most 120 DIP narrower than
+//    the space left beside the strip and narrow enough to leave the page 200 DIP beside the panel;
 //    its header is the top 30 DIP, its grip the right 4 DIP below the header;
 //  - the content area is between the chrome row and the status bar; the performance panel takes
 //    the right 340 DIP and the dock the left, each leaving the page at least 200 DIP;
-//  - fullscreen ignores all of that and the content is the whole client;
+//  - fullscreen ignores all of that (the side strip included) and the content is the whole client;
 //  - split view divides the content with a 4 DIP divider: the left pane gets the split ratio,
 //    kept between a minimum of 240 DIP and the same minimum for the right pane (or half the
 //    content when it is narrower than two panes).
@@ -47,6 +51,9 @@ struct Inputs {
     bool fullscreen = false;    // the content takes the whole client
     bool bookmarksBar = false;  // a 28 DIP row under the address bar
     bool findOpen = false;      // a 34 DIP row under the address bar
+    bool sideTabs = false;      // the tab strip stands on the left, below the address bar
+    bool sideTabsCollapsed = false;  // ... at 48 DIP, icons only, instead of its full width
+    int sideTabsWidthDip = 240;      // that full width in DIP, as the user dragged it; kept between 160 and 400
     bool panelOpen = false;     // the performance panel, on the right
     bool dockOpen = false;      // the dock, on the left
     int dockWidthDip = 500;     // the dock's width in DIP, as the setting or a drag left it
@@ -56,12 +63,14 @@ struct Inputs {
 
 // Every rectangle the window places, in client pixels. A closed panel or an unsplit content area
 // still has its fields filled: the panel is empty at the content's right edge, and both panes are
-// the content with an empty divider.
+// the content with an empty divider. The side strip is empty, at the chrome row's left edge, when
+// it is off or fullscreen hides it.
 struct Frames {
     int frame = 0;
     Rect chrome;      // the rows the toolbar paints: tab strip, address bar, bookmarks, find
     Rect chromeHost;  // the toolbar browser's window (full interior height, clipped by its region)
     Rect status;      // the GDI status bar
+    Rect sideTabs;    // the vertical tab strip, on the left below the chrome row
     Rect wa;          // the dock's whole column
     Rect waHeader;    // the dock's title bar
     Rect waGrip;      // the dock's drag handle at its right edge

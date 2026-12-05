@@ -15,6 +15,10 @@ namespace {
 
 constexpr int FRAME_DIP = 5;            // the window frame, unless maximized or fullscreen
 constexpr int CHROME_DIP = 84;          // tab strip and address bar
+constexpr int SIDE_TABS_MIN_DIP = 160;  // the vertical tab strip, expanded: the narrowest the user may drag it to
+constexpr int SIDE_TABS_MAX_DIP = 400;  // ... and the widest
+constexpr int SIDE_TABS_COLLAPSED_DIP = 48;  // ... and collapsed to its icons
+constexpr int SIDE_TABS_ROW_DIP = 38;   // the tab row the vertical strip replaces
 constexpr int BOOKMARKS_BAR_DIP = 28;   // the bookmarks row under the address bar
 constexpr int FIND_DIP = 34;            // the find row under the address bar
 constexpr int STATUS_DIP = 24;          // the GDI status bar
@@ -37,9 +41,11 @@ Frames Compute(const Inputs& in) {
     const int frame = f.frame;
 
     // The chrome row, then the host window that covers the interior and is clipped by its region.
+    // With the tabs on the side the row keeps only the address bar, and the strip takes the tab row.
+    const bool sideTabs = in.sideTabs && !in.fullscreen;
     f.chrome = {frame, frame, in.clientWidth - frame,
-                frame + Scale(CHROME_DIP + (in.bookmarksBar ? BOOKMARKS_BAR_DIP : 0) +
-                                  (in.findOpen ? FIND_DIP : 0),
+                frame + Scale(CHROME_DIP - (sideTabs ? SIDE_TABS_ROW_DIP : 0) +
+                                  (in.bookmarksBar ? BOOKMARKS_BAR_DIP : 0) + (in.findOpen ? FIND_DIP : 0),
                               in.dpi)};
     f.chromeHost = f.chrome;
     if (!in.fullscreen) {
@@ -48,16 +54,31 @@ Frames Compute(const Inputs& in) {
     f.status = {frame, in.clientHeight - frame - Scale(STATUS_DIP, in.dpi), in.clientWidth - frame,
                 in.clientHeight - frame};
 
-    // The dock takes the left edge, never narrower than 300 DIP and never more than 120 DIP
-    // narrower than the chrome row. Its header and grip are cut out of that column.
-    // It also leaves the page its 200 DIP beside the open panel, as far as the 300 DIP minimum allows.
+    // The side tab strip takes the left edge below the chrome row. It gives way to the 200 DIP the
+    // page keeps, the open panel and the dock's 300 DIP minimum, down to nothing when the window is
+    // too narrow for all of them.
     const int chromeW = f.chrome.right - f.chrome.left;
     const int panelW = (in.panelOpen && !in.fullscreen) ? Scale(PANEL_DIP, in.dpi) : 0;
+    int sideW = 0;
+    if (sideTabs) {
+        const int wide = std::max(SIDE_TABS_MIN_DIP, std::min(SIDE_TABS_MAX_DIP, in.sideTabsWidthDip));
+        const int want = Scale(in.sideTabsCollapsed ? SIDE_TABS_COLLAPSED_DIP : wide, in.dpi);
+        int keep = Scale(PAGE_MIN_DIP, in.dpi) + panelW;
+        if (in.dockOpen) keep += Scale(DOCK_MIN_DIP, in.dpi);
+        sideW = std::max(0, std::min(want, chromeW - keep));
+    }
+    f.sideTabs = {f.chrome.left, f.chrome.bottom, f.chrome.left + sideW, f.status.top};
+
+    // The dock takes the left edge after the strip, never narrower than 300 DIP and never more than
+    // 120 DIP narrower than the space beside the strip. Its header and grip are cut out of that
+    // column. It also leaves the page its 200 DIP beside the open panel, as far as the 300 DIP
+    // minimum allows.
+    const int rowW = f.chrome.right - f.sideTabs.right;
     const int dockMaxW = std::max(Scale(DOCK_MIN_DIP, in.dpi),
-                                  std::min(chromeW - Scale(DOCK_KEEP_PAGE_DIP, in.dpi),
-                                           chromeW - Scale(PAGE_MIN_DIP, in.dpi) - panelW));
+                                  std::min(rowW - Scale(DOCK_KEEP_PAGE_DIP, in.dpi),
+                                           rowW - Scale(PAGE_MIN_DIP, in.dpi) - panelW));
     const int dockW = std::max(Scale(DOCK_MIN_DIP, in.dpi), std::min(dockMaxW, Scale(in.dockWidthDip, in.dpi)));
-    f.wa = {f.chrome.left, f.chrome.bottom, f.chrome.left + dockW, f.status.top};
+    f.wa = {f.sideTabs.right, f.chrome.bottom, f.sideTabs.right + dockW, f.status.top};
     f.waHeader = {f.wa.left, f.wa.top, f.wa.right, std::min(f.wa.bottom, f.wa.top + Scale(DOCK_HEADER_DIP, in.dpi))};
     f.waGrip = {std::max(f.wa.left, f.wa.right - Scale(DOCK_GRIP_DIP, in.dpi)), f.waHeader.bottom, f.wa.right,
                 f.wa.bottom};
@@ -68,7 +89,7 @@ Frames Compute(const Inputs& in) {
     if (in.fullscreen) {
         f.content = {0, 0, in.clientWidth, in.clientHeight};
     } else {
-        int left = f.chrome.left, right = f.chrome.right;
+        int left = f.sideTabs.right, right = f.chrome.right;
         if (in.panelOpen) right = std::max(left + Scale(PAGE_MIN_DIP, in.dpi), right - Scale(PANEL_DIP, in.dpi));
         if (in.dockOpen) left = std::min(right - Scale(PAGE_MIN_DIP, in.dpi), f.wa.right);
         f.content = {left, f.chrome.bottom, right, f.status.top};
@@ -93,8 +114,8 @@ Frames Compute(const Inputs& in) {
     }
 
     // A window too small for its parts leaves a part empty, never with a negative size.
-    for (Rect* r : {&f.wa, &f.waHeader, &f.waGrip, &f.waBrowser, &f.content, &f.panel, &f.leftPane, &f.divider,
-                    &f.rightPane}) {
+    for (Rect* r : {&f.sideTabs, &f.wa, &f.waHeader, &f.waGrip, &f.waBrowser, &f.content, &f.panel, &f.leftPane,
+                    &f.divider, &f.rightPane}) {
         r->right = std::max(r->right, r->left);
         r->bottom = std::max(r->bottom, r->top);
     }
