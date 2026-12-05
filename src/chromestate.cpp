@@ -69,6 +69,11 @@ std::string Build(const View& v) {
     j += L",\"incognito\":" + Bool(v.incognito);
     j += L",\"perf\":" + Bool(v.perfPanel);
     j += L",\"max\":" + Bool(v.maximized);
+    j += L",\"tabLayout\":" + JsonStr(v.tabLayout);
+    j += L",\"sideCollapsed\":" + Bool(v.sideCollapsed);
+    j += L",\"sideHover\":" + Bool(v.sideHover);
+    j += L",\"sideWidth\":" + std::to_wstring(v.sideWidth);
+    j += L",\"addrWidth\":" + JsonStr(v.addrWidth);
     j += L",\"canStar\":" + Bool(!v.incognito && v.recordable);
     j += L",\"starred\":" + Bool(v.starred);
     j += L",\"bookmarksBar\":" + Bool(v.bookmarksBar);

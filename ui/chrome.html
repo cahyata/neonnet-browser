@@ -285,7 +285,16 @@ body.find #find{display:flex}
 #wsbar::-webkit-scrollbar{display:none}
 .ws{app-region:no-drag;height:22px;padding:0 7px;display:inline-flex;align-items:center;gap:5px;color:var(--text-muted);border:1px solid transparent;font-size:11px;white-space:nowrap;flex:none;transition:all .12s}
 .ws:hover{color:var(--accent-secondary);background:rgba(0,229,255,.08)}
-.ws.active{color:var(--wsc,var(--accent-secondary));border-color:var(--wsc,var(--accent-secondary));background:rgba(var(--accent-secondary-rgb,0,229,255),.14);box-shadow:inset 0 -2px 0 var(--wsc,var(--accent-secondary))}
+.ws{position:relative;z-index:1}
+/* the active workspace's box is one element (#wsInd) that slides to the workspace you pick */
+.ws.active{color:var(--wsc,var(--accent-secondary))}
+#wsbar{position:relative}
+#wsInd{display:none;position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:0;box-sizing:border-box;
+  border:1px solid var(--wsc,var(--accent-secondary));background:rgba(var(--accent-secondary-rgb,0,229,255),.14);
+  box-shadow:inset 0 -2px 0 var(--wsc,var(--accent-secondary));transition:transform .22s cubic-bezier(.2,.8,.2,1),width .22s ease,height .22s ease}
+#wsInd.on{display:block}
+#wsInd.still{transition:none}
+@media (prefers-reduced-motion:reduce){#wsInd{transition:none}}
 .ws .wi{font-size:11px;color:var(--wsc,var(--accent-secondary))}
 .ws .wn{max-width:74px;overflow:hidden;text-overflow:ellipsis}
 .ws .wc{font-size:11px;opacity:.65}
@@ -423,6 +432,76 @@ body.find #find{display:flex}
 #extPop .ext-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #extPop .ext-manage{margin-top:4px;border-top:1px solid var(--text-muted);padding-top:8px;color:var(--text-muted)}
 #extPop .ext-empty{padding:8px 12px;color:var(--text-muted);font-size:11px}
+
+/* ---- Side tab panel (tabLayout "side") --------------------------------------------------
+   The side panel owns the same tab elements as the top strip; applyLayout() moves them. Its
+   rect is Frames.sideTabs: 240 DIP from the chrome row down to the status bar, 48 collapsed. */
+#side{position:relative;display:none;flex:none;width:var(--sidew,240px);min-height:0;overflow:hidden;flex-direction:column;
+  background:var(--surface);border-right:1px solid var(--accent-secondary)}
+html.side #side{display:flex;flex:1 1 auto}
+html.side #top{display:none}
+/* the merged 46 DIP row: toolbar and window controls share one draggable caption row */
+html.side #nav{app-region:drag;border-bottom:1px solid var(--accent-secondary);padding-right:0}
+html.side #nav > *{app-region:no-drag}
+html.side #win{align-self:stretch;height:46px}
+html.side #win button{height:46px}
+#sideTop #tabListBtn{margin-top:0}
+html.sidecollapsed #sideTop #tabListBtn{display:none}
+#sideTop{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 6px 4px;flex:none}
+#sideTop button{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--text-muted);font-size:14px;margin:0}
+#sideTop button:hover{color:var(--surface);background:var(--accent-secondary)}
+#sideToggle{color:var(--accent-secondary);font-size:16px;font-weight:bold}
+#sideTop #plus{margin-top:0}
+#sideWs{display:flex;align-items:center;gap:4px;padding:0 6px 4px;flex:none}
+#sideWs #wsbar{max-width:none;flex:1 1 auto;min-width:0}
+#sideWs #wsAdd{margin-right:0;flex:none}
+#sideTabs{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:2px 0 6px;scrollbar-width:thin}
+#sideTabs .tab{width:100%;min-width:0;flex:0 0 auto;height:32px;border-bottom:1px solid transparent}
+#sideTabs .tab.pinned{width:100%;min-width:0;flex:0 0 auto}
+html.sidecollapsed #side{width:48px}
+/* the drag handle on the strip's right edge */
+#sideGrip{position:absolute;top:0;right:0;bottom:0;width:6px;cursor:ew-resize;z-index:3;touch-action:none}
+#sideGrip:hover,html.sidedrag #sideGrip{background:linear-gradient(to left,var(--accent-secondary) 0 2px,transparent 2px)}
+html.sidecollapsed #sideGrip{display:none}
+html.sidehovermode #sideToggle{display:none}
+/* side rows: a flat row with an accent bar on its left edge, not the top strip's cut-corner tab */
+#sideTabs .tab{clip-path:none;border:0;border-left:3px solid transparent;border-radius:0;box-sizing:border-box}
+#sideTabs .tab::after{display:none}
+#sideTabs .tab:hover{background:rgba(0,229,255,.07)}
+/* the active highlight is one box (#sideInd) that slides to the tab that was chosen */
+#sideTabs{position:relative;z-index:1}
+#sideTabs .tab.active{background:transparent;border-left-color:transparent}
+#sideInd{display:none;position:absolute;left:0;right:0;top:0;height:32px;pointer-events:none;z-index:0;
+  background:var(--surface-active);border-left:3px solid var(--accent-primary);box-sizing:border-box;
+  box-shadow:inset 0 0 0 1px rgba(255,46,151,.22);transition:transform .2s cubic-bezier(.2,.8,.2,1),height .2s ease}
+html.side #sideInd.on{display:block}
+#sideInd.still{transition:none}
+@media (prefers-reduced-motion:reduce){#sideInd{transition:none}}
+#sideTabs .tab.split:not(.active){border-left-color:var(--accent-secondary)}
+#sideTabs .tab.dragging{border-left-color:var(--accent-secondary)}
+/* auto-collapse: keep the icons and the + on the 48 DIP column's centre line while it is open */
+html.sidehovermode:not(.sidecollapsed) #sideTop{justify-content:flex-start;padding:6px 10px 4px}
+html.sidehovermode:not(.sidecollapsed) #sideTabs .tab{padding-left:17px}
+#sideTabs .tab:not(.icook) .ico{display:none}
+html.sidecollapsed #sideTop{justify-content:center;padding:4px 2px}
+html.sidecollapsed #sideTop button{width:32px;height:30px}
+html.sidecollapsed #sideWs{display:none}
+html.sidecollapsed #sideTabs .tab{height:36px;padding:0 2px;gap:4px;justify-content:center}
+html.sidecollapsed #sideTabs .tab .t{display:none}
+html.sidecollapsed #sideTabs .tab .x{display:none;position:absolute;right:2px;top:50%;margin:0;
+  transform:translateY(-50%);background:var(--surface-active)}
+html.sidecollapsed #sideTabs .tab:not(.pinned):hover .x,html.sidecollapsed #sideTabs .tab:not(.pinned):focus-within .x{display:block}
+/* addrWidth "short": a centred address bar with draggable caption space on both sides */
+html.addrshort #addr{flex:0 1 560px;max-width:560px;min-width:240px;margin:0 auto}
+/* the small menu shared by the tab strip and the address bar */
+#layoutMenu{position:absolute;z-index:26;display:none;flex-direction:column;min-width:200px;padding:4px 0;
+  background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);
+  box-shadow:0 10px 24px var(--shadow)}
+#layoutMenu.on{display:flex}
+#layoutMenu button{display:block;width:100%;height:30px;padding:0 12px;text-align:left;color:var(--text);
+  font-size:11.5px;white-space:nowrap}
+#layoutMenu button:hover,#layoutMenu button:focus-visible{background:rgba(var(--accent-secondary-rgb,0,229,255),.12);color:var(--accent-secondary)}
 </style>
 </head>
 <body>
@@ -469,6 +548,15 @@ body.find #find{display:flex}
   <button id="fcase" title="Match case" aria-label="Match case" aria-pressed="false">Aa</button>
   <button class="fb" id="fclose" title="Close (Esc)" aria-label="Close find bar">[&#10005;]</button>
 </div>
+<aside id="side" aria-label="Tab panel">
+  <div id="sideTop">
+    <button id="sideToggle" type="button" title="Collapse tab panel" aria-label="Collapse tab panel" aria-expanded="true" aria-controls="sideTabs">&#171;</button>
+  </div>
+  <div id="sideWs"></div>
+  <div id="sideInd" aria-hidden="true"></div>
+  <div id="sideTabs" role="tablist" aria-label="Open tabs" aria-orientation="vertical"></div>
+  <div id="sideGrip" role="separator" aria-orientation="vertical" aria-label="Resize tab panel" title="Drag to resize"></div>
+</aside>
 <div id="sug"></div>
 <div id="site"></div>
 <div id="bmdrop"></div>
@@ -478,6 +566,7 @@ body.find #find{display:flex}
 <div id="zoomPop"></div>
 <div id="dlPop"></div>
 <div id="tabListPop"></div>
+<div id="layoutMenu" role="menu" aria-label="Layout"></div>
 <div id="extPop" role="menu" aria-label="Extensions"></div>
 <div id="tabTip"></div>
 <div id="pal">
@@ -562,6 +651,23 @@ const GLOBE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" strok
 const NNMARK = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="var(--accent-primary)"/><path d="M4.5 12V4h1.6l3.8 5V4h1.6v8H9.9L6.1 7v5z" fill="var(--surface)"/></svg>';
 const PIN = '<svg viewBox="0 0 16 16" width="12" height="12"><path fill="currentColor" d="M10 1.5l4.5 4.5-1.6.8-2.3 2.3.3 3.2-1.2 1.2-2.9-2.9L3.4 14.4 2.6 13.6l4.3-3.4-2.9-2.9 1.2-1.2 3.2.3 2.3-2.3z"/></svg>';
 
+const wsInd = document.createElement('span');
+wsInd.id = 'wsInd'; wsInd.setAttribute('aria-hidden', 'true');
+let wsIndPlaced = false;
+function positionWsInd(snap){
+  const bar = $('#wsbar'), act = bar.querySelector('.ws.active');
+  if(!act || !act.offsetWidth){ wsInd.classList.remove('on'); wsIndPlaced = false; return; }
+  if(wsInd.parentNode !== bar) bar.appendChild(wsInd);
+  const still = !wsIndPlaced || snap;
+  if(still) wsInd.classList.add('still');
+  void wsInd.offsetWidth;   // the old box is laid out before it moves, so the move animates
+  wsInd.classList.add('on');
+  wsInd.style.setProperty('--wsc', act.style.getPropertyValue('--wsc'));
+  wsInd.style.width = act.offsetWidth + 'px';
+  wsInd.style.height = act.offsetHeight + 'px';
+  wsInd.style.transform = 'translate(' + act.offsetLeft + 'px,' + act.offsetTop + 'px)';
+  if(still){ wsIndPlaced = true; void wsInd.offsetWidth; wsInd.classList.remove('still'); }
+}
 function renderWorkspaces(){
   const bar = $('#wsbar');
   bar.innerHTML = '';
@@ -580,6 +686,8 @@ function renderWorkspaces(){
     bar.appendChild(b);
   });
   $('#wsAdd').style.display = list.length >= 12 ? 'none' : '';
+  bar.appendChild(wsInd);   // rebuilt above: keep the same box so it can slide to the new active workspace
+  positionWsInd();
 }
 
 // Two clicks to delete: the first one arms the button for three seconds, the second one runs the action.
@@ -597,11 +705,161 @@ function twoStep(btn, run){
   };
 }
 
+// ---- Tab layout: top strip or side panel ------------------------------------------------
+// The host pushes `tabLayout` ("top"|"side"), `sideCollapsed` (bool) and `addrWidth`
+// ("full"|"short"); a missing key means top / expanded / full. The side panel never builds
+// its own rows: applyLayout() moves the top strip's elements into it (and back), so the rows
+// keep their handlers, drag order and hover card. In side mode the top row is gone and the
+// navigation row is the only chrome row, so the window controls move into it.
+const isSide = () => state.tabLayout === 'side';
+const tabStrip = () => (isSide() ? $('#sideTabs') : $('#tabs'));
+const TOP_ORDER = ['#brand', '#wsbar', '#wsAdd', '#tabs', '#plus', '#tabListBtn', '#spacer'];
+let layoutMode = '';
+// Auto-collapse: with `sideHover` the strip stays 48 DIP and opens to 240 over the page while the
+// pointer is on it (the host follows the animated width with the toolbar's region through 'sideregion' and puts it on top).
+// The width animation is driven here, frame by frame, because the toolbar window is clipped to its
+// region: a CSS transition would be cut off (collapse) or leave a blank box (expand).
+let sideAnim = 0, sideKeepW = false;
+// where the region rests afterwards: an open hover strip keeps its full width, anything else none
+const restW = to => (state.sideHover && sideHoverOpen) ? to : 0;
+function animateSide(from, to, done){
+  cancelAnimationFrame(sideAnim);
+  const side = $('#side');
+  if(from === to || matchMedia('(prefers-reduced-motion: reduce)').matches){ side.style.width = ''; send('sideregion', restW(to)); if(done) done(); return; }
+  side.style.width = from + 'px';
+  const t0 = performance.now(), D = 170;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / D), w = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+    send('sideregion', w);
+    side.style.width = w + 'px';
+    snapSideInd();
+    if(k < 1) sideAnim = requestAnimationFrame(step);
+    else { send('sideregion', restW(to)); if(done) done(); else side.style.width = ''; }
+  };
+  sideAnim = requestAnimationFrame(step);
+}
+const sideFullW = () => Math.max(160, Math.min(400, state.sideWidth || 240));
+let sideHoverOpen = false, sideHoverTmr = 0, sideDragging = false, sideModal = false;
+function setSideHover(open){
+  clearTimeout(sideHoverTmr);
+  sideHoverTmr = setTimeout(() => {
+    if(!(isSide() && state.sideHover) || sideHoverOpen === open) return;
+    if(open && sideModal) return;
+    if(!open && (tabListOpen || sideDragging)) return;   // the tab list opened from the strip keeps it open
+    sideHoverOpen = open;
+    if(open) animateSide(48, sideFullW()); else animateSide(sideFullW(), 48);
+    applyLayout();
+  }, open ? 120 : 300);
+}
+// The active-tab box of the side panel: placed on the active row, and it slides when another
+// tab becomes active (or the rows move). The first placement and a scroll do not animate.
+let sideIndPlaced = false, layoutKey = '';
+function positionSideInd(snap){
+  const ind = $('#sideInd');
+  const act = isSide() ? $('#sideTabs .tab.active') : null;
+  if(!act){ ind.classList.remove('on'); sideIndPlaced = false; return; }
+  const sr = $('#side').getBoundingClientRect(), r = act.getBoundingClientRect();
+  if(!r.height){ return; }
+  if(!sideIndPlaced || snap) ind.classList.add('still');
+  ind.classList.add('on');
+  ind.style.height = r.height + 'px';
+  ind.style.transform = 'translateY(' + Math.round(r.top - sr.top) + 'px)';
+  if(!sideIndPlaced || snap){ sideIndPlaced = true; void ind.offsetWidth; ind.classList.remove('still'); }
+}
+// Rows move without a tab change (the workspace row appears, row heights change when the strip
+// opens or collapses): put the box back on its row at once, without sliding.
+const snapSideInd = () => positionSideInd(true);
+if(window.ResizeObserver){ const ro = new ResizeObserver(() => { snapSideInd(); positionWsInd(true); }); ['#sideTop', '#sideWs', '#sideTabs', '#wsbar'].forEach(q => ro.observe($(q))); }
+const snapSoon = () => { positionWsInd(true); snapSideInd(); requestAnimationFrame(snapSideInd); setTimeout(snapSideInd, 120); setTimeout(snapSideInd, 400); };
+$('#sideTabs').addEventListener('scroll', () => { const i = $('#sideInd'); i.classList.add('still'); positionSideInd(); requestAnimationFrame(() => i.classList.remove('still')); });
+window.addEventListener('resize', () => positionSideInd());
+function applyLayout(){
+  const side = isSide(), hoverMode = side && !!state.sideHover;
+  if(!hoverMode && sideHoverOpen){ sideHoverOpen = false; clearTimeout(sideHoverTmr); }
+  const col = side && !!state.sideCollapsed && !sideHoverOpen;
+  const root = document.documentElement;
+  root.classList.toggle('side', side);
+  root.classList.toggle('sidecollapsed', col);
+  root.classList.toggle('sidehovermode', hoverMode);
+  if(sideKeepW && !col){ sideKeepW = false; $('#side').style.width = ''; }
+  if(!sideDragging) root.style.setProperty('--sidew', Math.max(160, Math.min(400, state.sideWidth || 240)) + 'px');
+  root.classList.toggle('addrshort', state.addrWidth === 'short');
+  const top = $('#top'), nav = $('#nav'), win = $('#win');
+  if(layoutMode !== (side ? 'side' : 'top')){
+    layoutMode = side ? 'side' : 'top';
+    if(side){
+      nav.insertBefore(win, $('#line'));
+      $('#sideTop').append($('#plus'), $('#tabListBtn'));
+      $('#sideWs').append($('#wsbar'), $('#wsAdd'));
+      while($('#tabs').firstChild) $('#sideTabs').appendChild($('#tabs').firstChild);
+    } else {
+      top.appendChild(win);
+      TOP_ORDER.forEach(sel => top.insertBefore($(sel), win));
+      while($('#sideTabs').firstChild) $('#tabs').appendChild($('#sideTabs').firstChild);
+    }
+  }
+  const lk = side + '|' + col + '|' + hoverMode;   // only when the strip's shape changed, or it would cut a slide short
+  if(lk !== layoutKey){ layoutKey = lk; snapSoon(); }   // the rows may have changed height (collapsed or not)
+  const id = curChromeLang === 'id';
+  const tg = $('#sideToggle');
+  tg.textContent = col ? '\u00bb' : '\u00ab';
+  const lab = id ? (col ? 'Buka panel tab' : 'Ciutkan panel tab') : (col ? 'Expand tab panel' : 'Collapse tab panel');
+  tg.title = lab;
+  tg.setAttribute('aria-label', lab);
+  tg.setAttribute('aria-expanded', col ? 'false' : 'true');
+}
+$('#side').addEventListener('mouseenter', () => setSideHover(true));
+$('#side').addEventListener('mouseleave', () => setSideHover(false));
+$('#side').addEventListener('focusin', () => setSideHover(true));
+$('#sideToggle').onclick = () => {
+  if(!state.sideCollapsed){   // collapsing: the page takes the room at once, the strip shrinks over it
+    animateSide(sideFullW(), 48);
+    send('sidecollapse', 'toggle');
+  } else {                    // expanding: the strip opens over the page first, then the page makes room
+    animateSide(48, sideFullW(), () => { sideKeepW = true; send('sidecollapse', 'toggle'); setTimeout(() => { sideKeepW = false; $('#side').style.width = ''; }, 700); });
+  }
+};
+// Dragging the right edge sets the strip's full width (160..400 DIP). The host lays the page out
+// again for each report, so the page follows the pointer.
+(() => {
+  const grip = $('#sideGrip');
+  let lastSent = 0, pend = 0, tmr = 0;
+  const widthAt = e => Math.max(160, Math.min(400, Math.round(e.clientX - $('#side').getBoundingClientRect().left)));
+  const flush = () => { clearTimeout(tmr); tmr = 0; if(pend){ send('sidewidth', pend); lastSent = Date.now(); pend = 0; } };
+  grip.addEventListener('pointerdown', e => {
+    if(e.button !== 0) return;
+    e.preventDefault();
+    sideDragging = true;
+    document.documentElement.classList.add('sidedrag');
+    grip.setPointerCapture(e.pointerId);
+    if(state.sideHover) sideHoverOpen = true;
+  });
+  grip.addEventListener('pointermove', e => {
+    if(!sideDragging) return;
+    const w = widthAt(e);
+    document.documentElement.style.setProperty('--sidew', w + 'px');
+    if(state.sideHover) send('sideregion', w);   // an open hover strip is an overlay: only its region follows
+    pend = w;
+    if(Date.now() - lastSent > 60) flush(); else if(!tmr) tmr = setTimeout(flush, 60);
+  });
+  const end = e => {
+    if(!sideDragging) return;
+    pend = widthAt(e); flush();
+    sideDragging = false;
+    document.documentElement.classList.remove('sidedrag');
+    if(state.sideHover && !$('#side').matches(':hover')) setSideHover(false);   // the pointer left while dragging
+  };
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+  grip.addEventListener('dblclick', () => send('sidewidth', 240));
+})();
+
 function render(){
   if(drag && drag.on){ pendingRender = true; return; }   // never rebuild the strip under a tab being dragged
   pendingRender = false;
+  applyLayout();
   renderWorkspaces();
-  const box = $('#tabs');
+  const box = tabStrip();
   const prevById = new Map();
   for(const el of box.children) prevById.set(Number(el.dataset.id), el);
 
@@ -620,6 +878,8 @@ function render(){
         else if(e.key === 'Delete' && !d.classList.contains('pinned')){ e.preventDefault(); send('close', Number(d.dataset.id)); }
         else if(e.key === 'ArrowRight' && d.nextElementSibling){ e.preventDefault(); d.nextElementSibling.focus(); }
         else if(e.key === 'ArrowLeft' && d.previousElementSibling){ e.preventDefault(); d.previousElementSibling.focus(); }
+        else if(e.key === 'ArrowDown' && d.nextElementSibling){ e.preventDefault(); d.nextElementSibling.focus(); }
+        else if(e.key === 'ArrowUp' && d.previousElementSibling){ e.preventDefault(); d.previousElementSibling.focus(); }
       };
       d.querySelector('.pin').innerHTML = PIN;
       const ico = d.querySelector('.ico');
@@ -632,7 +892,7 @@ function render(){
         hideTabTip();
         if(e.button !== 0 || e.target.classList.contains('x')) return;
         send('select', Number(d.dataset.id), 'nofocus');
-        drag = {id: Number(d.dataset.id), x0: e.clientX, on: false};
+        drag = {id: Number(d.dataset.id), x0: e.clientX, y0: e.clientY, on: false};
       };
       d.onmouseenter = () => scheduleTabTip(d);
       d.onmouseleave = hideTabTip;
@@ -682,6 +942,7 @@ function render(){
   desired.forEach((d, i) => {
     if(box.children[i] !== d) box.insertBefore(d, box.children[i] || null);
   });
+  positionSideInd();
   $('#back').disabled = !state.canBack;
   $('#fwd').disabled = !state.canFwd;
   $('#reload').innerHTML = state.loading ? '[&#10005;]' : '[&#10227;]';
@@ -861,6 +1122,7 @@ function applyChromeLang(l){
   $('#extPop').setAttribute('aria-label', extLabel);
   if(extOpen) renderExt();
   applyKeyTitles();
+  applyLayout();
 }
 window.__nnSetLang = applyChromeLang;
 
@@ -885,18 +1147,24 @@ function applyKeyTitles(){
 // The host pushes state with window.__nn({...}).
 window.__nn = m => {
   if(m.type === 'state'){ state = m; render(); }
+  else if(m.type === 'modal'){
+    // the app's own popup menu is up and its loop pumps the window only slowly: no hover strip meanwhile
+    sideModal = !!m.on;
+    if(sideModal){ clearTimeout(sideHoverTmr); if(sideHoverOpen){ cancelAnimationFrame(sideAnim); sideHoverOpen = false; $('#side').style.width = ''; send('sideregion', 0); applyLayout(); } }
+  }
   else if(m.type === 'toggleTabList'){ if(tabListOpen) closeTabList(); else { closeAllDrops('tl'); tabListOpen = true; renderTabList(); } }
   else if(m.type === 'focusUrl'){ const u = $('#url'); u.focus(); u.select(); }
   else if(m.type === 'cycleFocus'){
     const ae = document.activeElement;
-    const inTop = ae && $('#top').contains(ae);
+    const inTop = ae && ($('#top').contains(ae) || $('#side').contains(ae));
     const inNav = ae && ($('#nav').contains(ae) || $('#bmbar').contains(ae));
     if(m.shift){
       if(inTop){ const u = $('#url'); u.focus(); u.select(); }
       else send('focusPage');
     } else {
       if(inNav){
-        const t = $('#tabs .tab.active') || $('#tabs .tab');
+        const strip = tabStrip();
+        const t = strip.querySelector('.tab.active') || strip.querySelector('.tab');
         if(t) t.focus(); else send('focusPage');
       } else {
         send('focusPage');
@@ -915,18 +1183,23 @@ window.__nn = m => {
 // into a drag: the tab follows the pointer and the others make room by swapping places in the
 // strip. A pinned tab only moves among the pinned ones, the others among the others. On release
 // the host gets the final place (send('move', id, index)) and answers with the real order.
-function dragMove(px){
-  const el = drag.el, box = $('#tabs'), br = box.getBoundingClientRect();
-  const want = Math.max(br.left, Math.min(px - drag.grab, br.right - drag.w));
+// The same code serves the side panel: there the strip runs down, so the drag follows Y.
+function dragMove(px, py){
+  const el = drag.el, box = tabStrip(), br = box.getBoundingClientRect(), vert = isSide();
+  const pos = vert ? py : px;
+  const lo = vert ? br.top : br.left, hi = vert ? br.bottom - drag.h : br.right - drag.w;
+  const want = Math.max(lo, Math.min(pos - drag.grab, hi));
   const place = () => {   // slide the tab so it sits at `want` wherever it is in the strip now
     el.style.transform = '';
-    el.style.transform = 'translateX(' + (want - el.getBoundingClientRect().left) + 'px)';
+    const r = el.getBoundingClientRect();
+    el.style.transform = vert ? 'translateY(' + (want - r.top) + 'px)' : 'translateX(' + (want - r.left) + 'px)';
   };
   place();
   const pinned = el.classList.contains('pinned');
-  const mid = n => { const r = n.getBoundingClientRect(); return r.left + r.width / 2; };
+  const mid = n => { const r = n.getBoundingClientRect(); return vert ? r.top + r.height / 2 : r.left + r.width / 2; };
+  const center = want + (vert ? drag.h : drag.w) / 2;
   for(let guard = 0; guard < 60; guard++){
-    const center = want + drag.w / 2, prev = el.previousElementSibling, next = el.nextElementSibling;
+    const prev = el.previousElementSibling, next = el.nextElementSibling;
     if(prev && prev.classList.contains('pinned') === pinned && center < mid(prev)){ box.insertBefore(el, prev); place(); }
     else if(next && next.classList.contains('pinned') === pinned && center > mid(next)){ box.insertBefore(next, el); place(); }
     else break;
@@ -936,21 +1209,22 @@ document.addEventListener('mousemove', e => {
   if(!drag) return;
   if(e.buttons !== 1){ endDrag(); return; }   // the release happened somewhere we did not see
   if(!drag.on){
-    if(Math.abs(e.clientX - drag.x0) < 5) return;
-    const el = $('#tabs').querySelector('.tab[data-id="' + drag.id + '"]');
+    if(Math.abs(e.clientX - drag.x0) < 5 && Math.abs(e.clientY - drag.y0) < 5) return;
+    const el = tabStrip().querySelector('.tab[data-id="' + drag.id + '"]');
     if(!el){ drag = null; return; }
     const r = el.getBoundingClientRect();
-    drag.on = true; drag.el = el; drag.w = r.width; drag.grab = drag.x0 - r.left;
+    drag.on = true; drag.el = el; drag.w = r.width; drag.h = r.height;
+    drag.grab = isSide() ? drag.y0 - r.top : drag.x0 - r.left;
     el.classList.add('dragging'); document.body.classList.add('dragging');
   }
-  dragMove(e.clientX);
+  dragMove(e.clientX, e.clientY);
 });
 function endDrag(){
   const d = drag; drag = null;
   if(!d || !d.on) return;
   document.body.classList.remove('dragging');
   d.el.classList.remove('dragging'); d.el.style.transform = '';
-  const idx = [...$('#tabs').children].indexOf(d.el), was = state.tabs.findIndex(t => t.id === d.id);
+  const idx = [...tabStrip().children].indexOf(d.el), was = state.tabs.findIndex(t => t.id === d.id);
   if(idx >= 0 && was >= 0 && idx !== was){
     state.tabs.splice(idx, 0, state.tabs.splice(was, 1)[0]);   // show the new order at once; the host confirms it
     send('move', d.id, idx);
@@ -980,6 +1254,12 @@ $('#star').onclick = () => send('bookmark');
 const isDragArea = el => el && (el.id === 'top' || el.id === 'spacer' || el.id === 'brand' || el.id === 'tabs' || (el.closest && el.closest('#brand')));
 $('#top').addEventListener('mousedown', e => { if(e.button === 0 && e.detail === 1 && isDragArea(e.target)) send('drag'); });
 $('#top').addEventListener('dblclick', e => { if(isDragArea(e.target)) send('max'); });
+// In side mode #top is gone: the merged navigation row is the caption. Its gaps (the row
+// itself, the free space a short address bar leaves) drag the window, double click maximizes;
+// every control in it is no-drag (see the CSS above).
+const navEl = $('#nav');
+navEl.addEventListener('mousedown', e => { if(isSide() && e.button === 0 && e.detail === 1 && e.target === navEl) send('drag'); });
+navEl.addEventListener('dblclick', e => { if(isSide() && e.target === navEl) send('max'); });
 
 const url = $('#url');
 
@@ -1561,6 +1841,7 @@ function closeAllDrops(except){
   if(except !== 'dl') closeDl();
   if(except !== 'ext') closeExt();
   if(except !== 'tl') closeTabList();
+  if(except !== 'layout') closeLayoutMenu();
   if(except !== 'pal') closePal(false);
   hideTabTip();
 }
@@ -1608,13 +1889,17 @@ function scheduleTabTip(el){
     }
     const r = el.getBoundingClientRect();
     const w = Math.min(280, Math.max(180, window.innerWidth - 16));
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.left)));
+    // in the side panel the card opens to the right of the row, not over the rows below it
+    const inSide = !!el.closest('#side');
+    const left = inSide ? Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.right) + 6))
+                        : Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.left)));
+    const topPx = inSide ? Math.max(0, Math.round(r.top)) : Math.ceil(r.bottom) + 6;
     tabTip.style.left = left + 'px';
-    tabTip.style.top = (Math.ceil(r.bottom) + 6) + 'px';
+    tabTip.style.top = topPx + 'px';
     tabTip.style.width = w + 'px';
     tabTip.classList.add('on');
     const need = Math.ceil(tabTip.getBoundingClientRect().bottom) + 6;
-    if(need !== tabTipNeed){ tabTipNeed = need; syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
+    if(need !== tabTipNeed){ tabTipNeed = need; if(inSide) syncDrop(need, Math.floor(left), Math.ceil(left + w), topPx); else syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
   }, 260);
 }
 
@@ -1624,6 +1909,7 @@ function closeTabList(){
   tabListPop.classList.remove('on'); tabListPop.textContent = '';
   tabListQ = ''; tabListSel = 0; tabListIn = tabListRows = null;
   if(tabListNeed){ tabListNeed = 0; syncDrop(0); }
+  if(state.sideHover) setSideHover(false);   // the strip may close now that nothing holds it open
 }
 function tabListPick(t){ closeTabList(); send('select', t.id); }
 function renderTabList(){
@@ -1675,7 +1961,8 @@ function renderTabList(){
   if(selRow && words.length) selRow.scrollIntoView({ block: 'nearest' });
   const r = tabListBtn.getBoundingClientRect();
   const w = Math.min(300, Math.max(220, window.innerWidth - 16));
-  const left = Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.right - w)));
+  const inSide = !!tabListBtn.closest('#side');
+  const left = Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(inSide ? r.left : r.right - w)));
   tabListPop.style.left = left + 'px';
   tabListPop.style.top = (Math.ceil(r.bottom) + 4) + 'px';
   tabListPop.style.width = w + 'px';
@@ -2100,6 +2387,8 @@ function buildPalCommands(d){
     { kind:'CMD', title:'New workspace', sub:'Create a new workspace group', aliases:'create workspace group tab group', badge:'', run:() => setTimeout(() => openWsModal(0), 20) },
     { kind:'CMD', title: d.incognito ? 'New incognito tab' : 'New incognito window', sub:'Browse without saving history or cookies', aliases:'private browsing secret mode samaran', badge:k('incognito','Ctrl+Shift+N'), run:() => send('exec', 'incognito') },
     { kind:'CMD', title:'Settings', sub:'Search, DNS/DoH, theme accent, keybindings, proxy, security', aliases:'preferences options config pengaturan setelan', badge:k('settings','Ctrl+,'), run:() => send('exec', 'settings') },
+    { kind:'CMD', title: (d.tabLayout === 'side') ? 'Tabs: Move to the Top' : 'Tabs: Move to the Side', sub:'Switch between the horizontal tab strip and vertical side tabs', aliases:'side tabs vertical tabs tab samping tab vertikal', badge:k('sidetabs',''), run:() => send('exec', 'sidetabs') },
+    { kind:'CMD', title:'Tabs: Collapse or Expand Side Tab Strip', sub:'Show side tabs as icons only or with titles', aliases:'collapse side tabs ciutkan tab samping', badge:k('sidecollapse',''), run:() => send('exec', 'sidecollapse') },
     { kind:'CMD', title: (d.theme && d.theme.light) ? 'Theme: Switch to Dark Mode' : 'Theme: Switch to Light Mode', sub:'Toggle NeonNet UI between Dark Synthwave and Light Cyber Paper', aliases:'light mode dark mode theme tema terang gelap', badge:k('lightmode',''), run:() => send('exec', 'lightmode') },
     { kind:'CMD', title:'Settings: Theme Accent & Colors', sub:'Change primary & secondary neon accent colors across NeonNet', aliases:'theme accent color neon pink cyan palette warna tema', badge:'OPEN', run:() => send('opentab', NN_BASE + 'settings.html#theme') },
     { kind:'CMD', title:'Settings: Custom Keybindings', sub:'View and customize keyboard shortcuts', aliases:'shortcuts keybindings hotkeys keys tombol pintasan keyboard', badge:'OPEN', run:() => send('opentab', NN_BASE + 'settings.html#keybindings') },
@@ -2405,6 +2694,52 @@ url.addEventListener('keydown', e => {
 });
 function go(){ const u = toUrl(url.value); if(u){ closeSug(); editing = false; url.blur(); send('navigate', u); } }
 
+// ---- layout menu: "move tabs to the side/top", "short/full address bar" ------------------
+// A small in-page menu; the tab strip and the address bar open it on a right click. The
+// strings follow the chrome language (window.__nnSetLang pushes `theme.lang`).
+const layoutMenu = $('#layoutMenu');
+let layoutMenuNeed = 0;
+function closeLayoutMenu(){
+  if(!layoutMenu.classList.contains('on')) return;
+  layoutMenu.classList.remove('on'); layoutMenu.textContent = '';
+  if(layoutMenuNeed){ layoutMenuNeed = 0; syncDrop(0); }
+}
+function openLayoutMenu(kind, x, y){
+  closeAllDrops('layout');
+  const id = curChromeLang === 'id';
+  const side = state.tabLayout === 'side';
+  let label, run;
+  if(kind === 'addr'){
+    if(state.addrWidth === 'short'){ label = id ? 'Alamat selebar penuh' : 'Full-width address bar'; run = () => send('addrwidth', 'full'); }
+    else { label = id ? 'Alamat pendek' : 'Short address bar'; run = () => send('addrwidth', 'short'); }
+  } else if(side){ label = id ? 'Pindahkan tab ke atas' : 'Move tabs to the top'; run = () => send('tablayout', 'top'); }
+  else { label = id ? 'Pindahkan tab ke samping' : 'Move tabs to the side'; run = () => send('tablayout', 'side'); }
+  const b = document.createElement('button');
+  b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = label;
+  b.onclick = () => { closeLayoutMenu(); run(); };
+  layoutMenu.textContent = ''; layoutMenu.appendChild(b);
+  layoutMenu.classList.add('on');
+  const w = layoutMenu.offsetWidth || 220, h = layoutMenu.offsetHeight || 34;
+  const left = Math.max(4, Math.min(x, window.innerWidth - w - 4));
+  const top = Math.max(4, Math.min(y, window.innerHeight - h - 4));
+  layoutMenu.style.left = left + 'px'; layoutMenu.style.top = top + 'px';
+  layoutMenuNeed = Math.ceil(top + h) + 8;
+  b.focus();
+  syncDrop(layoutMenuNeed, Math.floor(left), Math.ceil(left + w));
+}
+layoutMenu.addEventListener('keydown', e => {
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); return; }
+});
+document.addEventListener('mousedown', e => { if(layoutMenu.classList.contains('on') && !layoutMenu.contains(e.target)) closeLayoutMenu(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && layoutMenu.classList.contains('on')){ e.preventDefault(); closeLayoutMenu(); } });
+window.addEventListener('blur', closeLayoutMenu);
+// Right click on the address bar (but not in its text field, which keeps the edit menu).
+$('#addr').addEventListener('contextmenu', e => {
+  if(e.target === url) return;
+  e.preventDefault(); e.stopPropagation();
+  openLayoutMenu('addr', e.clientX, e.clientY);
+});
+
 $('#back').onclick = () => send('back');
 $('#fwd').onclick = () => send('fwd');
 $('#reload').onclick = () => send(state.loading ? 'stop' : 'reload');
@@ -2418,7 +2753,13 @@ $('#readb').onclick = () => send('reader');
 $('#darkb').onclick = () => send('darkexempt');
 $('#perfb').onclick = () => send('perf');
 $('#menu').onclick = () => { const r = $('#menu').getBoundingClientRect(); send('menu', Math.round(document.documentElement.clientWidth - r.right), Math.round(r.bottom), window.devicePixelRatio); };
-document.addEventListener('contextmenu', e => { if(e.target !== url && e.target !== fq) e.preventDefault(); });
+document.addEventListener('contextmenu', e => {
+  if(e.target === url || e.target === fq) return;
+  e.preventDefault();
+  // The empty part of either tab strip opens the layout menu; a tab row has its own menu.
+  if(!e.target.closest || e.target.closest('.tab, button, input, textarea, select')) return;
+  if(e.target.closest('#tabs, #top, #side')) openLayoutMenu('tabs', e.clientX, e.clientY);
+});
 document.addEventListener('dragstart', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => document.documentElement.classList.toggle('idle', document.hidden));
 

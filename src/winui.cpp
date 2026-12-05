@@ -411,6 +411,13 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
         wc.lpszClassName = L"NeonNetMenu";
         registered = RegisterClassExW(&wc) != 0;
     }
+    // While this loop runs, the browser's own tasks are only pumped on timers: tell the toolbar
+    // so it holds back anything that needs the window to answer at once (the hover tab strip).
+    struct ModalGuard {
+        const Env& e;
+        explicit ModalGuard(const Env& env_) : e(env_) { if (e.modal) e.modal(true); }
+        ~ModalGuard() { if (e.modal) e.modal(false); }
+    } modalGuard(env);
     MenuState st;
     st.env = &env;
     st.items = std::move(items);

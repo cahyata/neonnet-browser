@@ -21,6 +21,7 @@ enum class Id {
     Downloads, Settings, Incognito, Performance, BlockAds, BlockTrackers, Extensions, Help, Caret,
     Palette, PinTab, MuteTab, ForceDark, DarkExempt, ProxyToggle,
     SplitView, SplitSwap, ReaderMode, SocialDock, LightMode, CopyClean, SearchTabs,
+    ToggleSideTabs, ToggleSideTabsCollapsed,
     Count
 };
 

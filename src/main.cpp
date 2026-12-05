@@ -269,6 +269,7 @@ struct App {
     double splitRatio = 0.5;        // split view: the left pane's share of the width
     bool splitDragging = false;
     int dropX0 = 0, dropX1 = 0, dropY0 = 0;       // extent of dropdown/palette, CSS px (0 = default)
+    int sideRegionW = 0;            // CSS px: the toolbar asked its region to reach this far over the page (0 = no); it follows the strip's width animation
     int dropCut = 0;                // size of the cut corners of that popup, CSS px (0 = square)
     int dropNeed = 0;               // address bar suggestions open: toolbar height needed, CSS px (0 = closed)
     bool fsUser = false, fsElement = false, fullscreen = false;
@@ -617,6 +618,9 @@ static geometry::Inputs GeometryInputs() {
     in.fullscreen = g.fullscreen;
     in.bookmarksBar = On(Setting::BookmarksBar);
     in.findOpen = g.findOpen;
+    in.sideTabs = settings::Text(Setting::TabLayout) == L"side";
+    in.sideTabsCollapsed = On(Setting::SideTabsCollapsed) || On(Setting::SideTabsHover);
+    in.sideTabsWidthDip = settings::Number(Setting::SideTabsWidth);
     in.panelOpen = g.panelOpen;
     in.dockOpen = g.dockState.open;
     in.dockWidthDip = g.dockState.widthDip;
@@ -631,6 +635,7 @@ static int Frame() { return Frames().frame; }
 static RECT ChromeRect() { return AsRect(Frames().chrome); }
 static RECT ChromeHostRect() { return AsRect(Frames().chromeHost); }
 static RECT StatusRect() { return AsRect(Frames().status); }
+static RECT SideTabsRect() { return AsRect(Frames().sideTabs); }
 static RECT WaRect() { return AsRect(Frames().wa); }
 static RECT WaHeaderRect() { return AsRect(Frames().waHeader); }
 static RECT WaGripRect() { return AsRect(Frames().waGrip); }
@@ -724,11 +729,27 @@ static void UpdateChromeRegion() {
     RECT r = ChromeHostRect(), nav = ChromeRect();
     int w = r.right - r.left, navH = nav.bottom - nav.top, h = r.bottom - r.top;
     if (w <= 0 || h <= 0) return;
+    // The rows the toolbar paints: the chrome row, and with the tabs on the side the whole strip
+    // down the left edge, which the same page draws.
+    const RECT side = SideTabsRect();
+    int sideW = std::max(0, (int)(side.right - side.left));
+    if (sideW > 0 && g.sideRegionW > 0) sideW = std::min(w, std::max(sideW, S(g.sideRegionW)));   // opens over the page, which keeps its place
+    const bool sideOver = sideW > 0 && g.sideRegionW > 0;
+    auto rows = [&]() -> HRGN {
+        HRGN base = CreateRectRgn(0, 0, w, navH);
+        if (sideW > 0) {
+            HRGN strip = CreateRectRgn(0, navH, std::min(w, sideW), std::min(h, std::max(navH, (int)(side.bottom - r.top))));
+            CombineRgn(base, base, strip, RGN_OR);
+            DeleteObject(strip);
+        }
+        return base;
+    };
+    if (sideOver) SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (g.dropNeed > 0) {
         SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         int dropH = std::min(h, std::max(navH, S(g.dropNeed)));
         if (g.dropX1 > g.dropX0) {
-            HRGN a = CreateRectRgn(0, 0, w, navH);
+            HRGN a = rows();
             int y0 = (g.dropY0 > 0) ? std::max(navH, S(g.dropY0)) : navH;
             int bx0 = std::max(0, S(g.dropX0)), bx1 = std::min(w, S(g.dropX1));
             HRGN b;
@@ -745,10 +766,16 @@ static void UpdateChromeRegion() {
             DeleteObject(b);
             SetWindowRgn(cw, a, TRUE);
         } else {
-            SetWindowRgn(cw, CreateRectRgn(0, 0, w, dropH), TRUE);
+            HRGN a = rows();
+            if (dropH > navH) {
+                HRGN band = CreateRectRgn(0, navH, w, dropH);
+                CombineRgn(a, a, band, RGN_OR);
+                DeleteObject(band);
+            }
+            SetWindowRgn(cw, a, TRUE);
         }
     } else {
-        SetWindowRgn(cw, CreateRectRgn(0, 0, w, navH), TRUE);
+        SetWindowRgn(cw, rows(), TRUE);
     }
 }
 
@@ -925,6 +952,11 @@ static void SendState() {
     v.favicons = On(Setting::Favicons);
     v.perfPanel = g.panelOpen;
     v.maximized = IsZoomed(g.hwnd) != FALSE;
+    v.tabLayout = settings::Text(Setting::TabLayout);
+    v.sideCollapsed = On(Setting::SideTabsCollapsed) || On(Setting::SideTabsHover);
+    v.sideHover = On(Setting::SideTabsHover);
+    v.sideWidth = settings::Number(Setting::SideTabsWidth);
+    v.addrWidth = settings::Text(Setting::AddressBarWidth);
     v.recordable = !g.incognito && store::Recordable(v.url);
     v.starred = store::FindBookmark(v.url) != 0;
     v.bookmarksBar = On(Setting::BookmarksBar);
@@ -1123,6 +1155,7 @@ static winui::Env UiEnv() {
     e.contentRect = ContentRect;
     e.scanlines = [] { return pageeffects::ScanlinesOn(PageEffectsNow()); };
     e.reducedMotion = [] { return On(Setting::ReducedMotion); };
+    e.modal = [](bool open) { RunInChrome(open ? L"window.__nn&&window.__nn({type:'modal',on:true})" : L"window.__nn&&window.__nn({type:'modal',on:false})"); };
     e.face = L"Consolas";
     e.theme.bg = BgCol;
     e.theme.menuBg = MenuBgCol;
@@ -4302,6 +4335,10 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::ReaderMode: ToggleReaderMode(); break;
     case Cmd::ForceDark: Toggle(Setting::ForceDark); break;
     case Cmd::LightMode: Toggle(Setting::LightMode); break;
+    case Cmd::ToggleSideTabs:
+        settings::Set(Setting::TabLayout, settings::Text(Setting::TabLayout) == L"side" ? L"top" : L"side");
+        break;
+    case Cmd::ToggleSideTabsCollapsed: Toggle(Setting::SideTabsCollapsed); break;
     case Cmd::DarkExempt: ToggleDarkExemptForActive(); break;
     case Cmd::ProxyToggle: {
         if (!Proxy().SetEnabled(-1)) {
@@ -4993,6 +5030,27 @@ static void OnChromeCommand(const std::wstring& msg) {
     else if (cmd == L"select") SelectTab(_wtoi(arg.c_str()), arg.find(L'\n') == std::wstring::npos);   // "<id>\nnofocus": a press that may become a drag
     else if (cmd == L"scan") ExecCmd(Cmd::Scanlines);
     else if (cmd == L"bookmark") ExecCmd(Cmd::Bookmark);
+    else if (cmd == L"tablayout") {
+        // "top" | "side": the tab strip across the chrome row, or down the left edge below it
+        if (arg == L"top" || arg == L"side") settings::Set(Setting::TabLayout, arg);
+    }
+    else if (cmd == L"sidecollapse") {
+        if (arg == L"toggle") settings::Set(Setting::SideTabsCollapsed, On(Setting::SideTabsCollapsed) ? L"0" : L"1");
+    }
+    else if (cmd == L"sideregion") {
+        // the strip is opening, closing or being dragged: its current width in CSS px, 0 when it rests
+        const int v = std::max(0, std::min(_wtoi(arg.c_str()), 400));
+        if (v != g.sideRegionW) { g.sideRegionW = v; UpdateChromeRegion(); }
+    }
+    else if (cmd == L"sidewidth") {
+        // the strip was dragged: its new full width in DIP, kept between 160 and 400
+        const int v = _wtoi(arg.c_str());
+        if (v >= 160 && v <= 400) settings::SetNumber(Setting::SideTabsWidth, v);
+    }
+    else if (cmd == L"addrwidth") {
+        // "full" | "short": the address bar's width in the row beside the window controls
+        if (arg == L"full" || arg == L"short") settings::Set(Setting::AddressBarWidth, arg);
+    }
     else if (cmd == L"find") { g.findText = arg.substr(0, 1000); DoFind(true); }
     else if (cmd == L"findnext") DoFind(true);
     else if (cmd == L"findprev") DoFind(false);
@@ -5376,8 +5434,9 @@ static LRESULT CALLBACK WaGripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     if (msg == WM_MOUSEMOVE && g.dockState.dragging) {
         POINT pt; GetCursorPos(&pt); ScreenToClient(g.hwnd, &pt);
-        RECT c = ChromeRect();
-        int maxW = std::max(300, (int)std::lround(((c.right - c.left) - S(120)) * 96.0 / std::max(96U, g.dpi)));
+        RECT c = WaRect();   // the dock's left edge: after the side tab strip, when it stands there
+        int rowW = ChromeRect().right - c.left;
+        int maxW = std::max(300, (int)std::lround((rowW - S(120)) * 96.0 / std::max(96U, g.dpi)));
         int newDip = (int)std::lround((pt.x - c.left) * 96.0 / std::max(96U, g.dpi));
         newDip = std::max(300, std::min(std::min(900, maxW), newDip));
         if (dock::DragTo(g.dockState, newDip)) Layout();
@@ -5613,6 +5672,13 @@ static void OnSettingChanged(Setting id) {
     change.batterySaverActive = IsBatterySaverActive();
     change.chromeUp = g.chrome != nullptr;
     RunReactions(reactions::For(change), id);
+    // These three move the chrome row, the side strip and the page: relayout whoever changed them
+    // (the toolbar's commands, the settings page or a menu), then draw with the new values.
+    if (id == Setting::TabLayout || id == Setting::SideTabsCollapsed || id == Setting::SideTabsHover || id == Setting::SideTabsWidth || id == Setting::AddressBarWidth) {
+        if (id == Setting::SideTabsHover && !On(Setting::SideTabsHover)) g.sideRegionW = 0;
+        Layout();
+        SendState();
+    }
 }
 
 static bool SystemHighContrast() {

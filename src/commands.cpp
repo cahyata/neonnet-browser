@@ -39,6 +39,8 @@ constexpr Command kCommands[] = {
     { Id::MuteTab,       "mute",          L"Mute / Unmute tab",       L"Tabs",       L"",               Once },
     { Id::SplitView,     "split",         L"Toggle Split View",       L"Tabs",       L"Ctrl+Alt+S",     Once },
     { Id::SplitSwap,     "splitswap",     L"Swap Split View Panes",   L"Tabs",       L"",               Once },
+    { Id::ToggleSideTabs, "sidetabs",     L"Toggle side tabs",        L"Tabs",       L"",               Once },
+    { Id::ToggleSideTabsCollapsed, "sidecollapse", L"Collapse or expand the side tab strip", L"Tabs", L"", Once },
     { Id::Palette,       "palette",       L"Command palette",         L"Navigation", L"Ctrl+Shift+P",   Once | InTools },
     { Id::FocusAddress,  "focusurl",      L"Focus address bar",       L"Navigation", L"Ctrl+L",         0 },
     { Id::Reload,        "reload",        L"Reload page",             L"Navigation", L"Ctrl+R",         0 },

@@ -103,6 +103,7 @@ void DefaultText() {
        "{\"type\":\"state\",\"tabs\":[],\"active\":0,\"activeWs\":1,\"workspaces\":[],"
        "\"url\":\"\",\"canBack\":false,\"canFwd\":false,\"loading\":false,"
        "\"scan\":false,\"favicons\":false,\"incognito\":false,\"perf\":false,\"max\":false,"
+       "\"tabLayout\":\"top\",\"sideCollapsed\":false,\"sideHover\":false,\"sideWidth\":240,\"addrWidth\":\"full\","
        "\"canStar\":false,\"starred\":false,\"bookmarksBar\":false,\"bar\":[],"
        "\"find\":false,\"findCase\":false,\"findText\":\"\","
        "\"search\":\"\",\"searchId\":\"\",\"searchName\":\"\",\"engines\":[],\"site\":{},"
@@ -130,6 +131,9 @@ void EveryField() {
     v.url = L"https://b.example/";
     v.canBack = v.canFwd = true;
     v.scanlines = v.favicons = v.perfPanel = v.maximized = true;
+    v.tabLayout = L"side";
+    v.sideCollapsed = true;
+    v.addrWidth = L"short";
     v.recordable = v.starred = true;
     v.bookmarksBar = true;
     v.bookmarksBarJson = L"[{\"id\":1}]";
@@ -165,6 +169,7 @@ void EveryField() {
        "{\"id\":2,\"name\":\"WORK\",\"icon\":\"star\",\"color\":\"#ff2e97\",\"count\":2}"
        "],\"url\":\"https://b.example/\",\"canBack\":true,\"canFwd\":true,\"loading\":false,"
        "\"scan\":true,\"favicons\":true,\"incognito\":false,\"perf\":true,\"max\":true,"
+       "\"tabLayout\":\"side\",\"sideCollapsed\":true,\"sideHover\":false,\"sideWidth\":240,\"addrWidth\":\"short\","
        "\"canStar\":true,\"starred\":true,\"bookmarksBar\":true,\"bar\":[{\"id\":1}],"
        "\"find\":true,\"findCase\":true,\"findText\":\"cat\","
        "\"search\":\"https://s.example/?q=\",\"searchId\":\"ddg\",\"searchName\":\"Duck\","
@@ -252,6 +257,16 @@ void BookmarksBarText() {
     CHECK(Has(Build(v), "\"bookmarksBar\":true,\"bar\":[{\"id\":9}]"));
 }
 
+void TabLayoutKeys() {
+    View v;
+    CHECK(Has(Build(v), "\"tabLayout\":\"top\",\"sideCollapsed\":false,\"sideHover\":false,\"sideWidth\":240,\"addrWidth\":\"full\","));
+    v.tabLayout = L"side";
+    v.sideCollapsed = true;
+    v.addrWidth = L"short";
+    CHECK(Has(Build(v), "\"tabLayout\":\"side\",\"sideCollapsed\":true,\"sideHover\":false,\"sideWidth\":240,\"addrWidth\":\"short\","));
+    CHECK(ValidJson(Build(v)));
+}
+
 void CanStarRules() {
     View v;
     CHECK(Has(Build(v), "\"canStar\":false,"));
@@ -303,6 +318,7 @@ void ChromeStateTests() {
     WindowCaption();
     Escaping();
     BookmarksBarText();
+    TabLayoutKeys();
     CanStarRules();
     SplitActiveFollowsLeftPane();
     OutputIsJson();

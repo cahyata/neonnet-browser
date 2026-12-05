@@ -32,6 +32,7 @@ struct Env {
     RECT (*contentRect)() = nullptr;   // ContentRect(): where the toast sits
     bool (*scanlines)() = nullptr;     // pageeffects::ScanlinesOn(PageEffectsNow())
     bool (*reducedMotion)() = nullptr; // the ReducedMotion setting
+    void (*modal)(bool open) = nullptr; // a popup menu's own message loop starts (true) or ends (false)
     const wchar_t* face = L"Consolas"; // font face of the painted text
     struct Theme {
         COLORREF (*bg)() = nullptr;

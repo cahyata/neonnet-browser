@@ -57,6 +57,11 @@ struct View {
 
     bool scanlines = false, favicons = false, incognito = false;
     bool perfPanel = false, maximized = false;
+    std::wstring tabLayout = L"top";   // "top" | "side": where the tab strip stands
+    bool sideCollapsed = false;        // the side strip at its 48 DIP, icons only
+    int sideWidth = 240;               // the strip's full width in DIP (CSS px)
+    bool sideHover = false;            // the strip stays at 48 DIP and opens over the page while the pointer is on it
+    std::wstring addrWidth = L"full";  // "full" | "short": the address bar's width in the side row
     bool recordable = false;   // store::Recordable(url)
     bool starred = false;      // store::FindBookmark(url) != 0
 
