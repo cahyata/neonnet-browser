@@ -77,12 +77,21 @@ nav a:hover{
   border-color:rgba(0,229,255,.3);
   text-decoration:none;
 }
-nav a.active{
+nav a{position:relative;z-index:1}
+nav a.active,nav a.active:hover{color:var(--accent-primary-soft);background:none;border-color:transparent}
+/* The active section's frame is one box that slides from link to link (see moveTocBar). */
+#toc{position:relative}
+#tocBar{
+  position:absolute;left:0;right:0;top:0;height:0;
   background:var(--surface-active);
-  color:var(--accent-primary-soft);
-  border-color:var(--accent-primary);
+  border:1px solid var(--accent-primary);
   clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);
+  pointer-events:none;opacity:0;
+  transition:transform .28s cubic-bezier(.3,.9,.3,1),height .28s cubic-bezier(.3,.9,.3,1),opacity .15s;
 }
+#tocBar.on{opacity:1}
+#tocBar.still{transition:none}
+@media (prefers-reduced-motion:reduce){#tocBar{transition:none}}
 nav a.dim{opacity:.38}
 .aside-stats{
   margin-top:14px;
@@ -303,6 +312,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
   <aside>
     <div class="toc-title">INDEX <span>// SECTIONS</span></div>
     <nav id="toc">
+      <div id="tocBar"></div>
       <a href="#sec-search" class="active"><span class="num">01</span>Search &amp; Default</a>
       <a href="#sec-start"><span class="num">02</span>Startup &amp; Tabs</a>
       <a href="#sec-privacy"><span class="num">03</span>Privacy &amp; Data</a>
@@ -1773,9 +1783,19 @@ clearBtn.addEventListener('click', () => { filterInput.value = ''; applyFilter()
 for(const a of tocLinks){
   a.addEventListener('click', () => {
     if(filterInput.value.trim()){ filterInput.value = ''; applyFilter(); }
-    tocLinks.forEach(x => x.classList.remove('active'));
-    a.classList.add('active');
+    tocLinks.forEach(x => x.classList.toggle('active', x === a));
+    holdToc();
   });
+}
+// After a click the page scrolls to the section and passes others on the way. Those must not move the highlight
+// (it would run back and forth), so the scroll observer waits until the scrolling has stopped.
+let tocHold = false, tocHoldTimer = 0;
+function holdToc(){
+  tocHold = true;
+  const release = () => { tocHold = false; window.removeEventListener('scroll', bump); };
+  const bump = () => { clearTimeout(tocHoldTimer); tocHoldTimer = setTimeout(release, 150); };
+  window.addEventListener('scroll', bump, { passive: true });
+  clearTimeout(tocHoldTimer); tocHoldTimer = setTimeout(release, 400);   // the link may need no scrolling at all
 }
 focusOnCtrlK(filterInput);
 document.addEventListener('keydown', e => {
@@ -1784,6 +1804,7 @@ document.addEventListener('keydown', e => {
   }
 });
 const obs = new IntersectionObserver(entries => {
+  if(tocHold) return;
   for(const entry of entries){
     if(entry.isIntersecting){
       const id = '#' + entry.target.id;
@@ -1792,6 +1813,23 @@ const obs = new IntersectionObserver(entries => {
   }
 }, { rootMargin: '-18% 0px -70% 0px' });
 secs.forEach(s => obs.observe(s));
+
+// The frame of the active index link slides to the new one. The first placement and a resize jump.
+const tocBar = $('#tocBar');
+function moveTocBar(jump){
+  const a = tocLinks.find(x => x.classList.contains('active'));
+  if(!a){ tocBar.classList.remove('on'); return; }
+  tocBar.classList.toggle('still', !!jump);
+  tocBar.style.height = a.offsetHeight + 'px';
+  tocBar.style.transform = 'translateY(' + a.offsetTop + 'px)';
+  tocBar.classList.add('on');
+  if(jump){ void tocBar.offsetHeight; tocBar.classList.remove('still'); }
+}
+// The bar lives in #toc too: its own class changes must not re-trigger this (a loop that hangs the page).
+new MutationObserver(list => { if(list.some(m => m.target !== tocBar)) moveTocBar(false); }).observe($('#toc'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+window.addEventListener('resize', () => moveTocBar(true));
+moveTocBar(true);
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveTocBar(true));
 
 // The page may stay open while a setting changes elsewhere (the SCAN button), so refresh when shown.
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') load(); });
