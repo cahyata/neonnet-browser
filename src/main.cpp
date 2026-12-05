@@ -3156,6 +3156,9 @@ static bool ProxySaveFromJson(const std::string& body, std::string& errOut, int&
 
 static bool ProxyDelete(int id) { return Proxy().RemoveProfile(id); }
 
+// The folder that holds Chromium's profile (the one passed to CEF as root_cache_path).
+static std::wstring ProfileDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Profile"; }
+
 // Settings, and what else the settings page shows. Runs on the IO thread.
 static std::string SettingsJson() {
     const engines::Engine chosen = engines::Current();
@@ -3166,6 +3169,12 @@ static std::string SettingsJson() {
     v.chromium = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
                  std::to_wstring(cef_version_info(6)) + L"." + std::to_wstring(cef_version_info(7));
     userscripts::Counts(v.scriptTotal, v.scriptEnabled);
+    if (!g.incognito) {
+        std::vector<extlist::Entry> list = extscan::Installed(ProfileDir());
+        { std::lock_guard<std::mutex> lk(g_extEnabledMu); extlist::Overlay(list, g_extEnabled); }
+        v.extTotal = list.size();
+        for (const auto& e : list) if (e.enabled) v.extEnabled++;
+    }
     { std::lock_guard<std::mutex> lk(g_updMu); v.upd = g_updSnap; }
     v.incognito = g.incognito;
     v.installed = IsInstalledCopy();
@@ -3197,8 +3206,6 @@ static void OnProxyChanged() {
     SendState();
 }
 
-// The folder that holds Chromium's profile (the one passed to CEF as root_cache_path).
-static std::wstring ProfileDir() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\Profile"; }
 
 // What the /api answers need from the window, filled once. The switch itself is in src/api.cpp.
 static const api::Hooks& ApiHooks() {

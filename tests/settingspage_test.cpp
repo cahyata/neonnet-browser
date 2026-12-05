@@ -104,7 +104,7 @@ void DefaultText() {
        "\"incognito\":false,\"installed\":false,\"updState\":\"idle\",\"updPercent\":0,"
        "\"updVersion\":\"\",\"updResult\":\"\",\"updError\":\"\","
        "\"defaultBrowser\":false,\"strippedCount\":0,\"passwordCount\":0,\"blocked\":0,"
-       "\"scriptTotal\":0,\"scriptEnabled\":0,\"downloadDir\":\"\","
+       "\"scriptTotal\":0,\"scriptEnabled\":0,\"extTotal\":0,\"extEnabled\":0,\"downloadDir\":\"\","
        "\"dohProviders\":["
        "{\"id\":\"cloudflare\",\"name\":\"Cloudflare (1.1.1.1)\",\"tmpl\":\"https://cloudflare-dns.com/dns-query\"},"
        "{\"id\":\"google\",\"name\":\"Google (8.8.8.8)\",\"tmpl\":\"https://dns.google/dns-query\"},"
@@ -133,6 +133,8 @@ void EveryField() {
     v.chromium = L"120.0.6099.71";
     v.scriptTotal = 7;
     v.scriptEnabled = 5;
+    v.extTotal = 3;
+    v.extEnabled = 2;
     v.upd.state = updstate::State::Downloading;
     v.upd.percent = 42;
     v.upd.version = L"9.9.9";
@@ -154,7 +156,7 @@ void EveryField() {
        "\"incognito\":true,\"installed\":true,\"updState\":\"downloading\",\"updPercent\":42,"
        "\"updVersion\":\"9.9.9\",\"updResult\":\"failed\",\"updError\":\"timeout\","
        "\"defaultBrowser\":true,\"strippedCount\":3,\"passwordCount\":4,\"blocked\":5,"
-       "\"scriptTotal\":7,\"scriptEnabled\":5,\"downloadDir\":\"C:\\\\Downloads\","
+       "\"scriptTotal\":7,\"scriptEnabled\":5,\"extTotal\":3,\"extEnabled\":2,\"downloadDir\":\"C:\\\\Downloads\","
        "\"theme\":\"neon\",\"nightMode\":true,"
        "\"dohProviders\":["
        "{\"id\":\"cloudflare\",\"name\":\"Cloudflare (1.1.1.1)\",\"tmpl\":\"https://cloudflare-dns.com/dns-query\"},"

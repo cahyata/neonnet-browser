@@ -20,6 +20,7 @@ std::string Build(const View& v) {
          ",\"defaultBrowser\":" + b(v.defaultBrowser) + ",\"strippedCount\":" + std::to_string(v.strippedCount) +
          ",\"passwordCount\":" + std::to_string(v.passwordCount) + ",\"blocked\":" + std::to_string(v.blockedCount) +
          ",\"scriptTotal\":" + std::to_string(v.scriptTotal) + ",\"scriptEnabled\":" + std::to_string(v.scriptEnabled) +
+         ",\"extTotal\":" + std::to_string(v.extTotal) + ",\"extEnabled\":" + std::to_string(v.extEnabled) +
          ",\"downloadDir\":" + JsonUtf8(v.downloadDir);
     // The call site wrote this comma before AppendJson()'s text; with nothing to append, a bare comma
     // would leave an invalid object, so it is written with the text.

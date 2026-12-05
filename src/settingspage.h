@@ -28,6 +28,7 @@ struct View {
     std::string enginesJson = "[]";   // engines::Json(true)
     std::wstring chromium;     // the four-part version from cef_version_info(4..7)
     size_t scriptTotal = 0, scriptEnabled = 0;   // userscripts::Counts()
+    size_t extTotal = 0, extEnabled = 0;         // the browser extensions (extscan::Installed()); 0 in an incognito window
     updstate::Snapshot upd;    // the updater's state, as the IO thread may read it
     bool incognito = false, installed = false, defaultBrowser = false;
     int strippedCount = 0, passwordCount = 0, blockedCount = 0;

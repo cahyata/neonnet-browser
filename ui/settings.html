@@ -816,8 +816,8 @@ pageLanguage({
     'NeonNet bertanya sekali saat sebuah situs meminta salah satunya, lalu mengingat jawaban Anda. Ubah untuk halaman yang sedang dibuka lewat ikon gembok di bilah alamat, atau untuk semua situs di sini.',
   // 05 userscripts and security
   'Extensions and userscripts': 'Ekstensi dan userscript',
-  "{0} userscripts enabled ({1} installed). Add browser extensions from the Chrome Web Store; the Extensions page turns them on or off and shows what each one can do.":
-    '{0} userscript aktif ({1} terpasang). Tambahkan ekstensi browser dari Chrome Web Store; halaman Ekstensi mengaktifkan atau mematikannya dan menunjukkan apa yang bisa dilakukan tiap ekstensi.',
+  "{0} userscripts enabled ({1} installed). {2} browser extensions enabled ({3} installed). Add more from the Chrome Web Store on the Extensions page.":
+    '{0} userscript aktif ({1} terpasang). {2} ekstensi browser aktif ({3} terpasang). Tambahkan lainnya dari Chrome Web Store di halaman Ekstensi.',
   ' Incognito windows run existing scripts read-only.': ' Jendela incognito menjalankan skrip yang ada tanpa bisa mengubahnya.',
   'HTTPS-only mode': 'Mode HTTPS-only',
   'Opens every http:// address over https:// instead. If the site has no secure version, NeonNet asks before using plain http. Addresses on this computer or the local network are left alone.':
@@ -1062,7 +1062,7 @@ async function load(){
   setTog('#savePasswords', cfg.savePasswords);
   $('#pwHint').textContent = cfg.incognito ? tr('Incognito windows never save or fill passwords.')
     : tr('{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.', cfg.passwordCount);
-  $('#extHint').textContent = tr("{0} userscripts enabled ({1} installed). Add browser extensions from the Chrome Web Store; the Extensions page turns them on or off and shows what each one can do.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0)
+  $('#extHint').textContent = tr("{0} userscripts enabled ({1} installed). {2} browser extensions enabled ({3} installed). Add more from the Chrome Web Store on the Extensions page.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0, cfg.extEnabled || 0, cfg.extTotal || 0)
     + (cfg.incognito ? tr(' Incognito windows run existing scripts read-only.') : '');
   setTog('#blockAds', cfg.blockAds);
   setTog('#blockTrackers', cfg.blockTrackers);
