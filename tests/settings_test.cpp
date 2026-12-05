@@ -20,12 +20,15 @@ static const Sample SAMPLES[] = {
     { L"a11yTree", L"1", true }, { L"reducedMotion", L"1", true }, { L"highContrast", L"1", true }, { L"welcomeDismissed", L"1", false },
     { L"smoothScroll", L"0", true }, { L"netSpeed", L"0", true }, { L"forceDark", L"1", true }, { L"lightMode", L"1", false },
     { L"bgLimit", L"1", true }, { L"batterySaver", L"1", true }, { L"batteryAuto", L"1", true }, { L"netLimitAll", L"1", true },
+    { L"sideTabsCollapsed", L"1", true },
+    { L"sideTabsHover", L"0", true }, { L"sideTabsWidth", L"300", true },
     { L"minFontSize", L"16", true }, { L"fastConnections", L"16", true }, { L"ramLimitMB", L"2048", true }, { L"netLimitKB", L"512", true },
     { L"dockDefault", L"2", true }, { L"dockWidth", L"640", true }, { L"readerSize", L"22", true }, { L"smoothStep", L"200", true },
     { L"smoothTime", L"700", true }, { L"devDock", L"3", true },
     { L"lang", L"id", false }, { L"readerTheme", L"sepia", true }, { L"readerFont", L"mono", true }, { L"home", L"https://example.com/", true },
     { L"dohMode", L"secure", true }, { L"dohProvider", L"quad9", true }, { L"dohCustom", L"https://dns.example/q", true },
     { L"accentPreset", L"plasma", false }, { L"accentPink", L"#123abc", false }, { L"accentCyan", L"#abcdef", false },
+    { L"tabLayout", L"side", true }, { L"addressBarWidth", L"short", true },
 };
 
 static std::wstring Value(Id id) {   // as the settings page would write it
@@ -83,13 +86,16 @@ static void DefaultsWithEmptyStorage() {
     CHECK(settings::Number(Id::DockWidth) == 500 && settings::Number(Id::SmoothStep) == 120 && settings::Number(Id::FastConnections) == 8);
     CHECK(settings::Text(Id::Lang) == L"en" && settings::Text(Id::HomePage).empty() && settings::Text(Id::DohProvider) == L"cloudflare");
     CHECK(settings::Text(Id::AccentPink) == L"#ff2e97" && settings::Text(Id::AccentCyan) == L"#00e5ff");
+    CHECK(!settings::Flag(Id::SideTabsCollapsed) && settings::Flag(Id::SideTabsHover));
+    CHECK(settings::Text(Id::TabLayout) == L"top" && settings::Text(Id::AddressBarWidth) == L"full");
     CHECK(m.writes == 0);
 }
 
 static void StoredValuesThatAreNotAllowed() {
     Memory m;
     m.numbers = { { L"SmoothStep", 100 }, { L"MinFontSize", 13 }, { L"DockWidth", 5000 }, { L"RamLimitMB", 0xffffffffUL }, { L"BgLimit", 7 } };
-    m.texts = { { L"ReaderTheme", L"blue" }, { L"HomePage", L"ftp://x" }, { L"DohCustom", L"http://x" }, { L"AccentPreset", L"nope" }, { L"AccentPink", L"#000000" } };
+    m.texts = { { L"ReaderTheme", L"blue" }, { L"HomePage", L"ftp://x" }, { L"DohCustom", L"http://x" }, { L"AccentPreset", L"nope" }, { L"AccentPink", L"#000000" },
+                { L"TabLayout", L"left" }, { L"AddressBarWidth", L"wide" } };
     settings::Load(m, {});
     CHECK(settings::Number(Id::SmoothStep) == 120);
     CHECK(settings::Number(Id::MinFontSize) == 0);
@@ -99,6 +105,7 @@ static void StoredValuesThatAreNotAllowed() {
     CHECK(settings::Text(Id::ReaderTheme) == L"neon");
     CHECK(settings::Text(Id::HomePage).empty() && settings::Text(Id::DohCustom).empty());
     CHECK(settings::Text(Id::AccentPreset) == L"synthwave" && settings::Text(Id::AccentPink) == L"#ff2e97");
+    CHECK(settings::Text(Id::TabLayout) == L"top" && settings::Text(Id::AddressBarWidth) == L"full");
 }
 
 static void RejectedChangesDoNothing() {
@@ -110,7 +117,8 @@ static void RejectedChangesDoNothing() {
     struct Bad { Id id; const wchar_t* v; };
     const Bad bad[] = { { Id::HttpsOnly, L"2" }, { Id::HttpsOnly, L"" }, { Id::HttpsOnly, L"x" }, { Id::MinFontSize, L"13" }, { Id::MinFontSize, L"016" },
                         { Id::RamLimitMB, L"abc" }, { Id::RamLimitMB, L"100" }, { Id::DockWidth, L"-300" }, { Id::DockWidth, L"99999999999" },
-                        { Id::Lang, L"fr" }, { Id::HomePage, L"javascript:alert(1)" }, { Id::DohCustom, L"https://a b" }, { Id::AccentPink, L"red" } };
+                        { Id::Lang, L"fr" }, { Id::HomePage, L"javascript:alert(1)" }, { Id::DohCustom, L"https://a b" }, { Id::AccentPink, L"red" },
+                        { Id::TabLayout, L"left" }, { Id::TabLayout, L"" }, { Id::AddressBarWidth, L"wide" } };
     for (const Bad& b : bad) {
         CHECK(!settings::Allowed(b.id, b.v));
         CHECK(!settings::Set(b.id, b.v));

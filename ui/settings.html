@@ -611,6 +611,23 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
         <div class="lab"><b>Scanlines</b><span>A thin CRT line effect over every page. Purely visual.</span></div>
         <button class="tog" id="scan">ON</button>
       </div>
+      <h2 class="subhead" id="toolbar">TOOLBAR</h2>
+      <div class="row">
+        <div class="lab"><b>Tab layout</b><span>Show the tabs across the top as before, or in a vertical strip on the left with the toolbar in the window title bar.</span></div>
+        <select id="tabLayout"><option value="top">TOP</option><option value="side">SIDE</option></select>
+      </div>
+      <div class="row">
+        <div class="lab"><b>Address bar width</b><span>Stretch the address bar across the toolbar, or keep it short and centered with room to drag the window beside it.</span></div>
+        <select id="addressBarWidth"><option value="full">FULL</option><option value="short">SHORT</option></select>
+      </div>
+      <div class="row">
+        <div class="lab"><b>Collapse side tab strip</b><span>Shows the side tab strip as a narrow column of site icons, 48 DIP wide, instead of the full 240 DIP.</span></div>
+        <button class="tog" id="sideTabsCollapsed">OFF</button>
+      </div>
+      <div class="row">
+        <div class="lab"><b>Auto-collapse side tab strip</b><span>Keeps the side tab strip narrow and opens it over the page while the pointer is on it. The page does not move.</span></div>
+        <button class="tog" id="sideTabsHover">OFF</button>
+      </div>
       <h2 class="subhead" id="reader">READER MODE DEFAULTS</h2>
       <div class="row">
         <div class="lab"><b>Default reader theme</b><span>Color palette used when opening Reader Mode (Ctrl+Alt+R).</span></div>
@@ -943,6 +960,21 @@ pageLanguage({
     'Situs yang dikecualikan dari Mode Gelap Paksa (atur lewat tombol DARK di bilah alamat atau panel situs).',
   'No excluded sites.': 'Tidak ada situs yang dikecualikan.', 'Re-enable Force Dark for {0}': 'Aktifkan lagi Mode Gelap Paksa untuk {0}',
   'Scanlines': 'Efek Scanlines', 'A thin CRT line effect over every page. Purely visual.': 'Garis tipis ala layar CRT di setiap halaman. Hanya bersifat visual.',
+  'TOOLBAR': 'BILAH ALAT',
+  'Tab layout': 'Tata letak tab',
+  'Show the tabs across the top as before, or in a vertical strip on the left with the toolbar in the window title bar.':
+    'Tampilkan tab di atas seperti biasa, atau di kolom tegak di kiri dengan toolbar menyatu ke bilah judul jendela.',
+  'TOP': 'ATAS', 'SIDE': 'SAMPING',
+  'Address bar width': 'Lebar bilah alamat',
+  'Stretch the address bar across the toolbar, or keep it short and centered with room to drag the window beside it.':
+    'Bentangkan bilah alamat sepanjang toolbar, atau biarkan pendek dan di tengah dengan ruang untuk menyeret jendela di sampingnya.',
+  'FULL': 'PENUH',
+  'Collapse side tab strip': 'Ciutkan bilah tab samping',
+  'Auto-collapse side tab strip': 'Ciutkan otomatis bilah tab samping',
+  'Keeps the side tab strip narrow and opens it over the page while the pointer is on it. The page does not move.':
+    'Menjaga bilah tab samping tetap sempit dan membukanya di atas halaman selama kursor berada di atasnya. Halaman tidak bergeser.',
+  'Shows the side tab strip as a narrow column of site icons, 48 DIP wide, instead of the full 240 DIP.':
+    'Menampilkan bilah tab samping sebagai kolom sempit berisi ikon situs, lebar 48 DIP, bukan 240 DIP penuh.',
   'Default reader theme': 'Tema mode baca default', 'Color palette used when opening Reader Mode (Ctrl+Alt+R).': 'Palet warna saat membuka Mode Baca (Ctrl+Alt+R).',
   'DARK': 'GELAP', 'LIGHT': 'TERANG',
   'Default reader font': 'Font mode baca default', 'Typography family for clean article reading.': 'Jenis huruf untuk membaca artikel dengan nyaman.',
@@ -1059,6 +1091,10 @@ async function load(){
   $('#smoothStep').disabled = $('#smoothTime').disabled = !cfg.smoothScroll;
   setTog('#netSpeed', cfg.netSpeed);
   setTog('#bookmarksBar', cfg.bookmarksBar);
+  $('#tabLayout').value = cfg.tabLayout || 'top';
+  $('#addressBarWidth').value = cfg.addressBarWidth || 'full';
+  setTog('#sideTabsCollapsed', cfg.sideTabsCollapsed);
+  setTog('#sideTabsHover', cfg.sideTabsHover);
   setTog('#savePasswords', cfg.savePasswords);
   $('#pwHint').textContent = cfg.incognito ? tr('Incognito windows never save or fill passwords.')
     : tr('{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.', cfg.passwordCount);
@@ -1594,7 +1630,7 @@ $('#checkUpdate').onclick = async () => {
   const act = lastUpdState === 'ready' ? 'restart' : lastUpdState === 'available' ? 'download' : '1';
   if(await set('checkUpdate', act)) load();
 };
-for(const k of ['fastConnections', 'smoothStep', 'smoothTime', 'devDock', 'minFontSize', 'dohMode', 'dohProvider', 'readerTheme', 'readerFont', 'readerSize', 'ramLimitMB', 'netLimitKB', 'netLimitAll', 'dockDefault', 'dockWidth']) $('#' + k).onchange = async () => { await set(k, $('#' + k).value); load(); };
+for(const k of ['fastConnections', 'smoothStep', 'smoothTime', 'devDock', 'minFontSize', 'dohMode', 'dohProvider', 'readerTheme', 'readerFont', 'readerSize', 'ramLimitMB', 'netLimitKB', 'netLimitAll', 'dockDefault', 'dockWidth', 'tabLayout', 'addressBarWidth']) $('#' + k).onchange = async () => { await set(k, $('#' + k).value); load(); };
 $('#openDlFolder').onclick = () => { fetch('/api/downloads/folder?id=0', {cache:'no-store'}).catch(() => {}); };
 async function saveDohCustom(){
   const v = $('#dohCustom').value.trim();
@@ -1605,7 +1641,7 @@ async function saveDohCustom(){
 }
 $('#dohCustomSave').onclick = saveDohCustom;
 $('#dohCustom').addEventListener('keydown', e => { if(e.key === 'Enter') saveDohCustom(); });
-for(const [id, key] of [['#fastDownload','fastDownload'], ['#dlSubfolder','dlSubfolder'], ['#dlCategories','dlCategories'], ['#askDownload','askDownload'], ['#forceDark','forceDark'], ['#scan','scan'], ['#autoUpdate','autoUpdate'], ['#restoreSession','restoreSession'], ['#favicons','favicons'], ['#bookmarksBar','bookmarksBar'], ['#httpsOnly','httpsOnly'], ['#smoothScroll','smoothScroll'], ['#a11yTree','a11yTree'], ['#reducedMotion','reducedMotion'], ['#highContrast','highContrast'], ['#netSpeed','netSpeed'], ['#savePasswords','savePasswords'], ['#blockAds','blockAds'], ['#blockTrackers','blockTrackers'], ['#stripTracking','stripTracking'], ['#block3pCookies','block3pCookies'], ['#strictReferrer','strictReferrer'], ['#bgLimit','bgLimit'], ['#batterySaver','batterySaver'], ['#batteryAuto','batteryAuto']]){
+for(const [id, key] of [['#fastDownload','fastDownload'], ['#dlSubfolder','dlSubfolder'], ['#dlCategories','dlCategories'], ['#askDownload','askDownload'], ['#forceDark','forceDark'], ['#scan','scan'], ['#autoUpdate','autoUpdate'], ['#restoreSession','restoreSession'], ['#favicons','favicons'], ['#bookmarksBar','bookmarksBar'], ['#httpsOnly','httpsOnly'], ['#smoothScroll','smoothScroll'], ['#a11yTree','a11yTree'], ['#reducedMotion','reducedMotion'], ['#highContrast','highContrast'], ['#netSpeed','netSpeed'], ['#savePasswords','savePasswords'], ['#blockAds','blockAds'], ['#blockTrackers','blockTrackers'], ['#stripTracking','stripTracking'], ['#block3pCookies','block3pCookies'], ['#strictReferrer','strictReferrer'], ['#bgLimit','bgLimit'], ['#batterySaver','batterySaver'], ['#batteryAuto','batteryAuto'], ['#sideTabsCollapsed','sideTabsCollapsed'], ['#sideTabsHover','sideTabsHover']]){
   $(id).onclick = async () => { const next = !$(id).classList.contains('on'); if(await set(key, next ? '1' : '0')) load(); };
 }
 $('#cookie3pAdd').onclick = async () => {

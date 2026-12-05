@@ -94,6 +94,8 @@ constexpr Row ROWS[] = {
     OnOff(Id::BatterySaver,     L"batterySaver",     L"BatterySaver",     false),
     OnOff(Id::BatteryAuto,      L"batteryAuto",      L"BatteryAuto",      false),
     OnOff(Id::NetLimitAll,      L"netLimitAll",      L"NetLimitAll",      false),
+    OnOff(Id::SideTabsCollapsed, L"sideTabsCollapsed", L"SideTabsCollapsed", false),
+    OnOff(Id::SideTabsHover,     L"sideTabsHover",     L"SideTabsHover",     true),
 
     Num(Id::MinFontSize,     L"minFontSize",     L"MinFontSize",     0,   [](int v) { return v == 0 || v == 12 || v == 14 || v == 16 || v == 18 || v == 20; }),
     Num(Id::FastConnections, L"fastConnections", L"FastConnections", 8,   [](int v) { return v == 4 || v == 8 || v == 16; }),
@@ -105,6 +107,7 @@ constexpr Row ROWS[] = {
     Num(Id::SmoothStep,      L"smoothStep",      L"SmoothStep",      120, [](int v) { return v == 70 || v == 120 || v == 200; }),
     Num(Id::SmoothTime,      L"smoothTime",      L"SmoothTime",      400, [](int v) { return v == 250 || v == 400 || v == 700; }),
     Num(Id::DevDock,         L"devDock",         L"DevToolsDock",    0,   [](int v) { return v <= 3; }),
+    Num(Id::SideTabsWidth,   L"sideTabsWidth",   L"SideTabsWidth",   240, [](int v) { return v >= 160 && v <= 400; }),
 
     Txt(Id::Lang,         L"lang",         L"Language",     L"en",
         [](const std::wstring& v) { return v == L"en" || v == L"id"; }, false),
@@ -120,6 +123,10 @@ constexpr Row ROWS[] = {
     Txt(Id::AccentPreset, L"accentPreset", L"AccentPreset", L"synthwave", PresetOk, false),
     Txt(Id::AccentPink,   L"accentPink",   L"AccentPink",   L"#ff2e97", ColorOk, false),
     Txt(Id::AccentCyan,   L"accentCyan",   L"AccentCyan",   L"#00e5ff", ColorOk, false),
+    Txt(Id::TabLayout,    L"tabLayout",    L"TabLayout",    L"top",
+        [](const std::wstring& v) { return v == L"top" || v == L"side"; }),
+    Txt(Id::AddressBarWidth, L"addressBarWidth", L"AddressBarWidth", L"full",
+        [](const std::wstring& v) { return v == L"full" || v == L"short"; }),
 };
 
 const int COUNT = (int)Id::Count;

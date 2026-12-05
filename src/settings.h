@@ -18,12 +18,13 @@ enum class Id {
     Scanlines, AutoUpdate, AskDownload, FastDownload, DlSubfolder, DlCategories, RestoreSession, Favicons,
     BookmarksBar, HttpsOnly, BlockAds, BlockTrackers, StripTracking, Block3pCookies, StrictReferrer,
     SavePasswords, A11yTree, ReducedMotion, HighContrast, WelcomeDismissed, SmoothScroll, NetSpeed,
-    ForceDark, LightMode, BgLimit, BatterySaver, BatteryAuto, NetLimitAll,
+    ForceDark, LightMode, BgLimit, BatterySaver, BatteryAuto, NetLimitAll, SideTabsCollapsed, SideTabsHover,
     // numbers
     MinFontSize, FastConnections, RamLimitMB, NetLimitKB, DockDefault, DockWidth, ReaderSize, SmoothStep,
-    SmoothTime, DevDock,
+    SmoothTime, DevDock, SideTabsWidth,
     // text
     Lang, ReaderTheme, ReaderFont, HomePage, DohMode, DohProvider, DohCustom, AccentPreset, AccentPink, AccentCyan,
+    TabLayout, AddressBarWidth,
     Count
 };
 
