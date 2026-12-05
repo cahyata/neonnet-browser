@@ -67,7 +67,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;app-re
 .tab:hover{color:var(--accent-secondary);background:rgba(0,229,255,.06)}
 .tab.active{background:var(--surface-active);color:var(--accent-primary-soft);border-color:var(--accent-primary)}
 .tab.active::after{content:"";position:absolute;left:calc(100% - 9px);top:0;width:13px;height:1px;background:var(--accent-primary);transform:rotate(45deg);transform-origin:left top}
-.tab .n{color:var(--highlight);opacity:.8}
+.tab .n{color:var(--highlight);opacity:.8;display:flex;flex:none;align-items:center}
 .tab .spk{display:none;width:24px;height:24px;flex:none;color:var(--accent-secondary);cursor:pointer;align-items:center;justify-content:center}
 .tab.snd .spk,.tab.muted .spk{display:flex}
 .tab.muted .spk{color:var(--text-muted)}
@@ -75,11 +75,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;app-re
 .tab.snd:not(.muted) .spk svg{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.45}}
 .tab .t{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.tab .x{width:24px;height:24px;line-height:24px;text-align:center;visibility:hidden;color:var(--text-muted)}
+.tab .x{flex:none;width:22px;height:22px;line-height:22px;margin-right:2px;text-align:center;visibility:hidden;color:var(--text-muted)}
 .tab:hover .x,.tab.active .x,.tab:focus-within .x{visibility:visible}
 .tab .x:hover{color:var(--surface);background:var(--accent-primary)}
 .tab .ico{width:14px;height:14px;flex:none;display:none;object-fit:contain}
 .tab.hasico .ico{display:block}
+.tab.icook .n{display:none}
+.tab.loading .ico{animation:blink .6s steps(2) infinite}
 .tab.hasico .pin{display:none!important}
 .tab .pin{display:none;flex:none;color:var(--highlight);align-items:center}
 .tab.pinned{width:66px;min-width:66px;flex:0 0 66px;padding:0 8px;gap:5px}
@@ -571,6 +573,8 @@ function shownUrl(u){
   return u;
 }
 
+const GLOBE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><ellipse cx="8" cy="8" rx="2.6" ry="6.2"/><path d="M2 8h12"/></svg>';
+const NNMARK = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="var(--accent-primary)"/><path d="M4.5 12V4h1.6l3.8 5V4h1.6v8H9.9L6.1 7v5z" fill="var(--surface)"/></svg>';
 const PIN = '<svg viewBox="0 0 16 16" width="12" height="12"><path fill="currentColor" d="M10 1.5l4.5 4.5-1.6.8-2.3 2.3.3 3.2-1.2 1.2-2.9-2.9L3.4 14.4 2.6 13.6l4.3-3.4-2.9-2.9 1.2-1.2 3.2.3 2.3-2.3z"/></svg>';
 
 function renderWorkspaces(){
@@ -634,7 +638,8 @@ function render(){
       };
       d.querySelector('.pin').innerHTML = PIN;
       const ico = d.querySelector('.ico');
-      ico.onerror = () => d.classList.remove('hasico');
+      ico.onerror = () => { ico.dataset.ok = ''; d.classList.remove('hasico', 'icook'); };
+      ico.onload = () => { ico.dataset.ok = '1'; d.classList.add('icook'); };
       const spk = d.querySelector('.spk');
       spk.onmousedown = e => { e.stopPropagation(); };
       spk.onclick = e => { e.stopPropagation(); send('mute', Number(d.dataset.id)); };
@@ -653,7 +658,7 @@ function render(){
     const wantIcon = t.icon && state.favicons ? t.icon : '';
     const ico = d.querySelector('.ico');
     if((ico.dataset.src || '') !== wantIcon){
-      ico.dataset.src = wantIcon;
+      ico.dataset.src = wantIcon; ico.dataset.ok = '';
       if(wantIcon) ico.src = wantIcon;
       else ico.removeAttribute('src');
     }
@@ -661,7 +666,7 @@ function render(){
     const isSplitR = state.splitActive && t.id === state.splitRight;
     d.className = 'tab' + (t.id === state.active ? ' active' : '') + (isSplitL || isSplitR ? ' split' : '') +
       (t.loading ? ' loading' : '') + (t.discarded ? ' discarded' : '') +
-      (t.audible ? ' snd' : '') + (t.muted ? ' muted' : '') + (t.pinned ? ' pinned' : '') + (wantIcon ? ' hasico' : '');
+      (t.audible ? ' snd' : '') + (t.muted ? ' muted' : '') + (t.pinned ? ' pinned' : '') + (wantIcon ? ' hasico' : '') + (wantIcon && ico.dataset.ok === '1' ? ' icook' : '');
     const spEl = d.querySelector('.sp');
     const spTxt = isSplitL ? 'L' : (isSplitR ? 'R' : '');
     if(spEl.textContent !== spTxt) spEl.textContent = spTxt;
@@ -674,9 +679,9 @@ function render(){
     }
     const wantSpkTitle = t.muted ? 'Sound is muted. Click to unmute this tab' : 'This tab is playing sound. Click to mute it';
     if(spk.title !== wantSpkTitle) spk.title = wantSpkTitle;
-    const numTxt = String(i + 1).padStart(2, '0');
     const nEl = d.querySelector('.n');
-    if(nEl.textContent !== numTxt) nEl.textContent = numTxt;
+    const wantMark = (!t.url || t.url.startsWith(NEWTAB) || t.url.startsWith(NN_BASE)) ? 'nn' : 'web';
+    if(nEl.dataset.k !== wantMark){ nEl.dataset.k = wantMark; nEl.innerHTML = wantMark === 'nn' ? NNMARK : GLOBE; }
     const titleTxt = (t.title || 'NEW TAB').toUpperCase();
     const tEl = d.querySelector('.t');
     if(tEl.textContent !== titleTxt) tEl.textContent = titleTxt;
