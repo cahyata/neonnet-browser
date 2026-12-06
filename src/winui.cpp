@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 
 namespace winui {
 
@@ -38,7 +39,7 @@ struct MenuState {
     HFONT font = nullptr;
     int hot = -1, result = 0;
     bool done = false, tracking = false;
-    std::wstring title = L"SYSTEM MENU";
+    std::wstring title = L"MENU";
 };
 
 bool Selectable(const MenuState& st, int i) {
@@ -57,8 +58,9 @@ int MenuTextLeft(const Env& env, const MenuState& st) {
     return Sc(env, 32);
 }
 
-// Thin dark lines over the window, like the CRT effect of the rest of the UI.
-void PaintScanlines(const Env& env, HDC mem, int w, int h) {
+// Thin dark lines over the window, like the CRT effect of the rest of the UI. Rects in skip
+// keep the lines off their text (the menu's command rows).
+void PaintScanlines(const Env& env, HDC mem, int w, int h, const std::vector<RECT>* skip = nullptr) {
     if (env.scanlines && env.scanlines()) {
         BITMAPINFO bi{}; bi.bmiHeader = { sizeof(BITMAPINFOHEADER), 1, 1, 1, 32, BI_RGB };
         void* bits = nullptr;
@@ -69,7 +71,25 @@ void PaintScanlines(const Env& env, HDC mem, int w, int h) {
             HGDIOBJ od = SelectObject(dd, dot);
             BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
             int step = std::max(3, Sc(env, 3));
-            for (int y = 2; y < h; y += step) GdiAlphaBlend(mem, 0, y, w, 1, dd, 0, 0, 1, 1, bf);
+            std::vector<RECT> cuts;
+            for (int y = 2; y < h; y += step) {
+                if (!skip) {
+                    GdiAlphaBlend(mem, 0, y, w, 1, dd, 0, 0, 1, 1, bf);
+                    continue;
+                }
+                cuts.clear();
+                for (const RECT& r : *skip)
+                    if (y >= r.top && y < r.bottom)
+                        cuts.push_back({ std::max(0, (int)r.left), y, std::min(w, (int)r.right), y + 1 });
+                std::sort(cuts.begin(), cuts.end(), [](const RECT& a, const RECT& b) { return a.left < b.left; });
+                int x = 0;
+                for (const RECT& c : cuts) {
+                    if (c.right <= x) continue;
+                    if (c.left > x) GdiAlphaBlend(mem, x, y, c.left - x, 1, dd, 0, 0, 1, 1, bf);
+                    x = std::max(x, (int)c.right);
+                }
+                if (x < w) GdiAlphaBlend(mem, x, y, w - x, 1, dd, 0, 0, 1, 1, bf);
+            }
             SelectObject(dd, od); DeleteDC(dd);
         }
         if (dot) DeleteObject(dot);
@@ -117,7 +137,7 @@ void PaintMenu(const Env& env, HWND hwnd, MenuState& st, HDC hdc) {
             FillRgn(mem, rg, hb);
             DeleteObject(rg); DeleteObject(hb);
         }
-        COLORREF tc = it.disabled ? env.theme.dim() : hot ? env.theme.menuBg() : env.theme.text();
+        COLORREF tc = it.disabled ? env.theme.dim() : hot ? env.theme.menuBg() : it.accent ? env.theme.accent() : env.theme.text();
         COLORREF kc = it.disabled ? env.theme.dim() : hot ? env.theme.menuBg() : env.theme.muted();
         if (it.checked) {
             // with icons the marker sits in the left margin, so it does not cover the icon
@@ -140,7 +160,10 @@ void PaintMenu(const Env& env, HWND hwnd, MenuState& st, HDC hdc) {
     }
 
     DeleteObject(iconFont);
-    PaintScanlines(env, mem, w, h);
+    // The scanlines stay on the header, separators and margins but not over the command text.
+    std::vector<RECT> skip;
+    for (size_t i = 0; i < st.items.size(); i++) if (st.items[i].cmd) skip.push_back(st.rows[i]);
+    PaintScanlines(env, mem, w, h, &skip);
 
     // frame: pink outline following the clipped corners (top-right and bottom-left)
     HPEN pink = CreatePen(PS_SOLID, 1, env.theme.accent());
@@ -204,8 +227,24 @@ LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if ((wp == VK_RETURN || wp == VK_SPACE) && Selectable(*st, st->hot)) { st->result = st->items[st->hot].cmd; st->done = true; }
         else if (wp == VK_ESCAPE || wp == VK_MENU || wp == VK_F10) st->done = true;
         return 0;
+    case WM_CHAR: {
+        if (!st) break;
+        // Type-ahead: a printable key moves the highlight to the next row whose text starts
+        // with that letter, so pressing the same letter again cycles. It never activates.
+        if (wp < 32 || wp > 0xFFFF || (GetKeyState(VK_CONTROL) & 0x8000) || (GetKeyState(VK_MENU) & 0x8000)) return 0;
+        const wchar_t want = (wchar_t)towlower((wchar_t)wp);
+        const int n = (int)st->items.size();
+        const int start = st->hot < 0 ? 0 : st->hot + 1;
+        for (int k = 0; k < n; k++) {
+            const int i = (start + k) % n;
+            if (!Selectable(*st, i) || st->items[i].text.empty()) continue;
+            if ((wchar_t)towlower(st->items[i].text[0]) == want) { st->hot = i; break; }
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
     case WM_SYSKEYDOWN:
-        if (st) st->done = true;
+        if (st && (wp == VK_MENU || wp == VK_F10)) st->done = true;
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE && st) st->done = true;   // clicked somewhere else

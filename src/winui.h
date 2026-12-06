@@ -21,6 +21,7 @@ struct MenuItem {
     std::wstring text, keys;
     std::wstring icon;        // one Segoe Fluent Icons glyph, drawn left of the text; empty = none
     bool disabled = false, checked = false;
+    bool accent = false;      // draw the text in the accent colour (the update row)
 };
 
 // What the owner-drawn windows take from the app. Scale, colours and the rest are read
@@ -52,7 +53,7 @@ struct Env {
 // or it loses activation. rightTop: screen point of the top-right corner (top-left when
 // anchorLeft). Returns the chosen command or 0.
 int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop,
-            const wchar_t* title = L"SYSTEM MENU", bool anchorLeft = false);
+            const wchar_t* title = L"MENU", bool anchorLeft = false);
 
 // GetTickCount64() when the last menu closed (main.cpp ignores the click that closed it).
 ULONGLONG MenuClosedAt();

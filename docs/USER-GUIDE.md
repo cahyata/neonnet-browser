@@ -139,9 +139,9 @@ Sound is detected from audio and video elements on the page that are playing, no
 
 ## The `≡` menu
 
-New tab, new incognito window, reopen closed tab, command palette, bookmarks, history, downloads, **Extensions**, find in page, split view, reader mode, print, scanlines on/off, fullscreen, developer tools, settings, **Restart to update** or **Download** when a newer version is ready, the user guide, and **About NeonNet** (Chromium version and the shortcut list).
+An update entry (**Restart to update** or **Download**) at the top when a newer version is ready, then new tab, new incognito window, reopen closed tab, command palette, passwords, bookmarks, history (off in an incognito window), downloads, **Extensions**, zoom in, zoom out, reset zoom, find in page, reader mode (dimmed when the page has no reader view), print, split view, fullscreen, scanlines on/off, developer tools, settings, the user guide, **About NeonNet** (Chromium version and the shortcut list), and **Exit**.
 
-Use the mouse, or the arrow keys and Enter. Esc, a click outside the menu, or another click on `≡` closes it.
+Use the mouse, or the arrow keys and Enter; typing an item's first letter jumps to it. Esc, a click outside the menu, or another click on `≡` closes it.
 
 ## Right-click on a page
 
