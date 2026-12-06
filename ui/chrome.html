@@ -351,6 +351,9 @@ body.find #find{display:flex}
 .pi .pk.k-cmd{border-color:var(--accent-primary);color:var(--accent-primary)}
 .pi .pk.k-ws{border-color:var(--highlight);color:var(--highlight)}
 .pi .pk.k-bm{border-color:var(--success,#35ffa0);color:var(--success,#35ffa0)}
+.pi .pf-box{flex:none;width:34px;display:inline-flex;align-items:center;justify-content:center}
+.pi .pf{width:16px;height:16px;object-fit:contain;display:block}
+.pi .pm-hit{background:none;color:var(--accent-primary);font-weight:bold}
 .pi .pm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pi .pt{color:var(--text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pi.sel .pt{color:var(--accent-secondary)}
@@ -2498,6 +2501,78 @@ function palScore(q, text){
   return sum / toks.length;
 }
 
+function palHit(text, q){
+  const hit = new Set();
+  if(!q || !text) return hit;
+  const t = text.toLowerCase();
+  for(const tok of q.split(/\s+/).filter(Boolean)){
+    const idx = t.indexOf(tok);
+    if(idx >= 0){
+      for(let i = 0; i < tok.length; i++) hit.add(idx + i);
+    } else {
+      const sub = [];
+      let ti = 0;
+      for(let qi = 0; qi < tok.length; qi++){
+        ti = t.indexOf(tok[qi], ti);
+        if(ti < 0){ sub.length = 0; break; }
+        sub.push(ti);
+        ti++;
+      }
+      for(const i of sub) hit.add(i);
+    }
+  }
+  return hit;
+}
+
+function palSetText(el, text, q){
+  const s = text || '';
+  el.textContent = '';
+  if(!q || !s){ el.textContent = s; return; }
+  const hit = palHit(s, q);
+  if(!hit.size){ el.textContent = s; return; }
+  let i = 0;
+  while(i < s.length){
+    const on = hit.has(i);
+    let j = i + 1;
+    while(j < s.length && hit.has(j) === on) j++;
+    const chunk = s.slice(i, j);
+    if(on){
+      const m = document.createElement('mark');
+      m.className = 'pm-hit';
+      m.textContent = chunk;
+      el.appendChild(m);
+    } else {
+      el.appendChild(document.createTextNode(chunk));
+    }
+    i = j;
+  }
+}
+
+function palTabIcon(id){
+  if(!state.favicons || id == null) return '';
+  const t = (state.tabs || []).find(x => x.id === id);
+  return t && t.icon ? t.icon : '';
+}
+
+function palMakeBadge(it){
+  const pk = document.createElement('span');
+  pk.className = 'pk k-' + it.cls;
+  pk.textContent = it.kind;
+  if(it.kind !== 'TAB' || it.id == null) return pk;
+  const icon = palTabIcon(it.id);
+  if(!icon) return pk;
+  const wrap = document.createElement('span');
+  wrap.className = 'pf-box';
+  const img = document.createElement('img');
+  img.className = 'pf';
+  img.alt = '';
+  img.draggable = false;
+  img.onerror = () => { wrap.replaceWith(pk); };
+  img.src = icon;
+  wrap.appendChild(img);
+  return wrap;
+}
+
 function layoutPal(){
   if(!palOpen) return;
   const barEl = state.find ? $('#find') : state.bookmarksBar ? $('#bmbar') : $('#nav');
@@ -2612,7 +2687,7 @@ function renderPal(){
       const sc = palScore(q, (t.title || '') + ' ' + (t.url || '') + ' ' + (t.wsName || ''));
       if(!sc) continue;
       tabMatches.push({
-        score: sc + (t.active ? 0.5 : 0),
+        id: t.id, score: sc + (t.active ? 0.5 : 0),
         kind:'TAB', cls:'tab', title: t.title || 'New tab', sub: shownUrl(t.url) || 'neonnet://newtab',
         count, sleep: !!t.discarded, badges: palTabBadges(t),
         run: () => send('select', t.id)
@@ -2696,10 +2771,10 @@ function renderPal(){
       }
       const row = document.createElement('div');
       row.className = 'pi' + (i === palSel ? ' sel' : '') + (it.sleep ? ' sleep' : '');
-      const pk = document.createElement('span'); pk.className = 'pk k-' + it.cls; pk.textContent = it.kind;
+      const pk = palMakeBadge(it);
       const pm = document.createElement('div'); pm.className = 'pm';
-      const pt = document.createElement('div'); pt.className = 'pt'; pt.textContent = it.title;
-      const ps = document.createElement('div'); ps.className = 'ps'; ps.textContent = it.sub || '';
+      const pt = document.createElement('div'); pt.className = 'pt'; palSetText(pt, it.title, q);
+      const ps = document.createElement('div'); ps.className = 'ps'; palSetText(ps, it.sub || '', q);
       pm.append(pt, ps);
       row.append(pk, pm);
       if(it.count > 1){
