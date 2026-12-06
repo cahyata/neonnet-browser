@@ -188,6 +188,7 @@ void ScriptAddresses() {
     CHECK(IsScriptAddress(L"java\tscript:alert(1)"));         // and drops tabs and newlines anywhere
     CHECK(IsScriptAddress(L"jav\r\nascript:alert(1)"));
     CHECK(IsScriptAddress(L"javascript:"));
+    CHECK(IsScriptAddress(L"javascript://%0aalert(1)"));     // the "//" does not make it a web address
 
     CHECK(!IsScriptAddress(L""));
     CHECK(!IsScriptAddress(L"javascript"));
