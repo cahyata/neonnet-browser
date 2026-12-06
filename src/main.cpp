@@ -286,7 +286,13 @@ struct App {
     bool splitDragging = false;
     bool splitHover = false;
     int splitHoverBtn = -1;
-    HWND splitDim = nullptr, splitActiveBar = nullptr, splitDiv = nullptr, splitDropPreview = nullptr;
+    HWND splitDim = nullptr, splitActiveBar = nullptr, splitDiv = nullptr, splitDropPreview = nullptr, splitPill = nullptr, splitTip = nullptr;
+    HWND dragGhost = nullptr;          // the card that follows a tab dragged out of the strip
+    bool dragGhostShown = false;
+    HDC dragGhostMem = nullptr;        // its pixels: painted once per look, moved on every splitdrag
+    HBITMAP dragGhostBmp = nullptr;
+    HGDIOBJ dragGhostOld = nullptr;
+    std::wstring dragGhostKey;         // what the pixels show (title, size, colours)
     geometry::SplitDropSide splitDropSide = geometry::SplitDropSide::None;
     overlay::Cover chromeOverlay;   // what the toolbar covers over the page: the side strip's reach and the dropdown (overlay.h)
     bool fsUser = false, fsElement = false, fullscreen = false;
@@ -1911,9 +1917,185 @@ static void UpdateSplitDropPreview(bool dragging) {
     }
 }
 
+// ---- a tab dragged out of the strip -----------------------------------------------------
+// Past the strip the tab leaves it (ui/chrome.html sends 'splitdrag' 2 with the tab and where it
+// is held) and a card follows the pointer. The toolbar cannot draw that card itself: the page's
+// own child windows sit above it (see CreateBrowser). So the card is a layered child window of the
+// frame, raised above those windows, that takes no mouse input (WS_EX_TRANSPARENT) and is painted
+// row by row with per-pixel alpha for its rounded corners and shadow.
+static LRESULT CALLBACK TabDragGhostProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
+static COLORREF SurfaceActiveCol() {   // the active tab's surface in ui/tokens.css
+    if (On(Setting::HighContrast)) return BgCol();
+    return On(Setting::LightMode) ? RGB(0xe4, 0xde, 0xf4) : RGB(0x2d, 0x11, 0x60);
+}
+
+// How far a point is from the edge of a rounded rectangle: below 0 inside, above 0 outside.
+static double RoundRectEdge(double x, double y, double w, double h, double r) {
+    const double qx = std::fabs(x - w / 2) - (w / 2 - r);
+    const double qy = std::fabs(y - h / 2) - (h / 2 - r);
+    const double ax = std::max(qx, 0.0), ay = std::max(qy, 0.0);
+    return std::sqrt(ax * ax + ay * ay) + std::min(std::max(qx, qy), 0.0) - r;
+}
+
+// Frees the card's pixels. The next drag paints them again.
+static void ReleaseTabDragGhost() {
+    if (g.dragGhostMem && g.dragGhostOld) SelectObject(g.dragGhostMem, g.dragGhostOld);
+    if (g.dragGhostBmp) DeleteObject(g.dragGhostBmp);
+    if (g.dragGhostMem) DeleteDC(g.dragGhostMem);
+    g.dragGhostMem = nullptr;
+    g.dragGhostBmp = nullptr;
+    g.dragGhostOld = nullptr;
+    g.dragGhostKey.clear();
+}
+
+static void HideTabDragGhost() {
+    if (g.dragGhost) ShowWindow(g.dragGhost, SW_HIDE);
+    g.dragGhostShown = false;
+}
+
+// Paints the card into the surface the window shows. Only the look matters here (the tab's title and
+// the theme): the position is set on every move, so this runs once per drag, or when the title or
+// the theme changes while the card is up. The surface is the card plus GhostPad() on every side, room
+// for its shadow.
+static int GhostPad() { return S(4); }
+
+static bool PaintTabDragGhost(const std::wstring& title, int w, int h) {
+    const int pad = GhostPad(), pw = w + 2 * pad, ph = h + 2 * pad;
+    const int rad = S(8), msz = S(14), mx = pad + S(10), my = pad + (h - msz) / 2;   // the mark, cut like a tab's
+    const COLORREF card = SurfaceActiveCol(), edge = Accent(), fg = TextCol();
+    std::wstring key = title + L'|' + std::to_wstring(pw) + L',' + std::to_wstring(ph) + L'|' +
+                       HexOfCol(card) + HexOfCol(edge) + HexOfCol(fg) + std::to_wstring((size_t)g.font);
+    if (g.dragGhostMem && g.dragGhostKey == key) return true;
+    ReleaseTabDragGhost();
+
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = pw;
+    bi.bmiHeader.biHeight = -ph;   // top down, like the rows below
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC screen = GetDC(nullptr);
+    HDC mem = screen ? CreateCompatibleDC(screen) : nullptr;
+    HBITMAP bmp = mem ? CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+    if (screen) ReleaseDC(nullptr, screen);
+    if (!bmp || !bits) {
+        if (bmp) DeleteObject(bmp);
+        if (mem) DeleteDC(mem);
+        return false;
+    }
+    g.dragGhostMem = mem;
+    g.dragGhostBmp = bmp;
+    g.dragGhostOld = SelectObject(mem, bmp);
+    g.dragGhostKey = std::move(key);
+    memset(bits, 0, (size_t)pw * (size_t)ph * 4);   // transparent: the card and its shadow set the alpha below
+
+    HBRUSH cb = CreateSolidBrush(card);
+    HPEN bp = CreatePen(PS_SOLID, std::max(1, S(1)), edge);
+    HGDIOBJ ob = SelectObject(mem, cb);
+    HGDIOBJ op = SelectObject(mem, bp);
+    RoundRect(mem, pad, pad, pad + w, pad + h, rad * 2, rad * 2);
+    SelectObject(mem, op);
+    SelectObject(mem, ob);
+    DeleteObject(bp);
+    DeleteObject(cb);
+
+    POINT mark[5] = { { mx, my }, { mx + msz - S(4), my }, { mx + msz, my + S(4) }, { mx + msz, my + msz }, { mx, my + msz } };
+    HBRUSH mb = CreateSolidBrush(edge);
+    HGDIOBJ omb = SelectObject(mem, mb);
+    HGDIOBJ omp = SelectObject(mem, GetStockObject(NULL_PEN));
+    Polygon(mem, mark, 5);
+    SelectObject(mem, omp);
+    SelectObject(mem, omb);
+    DeleteObject(mb);
+
+    if (g.font) {
+        RECT tr{ mx + msz + S(8), pad, pad + w - S(10), pad + h };
+        SetBkMode(mem, TRANSPARENT);
+        SetTextColor(mem, fg);
+        HGDIOBJ of = SelectObject(mem, g.font);
+        DrawTextW(mem, title.c_str(), (int)title.size(), &tr, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+        SelectObject(mem, of);
+    }
+
+    // The alpha: the card, then a soft shadow (a larger copy of it, lower down) outside its edge.
+    // The colours are premultiplied, which is what a layered window takes.
+    const double ex = S(2), down = S(2);
+    DWORD* px = (DWORD*)bits;
+    for (int py = 0; py < ph; py++) {
+        for (int pxi = 0; pxi < pw; pxi++) {
+            const double cx = pxi + 0.5 - pad, cy = py + 0.5 - pad;   // from the card's top left
+            double a = std::clamp(0.5 - RoundRectEdge(cx, cy, w, h, rad), 0.0, 1.0);
+            if (a < 1.0) {
+                const double sh = std::clamp(0.5 - RoundRectEdge(cx + ex, cy + ex - down, w + 2 * ex, h + 2 * ex, rad + ex), 0.0, 1.0);
+                a = std::max(a, sh * 0.45 * (1.0 - a));
+            }
+            const int ai = (int)std::lround(a * 255.0);
+            if (!ai) continue;
+            const DWORD p = px[py * pw + pxi];
+            const DWORD b = p & 0xff, gr = (p >> 8) & 0xff, r = (p >> 16) & 0xff;
+            px[py * pw + pxi] = ((DWORD)ai << 24) | ((r * ai / 255) << 16) | ((gr * ai / 255) << 8) | (b * ai / 255);
+        }
+    }
+    return true;
+}
+
+// tabId: the tab the card shows; grabX, grabY: where the pointer holds it, from its top left (CSS px).
+static void UpdateTabDragGhost(int tabId, int grabX, int grabY) {
+    if (!g.hwnd || g.fullscreen || IsIconic(g.hwnd)) { HideTabDragGhost(); return; }
+    if (!g.dragGhost) {
+        static bool regGhost = false;
+        const HINSTANCE inst = GetModuleHandleW(nullptr);
+        if (!regGhost) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = TabDragGhostProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetTabDragGhost";
+            RegisterClassW(&wc);
+            regGhost = true;
+        }
+        g.dragGhost = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT, L"NeonNetTabDragGhost", L"", WS_CHILD,
+                                      0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+        if (!g.dragGhost) return;
+    }
+    Tab* t = FindTab(tabId);
+    const std::wstring title = (t && !t->title.empty()) ? t->title : std::wstring(L"TAB");
+    const int w = S(200), h = S(34);
+    if (!PaintTabDragGhost(title, w, h)) { HideTabDragGhost(); return; }
+    POINT pt{};
+    GetCursorPos(&pt);
+    ScreenToClient(g.hwnd, &pt);
+    RECT cr{};
+    GetClientRect(g.hwnd, &cr);
+    const int gx = (int)pt.x - MulDiv(grabX, (int)g.dpi, 96), gy = (int)pt.y - MulDiv(grabY, (int)g.dpi, 96);
+    const int x = std::clamp(gx, 0, std::max(0, (int)cr.right - w));
+    const int y = std::clamp(gy, 0, std::max(0, (int)cr.bottom - h));
+    POINT dst{ x - GhostPad(), y - GhostPad() }, src{ 0, 0 };
+    SIZE sz{ w + 2 * GhostPad(), h + 2 * GhostPad() };
+    BLENDFUNCTION bf{ AC_SRC_OVER, 0, 230, AC_SRC_ALPHA };   // the card itself at about 90 %
+    HDC screen = GetDC(nullptr);
+    UpdateLayeredWindow(g.dragGhost, screen, &dst, &sz, g.dragGhostMem, &src, 0, &bf, ULW_ALPHA);
+    if (screen) ReleaseDC(nullptr, screen);
+    // Above the page windows and the split drop preview (which raises itself on every move), without
+    // taking focus. A child window is not visible until it is shown: UpdateLayeredWindow does not do that.
+    SetWindowPos(g.dragGhost, HWND_TOP, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | (g.dragGhostShown ? 0 : SWP_SHOWWINDOW));
+    g.dragGhostShown = true;
+}
+
+static LRESULT CALLBACK TabDragGhostProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
 static void SplitDropTab(int tabId) {
     const auto side = g.splitDropSide;
     UpdateSplitDropPreview(false);
+    HideTabDragGhost();
     Tab* dragged = FindTab(tabId);
     if (!dragged) return;
     if (side == geometry::SplitDropSide::None) {   // dropped elsewhere: the dragged tab is the one to show
@@ -1950,64 +2132,361 @@ static void SplitDropTab(int tabId) {
     FocusPage();
 }
 
-static bool SplitDivPillAvailable(const RECT& rc) {
-    return g.splitStacked ? ((rc.right - rc.left) >= S(120)) : ((rc.bottom - rc.top) >= S(120));
-}
+// ---- the buttons on the divider of split view -------------------------------------------------
+// Four buttons (swap the panes, rotate the layout, close the active pane, exit split view) in a
+// pill that shows while the pointer is on the divider. The pill is a layered window of its own, not
+// a child of the frame: the page browsers are child windows too and, being siblings, can cover a
+// child pill, while a window owned by the frame always sits above all of its children. Every pixel
+// is drawn here with its own alpha (edges, shadow and icons are anti-aliased, so it stays sharp at
+// any DPI) rather than with GDI lines, which are not.
+static const int SPLIT_PILL_BTNS = 4;
+static const UINT_PTR TIMER_SPLIT_PILL = 1;
 
-static RECT SplitDivPillRect(const RECT& rc) {
-    const int btnW = S(24), btnH = S(22), pad = S(3), gap = S(2);
-    const int cx = (rc.left + rc.right) / 2;
-    const int cy = (rc.top + rc.bottom) / 2;
-    if (g.splitStacked) {
-        const int pillW = 4 * btnW + 3 * gap + 2 * pad;
-        const int pillH = btnH + 2 * pad;
-        const int left = std::max((int)rc.left, cx - pillW / 2);
-        const int right = std::min((int)rc.right, left + pillW);
-        return { left, cy - pillH / 2, right, cy + pillH / 2 };
+struct PillGeo {
+    int pw = 0, ph = 0;       // the window: the pill and room for its shadow
+    RECT body{};              // the pill
+    RECT btn[SPLIT_PILL_BTNS]{};
+};
+
+static PillGeo SplitPillGeo() {
+    PillGeo q;
+    const int btn = S(28), gap = S(2), inset = S(4), room = S(10);
+    const int len = SPLIT_PILL_BTNS * btn + (SPLIT_PILL_BTNS - 1) * gap + 2 * inset;
+    const int thick = btn + 2 * inset;
+    const int bw = g.splitStacked ? len : thick, bh = g.splitStacked ? thick : len;
+    q.pw = bw + 2 * room;
+    q.ph = bh + 2 * room;
+    q.body = { room, room, room + bw, room + bh };
+    for (int i = 0; i < SPLIT_PILL_BTNS; i++) {
+        const int off = i * (btn + gap);
+        const int x = q.body.left + inset + (g.splitStacked ? off : 0);
+        const int y = q.body.top + inset + (g.splitStacked ? 0 : off);
+        q.btn[i] = { x, y, x + btn, y + btn };
     }
-    const int pillW = btnW + 2 * pad;
-    const int pillH = 4 * btnH + 3 * gap + 2 * pad;
-    const int top = std::max((int)rc.top, cy - pillH / 2);
-    const int bot = std::min((int)rc.bottom, top + pillH);
-    return { cx - pillW / 2, top, cx + pillW / 2, bot };
+    return q;
 }
 
-static void SplitDivBtnRects(const RECT& rc, RECT out[4]) {
-    const RECT pill = SplitDivPillRect(rc);
-    const int pad = S(3), gap = S(2), btnW = S(24), btnH = S(22);
-    for (int i = 0; i < 4; i++) {
-        if (g.splitStacked) {
-            int x = pill.left + pad + i * (btnW + gap);
-            out[i] = { x, pill.top + pad, x + btnW, pill.bottom - pad };
-        } else {
-            int y = pill.top + pad + i * (btnH + gap);
-            out[i] = { pill.left + pad, y, pill.right - pad, y + btnH };
+// Room along the divider for the pill, with some margin.
+static bool SplitPillAvailable() {
+    RECT l{}, r{}, d{};
+    SplitRects(ContentRect(), l, r, d);
+    const PillGeo q = SplitPillGeo();
+    const int room = g.splitStacked ? (int)(d.right - d.left) : (int)(d.bottom - d.top);
+    const int need = g.splitStacked ? (int)(q.body.right - q.body.left) : (int)(q.body.bottom - q.body.top);
+    return room >= need + S(16);
+}
+
+struct Seg { double x1, y1, x2, y2; };
+
+static void AddHead(std::vector<Seg>& v, double tx, double ty, double dx, double dy, double len, double deg) {
+    const double n = std::sqrt(dx * dx + dy * dy);
+    if (n <= 0) return;
+    dx /= n; dy /= n;
+    const double a = deg * 3.14159265358979 / 180.0;
+    for (int side = -1; side <= 1; side += 2) {   // the two wings, back along the direction of the tip
+        const double c = std::cos(side * a), s = std::sin(side * a);
+        const double bx = -(dx * c - dy * s), by = -(dx * s + dy * c);
+        v.push_back({ tx, ty, tx + bx * len, ty + by * len });
+    }
+}
+
+// The line work of button i in a 16 x 16 unit box around its centre, scaled to pixels.
+static std::vector<Seg> SplitPillIcon(int i) {
+    std::vector<Seg> v;
+    const bool st = g.splitStacked;
+    auto line = [&](double x1, double y1, double x2, double y2, bool transpose) {
+        if (transpose && st) { std::swap(x1, y1); std::swap(x2, y2); }
+        v.push_back({ x1, y1, x2, y2 });
+    };
+    if (i == 0) {            // swap: two arrows, side by side or one above the other
+        line(-5, -2.5, 5, -2.5, true);   line(2, -5.5, 5, -2.5, true);   line(5, -2.5, 2, 0.5, true);
+        line(5, 2.5, -5, 2.5, true);     line(-2, -0.5, -5, 2.5, true);  line(-5, 2.5, -2, 5.5, true);
+    } else if (i == 1) {     // rotate: an arc almost all the way round, with an arrow head
+        const double R = 5.0, pi = 3.14159265358979;
+        double px = 0, py = 0;
+        for (int k = 0; k <= 14; k++) {
+            const double th = (-50.0 + 20.0 * k) * pi / 180.0;
+            const double x = R * std::cos(th), y = R * std::sin(th);
+            if (k > 0) v.push_back({ px, py, x, y });
+            px = x; py = y;
+        }
+        const double th = 230.0 * pi / 180.0;
+        AddHead(v, R * std::cos(th), R * std::sin(th), -std::sin(th), std::cos(th), 3.4, 38);
+    } else if (i == 2) {     // close: a cross
+        line(-4, -4, 4, 4, false);
+        line(4, -4, -4, 4, false);
+    } else {                 // exit: a box split in two, struck through
+        line(-6, -5, 6, -5, false); line(6, -5, 6, 5, false); line(6, 5, -6, 5, false); line(-6, 5, -6, -5, false);
+        line(0, -5, 0, 5, true);
+        line(-6.5, 6.5, 6.5, -6.5, false);
+    }
+    const double u = (double)S(1);
+    for (Seg& s : v) { s.x1 *= u; s.y1 *= u; s.x2 *= u; s.y2 *= u; }
+    return v;
+}
+
+static double SegDist(double px, double py, const Seg& s) {
+    const double vx = s.x2 - s.x1, vy = s.y2 - s.y1, wx = px - s.x1, wy = py - s.y1;
+    const double l2 = vx * vx + vy * vy;
+    const double t = l2 > 0 ? std::clamp((wx * vx + wy * vy) / l2, 0.0, 1.0) : 0.0;
+    const double dx = wx - t * vx, dy = wy - t * vy;
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+struct PremulPx { double r = 0, g = 0, b = 0, a = 0; };
+static void OverPx(PremulPx& d, COLORREF c, double a) {
+    if (a <= 0) return;
+    a = std::min(a, 1.0);
+    d.r = GetRValue(c) / 255.0 * a + d.r * (1 - a);
+    d.g = GetGValue(c) / 255.0 * a + d.g * (1 - a);
+    d.b = GetBValue(c) / 255.0 * a + d.b * (1 - a);
+    d.a = a + d.a * (1 - a);
+}
+
+// Draws the pill into `bits` (premultiplied BGRA, top down), with the hovered button lit.
+static void RenderSplitPill(DWORD* bits, const PillGeo& q, int hot) {
+    const double bwid = q.body.right - q.body.left, bhei = q.body.bottom - q.body.top;
+    const double rad = S(12), edgeW = std::max(1, S(1)), blur = S(7), down = S(3);
+    const double stroke = std::max(1.5, 1.6 * S(1));
+    const COLORREF fill = MenuBgCol(), edge = SecondaryAccent();
+    std::vector<Seg> icons[SPLIT_PILL_BTNS];
+    for (int i = 0; i < SPLIT_PILL_BTNS; i++) icons[i] = SplitPillIcon(i);
+    for (int y = 0; y < q.ph; y++) {
+        for (int x = 0; x < q.pw; x++) {
+            const double cx = x + 0.5, cy = y + 0.5;
+            PremulPx d;
+            const double sh = RoundRectEdge(cx - q.body.left, cy - q.body.top - down, bwid, bhei, rad);
+            OverPx(d, RGB(0, 0, 0), 0.42 * std::pow(std::clamp(1.0 - std::max(sh, 0.0) / blur, 0.0, 1.0), 2.0));
+            const double e = RoundRectEdge(cx - q.body.left, cy - q.body.top, bwid, bhei, rad);
+            OverPx(d, fill, std::clamp(0.5 - e, 0.0, 1.0));
+            OverPx(d, edge, 0.85 * std::clamp(edgeW / 2 + 0.5 - std::fabs(e + edgeW / 2), 0.0, 1.0));
+            if (e < 1.0) {
+                for (int i = 0; i < SPLIT_PILL_BTNS; i++) {
+                    const RECT& b = q.btn[i];
+                    if (x < b.left - 2 || x >= b.right + 2 || y < b.top - 2 || y >= b.bottom + 2) continue;
+                    const bool lit = (i == hot);
+                    const COLORREF hi = i <= 1 ? SecondaryAccent() : Accent();
+                    if (lit) {
+                        const double he = RoundRectEdge(cx - b.left, cy - b.top, b.right - b.left, b.bottom - b.top, S(8));
+                        OverPx(d, hi, std::clamp(0.5 - he, 0.0, 1.0));
+                    }
+                    const double mx = cx - (b.left + b.right) / 2.0, my = cy - (b.top + b.bottom) / 2.0;
+                    double best = 1e9;
+                    for (const Seg& s : icons[i]) best = std::min(best, SegDist(mx, my, s));
+                    const COLORREF ink = lit ? BgCol() : (i <= 1 ? SecondaryAccent() : TextCol());
+                    OverPx(d, ink, std::clamp(0.5 - (best - stroke / 2), 0.0, 1.0));
+                }
+            }
+            auto ch = [](double v) { return (DWORD)std::lround(std::clamp(v, 0.0, 1.0) * 255.0); };
+            bits[(size_t)y * q.pw + x] = (ch(d.a) << 24) | (ch(d.r) << 16) | (ch(d.g) << 8) | ch(d.b);
         }
     }
 }
 
-static void UpdateSplitDivRegion() {
-    if (!g.splitDiv) return;
-    RECT rc{}; GetClientRect(g.splitDiv, &rc);
-    if (rc.right <= rc.left || rc.bottom <= rc.top) return;
-    RECT lR{}, rR{}, dR{}; SplitRects(ContentRect(), lR, rR, dR);
-    HRGN rgn = nullptr;
-    if (g.splitStacked) {
-        const int divH = std::max(1, (int)(dR.bottom - dR.top));
-        const int cy = (rc.top + rc.bottom) / 2;
-        rgn = CreateRectRgn(rc.left, cy - divH / 2, rc.right, cy - divH / 2 + divH);
-    } else {
-        const int divW = std::max(1, (int)(dR.right - dR.left));
-        const int cx = (rc.left + rc.right) / 2;
-        rgn = CreateRectRgn(cx - divW / 2, rc.top, cx - divW / 2 + divW, rc.bottom);
+// Paints the pill and puts it on the divider, centred; shows it when `show`.
+static void UpdateSplitPill(bool show) {
+    if (!g.splitPill || !g.hwnd) return;
+    const PillGeo q = SplitPillGeo();
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = q.pw;
+    bi.bmiHeader.biHeight = -q.ph;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC screen = GetDC(nullptr);
+    HDC mem = screen ? CreateCompatibleDC(screen) : nullptr;
+    HBITMAP bmp = mem ? CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+    if (bmp && bits) {
+        HGDIOBJ old = SelectObject(mem, bmp);
+        RenderSplitPill((DWORD*)bits, q, g.splitHoverBtn);
+        RECT l{}, r{}, d{};
+        SplitRects(ContentRect(), l, r, d);
+        POINT at{ (d.left + d.right) / 2 - q.pw / 2, (d.top + d.bottom) / 2 - q.ph / 2 };
+        ClientToScreen(g.hwnd, &at);
+        POINT src{ 0, 0 };
+        SIZE sz{ q.pw, q.ph };
+        BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        UpdateLayeredWindow(g.splitPill, screen, &at, &sz, mem, &src, 0, &bf, ULW_ALPHA);
+        SelectObject(mem, old);
+        if (show && !IsWindowVisible(g.splitPill)) SetWindowPos(g.splitPill, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
-    if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
-        const RECT pill = SplitDivPillRect(rc);
-        HRGN pr = CreateRectRgn(pill.left, pill.top, pill.right, pill.bottom);
-        CombineRgn(rgn, rgn, pr, RGN_OR);
-        DeleteObject(pr);
+    if (bmp) DeleteObject(bmp);
+    if (mem) DeleteDC(mem);
+    if (screen) ReleaseDC(nullptr, screen);
+}
+
+// A label for the hovered button, a layered window like the pill itself: beside the pill when the
+// divider is vertical, under it when it is horizontal.
+static void HideSplitTip() {
+    if (g.splitTip && IsWindowVisible(g.splitTip)) ShowWindow(g.splitTip, SW_HIDE);
+}
+
+static void UpdateSplitTip(int btn) {
+    static constexpr const wchar_t* kTips[SPLIT_PILL_BTNS] = { L"Swap panes", L"Rotate layout", L"Close active pane", L"Exit split view" };
+    if (btn < 0 || btn >= SPLIT_PILL_BTNS || !g.splitTip || !g.splitPill || !IsWindowVisible(g.splitPill)) { HideSplitTip(); return; }
+    const std::wstring text = kTips[btn];
+    HDC screen = GetDC(nullptr);
+    HDC mem = screen ? CreateCompatibleDC(screen) : nullptr;
+    if (!mem) { if (screen) ReleaseDC(nullptr, screen); return; }
+    HGDIOBJ oldFont = g.font ? SelectObject(mem, g.font) : nullptr;
+    RECT tr{ 0, 0, 0, 0 };
+    DrawTextW(mem, text.c_str(), (int)text.size(), &tr, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+    const int padX = S(10), padY = S(6), room = S(8);
+    const int cw = (int)(tr.right - tr.left) + 2 * padX, ch = (int)(tr.bottom - tr.top) + 2 * padY;
+    const int pw = cw + 2 * room, ph = ch + 2 * room;
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = pw;
+    bi.bmiHeader.biHeight = -ph;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bmp && bits) {
+        HGDIOBJ oldBmp = SelectObject(mem, bmp);
+        memset(bits, 0, (size_t)pw * (size_t)ph * 4);
+        const COLORREF fill = MenuBgCol(), edge = SecondaryAccent();
+        RECT card{ room, room, room + cw, room + ch };
+        HBRUSH fb = CreateSolidBrush(fill);
+        FillRect(mem, &card, fb);
+        DeleteObject(fb);
+        SetBkMode(mem, TRANSPARENT);
+        SetTextColor(mem, TextCol());
+        DrawTextW(mem, text.c_str(), (int)text.size(), &card, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_NOPREFIX);
+        // The alpha, from the shape: the rounded card, a thin edge and a soft shadow. Premultiplied.
+        const double rad = S(7), edgeW = std::max(1, S(1)), blur = S(6), down = S(2);
+        DWORD* px = (DWORD*)bits;
+        for (int y = 0; y < ph; y++) {
+            for (int x = 0; x < pw; x++) {
+                const double cx = x + 0.5 - room, cy = y + 0.5 - room;
+                const double e = RoundRectEdge(cx, cy, cw, ch, rad);
+                const double body = std::clamp(0.5 - e, 0.0, 1.0);
+                const double ring = 0.85 * std::clamp(edgeW / 2 + 0.5 - std::fabs(e + edgeW / 2), 0.0, 1.0);
+                const double sh = RoundRectEdge(cx, cy - down, cw, ch, rad);
+                const double shadow = 0.38 * std::pow(std::clamp(1.0 - std::max(sh, 0.0) / blur, 0.0, 1.0), 2.0) * (1.0 - body);
+                const double a = body + shadow;
+                if (a <= 0) { px[(size_t)y * pw + x] = 0; continue; }
+                const DWORD p = px[(size_t)y * pw + x];
+                const double r = ((p >> 16) & 0xff) / 255.0, gr = ((p >> 8) & 0xff) / 255.0, b = (p & 0xff) / 255.0;
+                const double er = GetRValue(edge) / 255.0, eg = GetGValue(edge) / 255.0, eb = GetBValue(edge) / 255.0;
+                auto ch8 = [](double v) { return (DWORD)std::lround(std::clamp(v, 0.0, 1.0) * 255.0); };
+                px[(size_t)y * pw + x] = (ch8(a) << 24) | (ch8((r + (er - r) * ring) * body) << 16) |
+                                         (ch8((gr + (eg - gr) * ring) * body) << 8) | ch8((b + (eb - b) * ring) * body);
+            }
+        }
+        RECT pr{};
+        GetWindowRect(g.splitPill, &pr);
+        const PillGeo q = SplitPillGeo();
+        const RECT b{ pr.left + q.btn[btn].left, pr.top + q.btn[btn].top, pr.left + q.btn[btn].right, pr.top + q.btn[btn].bottom };
+        const int gap = S(6);
+        const int cardX = g.splitStacked ? (b.left + b.right) / 2 - cw / 2 : pr.left + q.body.right + gap;
+        const int cardY = g.splitStacked ? pr.top + q.body.bottom + gap : (b.top + b.bottom) / 2 - ch / 2;
+        POINT at{ cardX - room, cardY - room }, src{ 0, 0 };
+        SIZE sz{ pw, ph };
+        BLENDFUNCTION bf{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+        UpdateLayeredWindow(g.splitTip, screen, &at, &sz, mem, &src, 0, &bf, ULW_ALPHA);
+        SetWindowPos(g.splitTip, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SelectObject(mem, oldBmp);
     }
-    SetWindowRgn(g.splitDiv, rgn, TRUE);
+    if (bmp) DeleteObject(bmp);
+    if (oldFont) SelectObject(mem, oldFont);
+    DeleteDC(mem);
+    if (screen) ReleaseDC(nullptr, screen);
+}
+
+static LRESULT CALLBACK SplitTipProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void HideSplitPill() {
+    HideSplitTip();
+    if (!g.splitPill) return;
+    KillTimer(g.splitPill, TIMER_SPLIT_PILL);
+    if (IsWindowVisible(g.splitPill)) ShowWindow(g.splitPill, SW_HIDE);
+    g.splitHoverBtn = -1;
+    if (!g.hoverText.empty()) { g.hoverText.clear(); InvalidateStatus(); }
+}
+
+// The pill stays while the pointer is on it or on the divider.
+static bool SplitPillKept() {
+    POINT pt{}; GetCursorPos(&pt);
+    RECT r{};
+    if (g.splitPill && IsWindowVisible(g.splitPill)) {
+        GetWindowRect(g.splitPill, &r);
+        const PillGeo q = SplitPillGeo();
+        RECT body{ r.left + q.body.left, r.top + q.body.top, r.left + q.body.right, r.top + q.body.bottom };
+        if (PtInRect(&body, pt)) return true;
+    }
+    if (g.splitDiv && IsWindowVisible(g.splitDiv)) {
+        GetWindowRect(g.splitDiv, &r);
+        if (PtInRect(&r, pt)) return true;
+    }
+    return false;
+}
+
+static void SplitPillLeft() {   // the pointer left the divider or the pill: hide the pill unless it went to the other one
+    if (g.splitPill && IsWindowVisible(g.splitPill)) SetTimer(g.splitPill, TIMER_SPLIT_PILL, 120, nullptr);
+}
+
+static LRESULT CALLBACK SplitPillProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto hit = [&](LPARAM l) {
+        const POINT pt{ (short)LOWORD(l), (short)HIWORD(l) };
+        const PillGeo q = SplitPillGeo();
+        for (int i = 0; i < SPLIT_PILL_BTNS; i++) if (PtInRect(&q.btn[i], pt)) return i;
+        return -1;
+    };
+    switch (msg) {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_ERASEBKGND: return 1;
+    case WM_SETCURSOR: SetCursor(LoadCursorW(nullptr, IDC_ARROW)); return TRUE;
+    case WM_MOUSEMOVE: {
+        KillTimer(hwnd, TIMER_SPLIT_PILL);
+        TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        const int h = hit(lp);
+        if (h != g.splitHoverBtn) {
+            g.splitHoverBtn = h;
+            UpdateSplitPill(false);
+            UpdateSplitTip(h);
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        if (g.splitHoverBtn != -1) { g.splitHoverBtn = -1; UpdateSplitPill(false); }
+        HideSplitTip();
+        SplitPillLeft();
+        return 0;
+    case WM_TIMER:
+        if (wp == TIMER_SPLIT_PILL) {
+            KillTimer(hwnd, TIMER_SPLIT_PILL);
+            if (!SplitPillKept()) HideSplitPill();
+        }
+        return 0;
+    case WM_LBUTTONDOWN: {
+        const int h = hit(lp);
+        if (h < 0) return 0;
+        HideSplitPill();
+        g.splitHover = false;
+        if (h == 0) SwapSplitPanes();
+        else if (h == 1) RotateSplitLayout();
+        else if (h == 2) { if (Tab* a = Active()) CloseTab(a->id()); }
+        else ToggleSplitView();
+        return 0;
+    }
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ShowSplitPill() {
+    if (!g.splitPill || g.splitDragging || g.fullscreen || !g.strip.SplitView() || !SplitPillAvailable()) return;
+    KillTimer(g.splitPill, TIMER_SPLIT_PILL);
+    UpdateSplitPill(true);
 }
 
 static LRESULT CALLBACK SplitDimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -2042,116 +2521,33 @@ static LRESULT CALLBACK SplitBarProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+// The divider itself: a line to drag. Hovering it shows the pill of buttons (above).
 static LRESULT CALLBACK SplitDivProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
         RECT rc{}; GetClientRect(hwnd, &rc);
-        HDC mem = CreateCompatibleDC(hdc);
-        HBITMAP bmp = CreateCompatibleBitmap(hdc, std::max(1L, rc.right), std::max(1L, rc.bottom));
-        HGDIOBJ ob = SelectObject(mem, bmp);
         HBRUSH bg = CreateSolidBrush(BgCol());
-        FillRect(mem, &rc, bg);
+        FillRect(hdc, &rc, bg);
         DeleteObject(bg);
-
         HPEN dp = CreatePen(PS_SOLID, std::max(1, S(1)), g.splitDragging ? Accent() : SecondaryAccent());
-        HGDIOBJ op = SelectObject(mem, dp);
+        HGDIOBJ op = SelectObject(hdc, dp);
         if (g.splitStacked) {
             const int cy = (rc.top + rc.bottom) / 2;
-            MoveToEx(mem, rc.left, cy, nullptr);
-            LineTo(mem, rc.right, cy);
+            MoveToEx(hdc, rc.left, cy, nullptr);
+            LineTo(hdc, rc.right, cy);
         } else {
             const int cx = (rc.left + rc.right) / 2;
-            MoveToEx(mem, cx, rc.top, nullptr);
-            LineTo(mem, cx, rc.bottom);
+            MoveToEx(hdc, cx, rc.top, nullptr);
+            LineTo(hdc, cx, rc.bottom);
         }
-        SelectObject(mem, op);
+        SelectObject(hdc, op);
         DeleteObject(dp);
-
-        if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
-            const RECT pill = SplitDivPillRect(rc);
-            HBRUSH pbg = CreateSolidBrush(MenuBgCol());
-            FillRect(mem, &pill, pbg);
-            DeleteObject(pbg);
-            HBRUSH pbr = CreateSolidBrush(SecondaryAccent());
-            FrameRect(mem, &pill, pbr);
-            DeleteObject(pbr);
-
-            RECT btns[4]; SplitDivBtnRects(rc, btns);
-            for (int i = 0; i < 4; i++) {
-                const bool hov = (g.splitHoverBtn == i);
-                const COLORREF hi = (i <= 1) ? SecondaryAccent() : Accent();
-                if (hov) {
-                    HBRUSH hb = CreateSolidBrush(hi);
-                    FillRect(mem, &btns[i], hb);
-                    DeleteObject(hb);
-                }
-                const COLORREF fg = hov ? BgCol() : (i <= 1 ? SecondaryAccent() : TextCol());
-                HPEN ip = CreatePen(PS_SOLID, std::max(1, S(1)), fg);
-                HGDIOBJ oip = SelectObject(mem, ip);
-                const int bx = (btns[i].left + btns[i].right) / 2;
-                const int by = (btns[i].top + btns[i].bottom) / 2;
-                const int r = S(5);
-                if (i == 0) {
-                    // Swap panes: two arrows (horizontal or vertical)
-                    int a = S(3);
-                    if (g.splitStacked) {
-                        int x1 = bx - S(3), x2 = bx + S(3);
-                        MoveToEx(mem, x1, by + r, nullptr); LineTo(mem, x1, by - r);
-                        MoveToEx(mem, x1 - a, by - r + a, nullptr); LineTo(mem, x1, by - r); LineTo(mem, x1 + a, by - r + a);
-                        MoveToEx(mem, x2, by - r, nullptr); LineTo(mem, x2, by + r);
-                        MoveToEx(mem, x2 - a, by + r - a, nullptr); LineTo(mem, x2, by + r); LineTo(mem, x2 + a, by + r - a);
-                    } else {
-                        int y1 = by - S(3), y2 = by + S(3);
-                        MoveToEx(mem, bx - r, y1, nullptr); LineTo(mem, bx + r, y1);
-                        MoveToEx(mem, bx + r - a, y1 - a, nullptr); LineTo(mem, bx + r, y1); LineTo(mem, bx + r - a, y1 + a);
-                        MoveToEx(mem, bx + r, y2, nullptr); LineTo(mem, bx - r, y2);
-                        MoveToEx(mem, bx - r + a, y2 - a, nullptr); LineTo(mem, bx - r, y2); LineTo(mem, bx - r + a, y2 + a);
-                    }
-                } else if (i == 1) {
-                    // Rotate layout: clockwise loop with arrowhead
-                    const int d = S(4), a = S(2);
-                    MoveToEx(mem, bx - d, by, nullptr);
-                    LineTo(mem, bx - d, by - d);
-                    LineTo(mem, bx + d, by - d);
-                    LineTo(mem, bx + d, by + d);
-                    LineTo(mem, bx, by + d);
-                    MoveToEx(mem, bx + a, by + d - a, nullptr); LineTo(mem, bx, by + d); LineTo(mem, bx + a, by + d + a);
-                } else if (i == 2) {
-                    // Close active pane: X
-                    int d = S(4);
-                    MoveToEx(mem, bx - d, by - d, nullptr); LineTo(mem, bx + d + 1, by + d + 1);
-                    MoveToEx(mem, bx + d, by - d, nullptr); LineTo(mem, bx - d - 1, by + d + 1);
-                } else {
-                    // Exit split: split box with slash
-                    HBRUSH nb = (HBRUSH)GetStockObject(NULL_BRUSH);
-                    HGDIOBJ onb = SelectObject(mem, nb);
-                    Rectangle(mem, bx - r, by - S(4), bx + r + 1, by + S(5));
-                    SelectObject(mem, onb);
-                    MoveToEx(mem, bx, by - S(4), nullptr); LineTo(mem, bx, by + S(4));
-                    MoveToEx(mem, bx - S(4), by + S(4), nullptr); LineTo(mem, bx + S(5), by - S(5));
-                }
-                SelectObject(mem, oip);
-                DeleteObject(ip);
-            }
-        }
-
-        BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, ob); DeleteObject(bmp); DeleteDC(mem);
         EndPaint(hwnd, &ps);
         return 0;
     }
     if (msg == WM_SETCURSOR) {
-        POINT pt; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
-        RECT rc{}; GetClientRect(hwnd, &rc);
-        if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
-            const RECT pill = SplitDivPillRect(rc);
-            if (PtInRect(&pill, pt)) {
-                SetCursor(LoadCursorW(nullptr, IDC_ARROW));
-                return TRUE;
-            }
-        }
         SetCursor(LoadCursorW(nullptr, g.splitStacked ? IDC_SIZENS : IDC_SIZEWE));
         return TRUE;
     }
@@ -2169,62 +2565,32 @@ static LRESULT CALLBACK SplitDivProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             Layout();
             return 0;
         }
-        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
-        RECT rc{}; GetClientRect(hwnd, &rc);
-        bool wasHover = g.splitHover;
-        int wasBtn = g.splitHoverBtn;
-        g.splitHover = true;
-        if (!wasHover) UpdateSplitDivRegion();
         TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
         TrackMouseEvent(&tme);
-        int hit = -1;
-        if (SplitDivPillAvailable(rc)) {
-            RECT btns[4]; SplitDivBtnRects(rc, btns);
-            for (int i = 0; i < 4; i++) if (PtInRect(&btns[i], pt)) { hit = i; break; }
-        }
-        g.splitHoverBtn = hit;
-        if (hit != wasBtn || !wasHover) {
-            static constexpr const wchar_t* kHints[4] = { L"Swap split panes", L"Rotate split layout", L"Close active pane", L"Exit split view" };
-            g.hoverText = (hit >= 0) ? kHints[hit] : L"Drag to resize, double-click to reset 50/50";
+        if (!g.splitHover) {
+            g.splitHover = true;
+            g.hoverText = L"Drag to resize, double-click to reset 50/50";
             InvalidateStatus();
-            InvalidateRect(hwnd, nullptr, FALSE);
         }
+        if (g.splitPill && IsWindowVisible(g.splitPill)) KillTimer(g.splitPill, TIMER_SPLIT_PILL);
+        else ShowSplitPill();
         return 0;
     }
     if (msg == WM_MOUSELEAVE) {
         g.splitHover = false;
-        g.splitHoverBtn = -1;
-        UpdateSplitDivRegion();
-        g.hoverText.clear();
-        InvalidateStatus();
-        InvalidateRect(hwnd, nullptr, FALSE);
+        if (!SplitPillKept()) { g.hoverText.clear(); InvalidateStatus(); }
+        SplitPillLeft();
         return 0;
     }
     if (msg == WM_LBUTTONDOWN) {
-        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
-        RECT rc{}; GetClientRect(hwnd, &rc);
-        if (g.splitHover && SplitDivPillAvailable(rc)) {
-            RECT btns[4]; SplitDivBtnRects(rc, btns);
-            if (PtInRect(&btns[0], pt)) { SwapSplitPanes(); return 0; }
-            if (PtInRect(&btns[1], pt)) { RotateSplitLayout(); return 0; }
-            if (PtInRect(&btns[2], pt)) { if (Tab* a = Active()) CloseTab(a->id()); return 0; }
-            if (PtInRect(&btns[3], pt)) { ToggleSplitView(); return 0; }
-        }
         g.splitDragging = true;
         g.splitHover = false;
-        g.splitHoverBtn = -1;
-        UpdateSplitDivRegion();
+        HideSplitPill();
         SetCapture(hwnd);
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
     if (msg == WM_LBUTTONDBLCLK) {
-        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
-        RECT rc{}; GetClientRect(hwnd, &rc);
-        if (g.splitHover && SplitDivPillAvailable(rc)) {
-            const RECT pill = SplitDivPillRect(rc);
-            if (PtInRect(&pill, pt)) return 0;
-        }
         g.splitDragging = false;
         if (GetCapture() == hwnd) ReleaseCapture();
         g.splitRatio = geometry::ResetSplitRatio();
@@ -2287,6 +2653,32 @@ static void EnsureSplitOverlays() {
         g.splitDiv = CreateWindowExW(0, L"NeonNetSplitDiv", L"", WS_CHILD,
                                      0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
     }
+    if (!g.splitPill) {
+        static bool regPill = false;
+        if (!regPill) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = SplitPillProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetSplitPill";
+            RegisterClassW(&wc);
+            regPill = true;
+        }
+        g.splitPill = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"NeonNetSplitPill", L"", WS_POPUP,
+                                      0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);   // owned by the frame: above all its child windows
+    }
+    if (!g.splitTip) {
+        static bool regTip = false;
+        if (!regTip) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = SplitTipProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetSplitTip";
+            RegisterClassW(&wc);
+            regTip = true;
+        }
+        g.splitTip = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT, L"NeonNetSplitTip", L"", WS_POPUP,
+                                     0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+    }
 }
 
 static void SyncSplitOverlays() {
@@ -2298,6 +2690,7 @@ static void SyncSplitOverlays() {
         if (g.splitDim) ShowWindow(g.splitDim, SW_HIDE);
         if (g.splitActiveBar) ShowWindow(g.splitActiveBar, SW_HIDE);
         if (g.splitDiv) ShowWindow(g.splitDiv, SW_HIDE);
+        HideSplitPill();
         return;
     }
     EnsureSplitOverlays();
@@ -2326,34 +2719,19 @@ static void SyncSplitOverlays() {
         }
     }
     if (g.splitDiv) {
-        if (g.splitStacked) {
-            const int halfH = S(16);
-            const int mid = (divR.top + divR.bottom) / 2;
-            const int dw = std::max(0, (int)(divR.right - divR.left));
-            const int dh = 2 * halfH;
-            if (dw > 0) {
-                SetWindowPos(g.splitDiv, HWND_TOP, divR.left, mid - halfH, dw, dh,
-                             SWP_NOACTIVATE | (IsWindowVisible(g.splitDiv) ? 0 : SWP_SHOWWINDOW));
-                UpdateSplitDivRegion();
-                InvalidateRect(g.splitDiv, nullptr, FALSE);
-            } else {
-                ShowWindow(g.splitDiv, SW_HIDE);
-            }
+        // The strip the pointer must be on to show the buttons: a little wider than the gap itself.
+        const int divW = std::max(0, (int)(divR.right - divR.left)), divH = std::max(0, (int)(divR.bottom - divR.top));
+        const int hit = S(6);
+        const int dw = g.splitStacked ? divW : std::max(divW, hit), dh = g.splitStacked ? std::max(divH, hit) : divH;
+        const int x = (divR.left + divR.right) / 2 - dw / 2, y = (divR.top + divR.bottom) / 2 - dh / 2;
+        if (dw > 0 && dh > 0) {
+            SetWindowPos(g.splitDiv, HWND_TOP, x, y, dw, dh, SWP_NOACTIVATE | (IsWindowVisible(g.splitDiv) ? 0 : SWP_SHOWWINDOW));
+            InvalidateRect(g.splitDiv, nullptr, FALSE);
         } else {
-            const int halfW = S(16);
-            const int mid = (divR.left + divR.right) / 2;
-            const int dw = 2 * halfW;
-            const int dh = std::max(0, (int)(divR.bottom - divR.top));
-            if (dh > 0) {
-                SetWindowPos(g.splitDiv, HWND_TOP, mid - halfW, divR.top, dw, dh,
-                             SWP_NOACTIVATE | (IsWindowVisible(g.splitDiv) ? 0 : SWP_SHOWWINDOW));
-                UpdateSplitDivRegion();
-                InvalidateRect(g.splitDiv, nullptr, FALSE);
-            } else {
-                ShowWindow(g.splitDiv, SW_HIDE);
-            }
+            ShowWindow(g.splitDiv, SW_HIDE);
         }
     }
+    if (g.splitPill && IsWindowVisible(g.splitPill)) UpdateSplitPill(false);   // the layout moved: follow the divider
 }
 
 static CefWindowInfo ChildInfo(const RECT& r) {
@@ -5661,7 +6039,16 @@ static void OnChromeCommand(const std::wstring& msg) {
     case Kind::SplitSwap: ExecCmd(Cmd::SplitSwap); break;
     case Kind::SplitRotate: ExecCmd(Cmd::SplitRotate); break;
     case Kind::SplitWith: SplitWithTab(r.n[0]); break;
-    case Kind::SplitDrag: UpdateSplitDropPreview(r.flag); break;
+    case Kind::SplitDrag:
+        // 2: floating (the card follows the pointer), 1: back inside the strip, 0: the drag is over
+        if (r.n[0] == 2) {
+            UpdateSplitDropPreview(true);
+            UpdateTabDragGhost(r.n[1], r.n[2], r.n[3]);
+        } else {
+            HideTabDragGhost();
+            UpdateSplitDropPreview(r.n[0] == 1);
+        }
+        break;
     case Kind::SplitDrop: SplitDropTab(r.n[0]); break;
     case Kind::Reader: ExecCmd(Cmd::ReaderMode); break;
     case Kind::Wa: SetWaOpen(!g.dockState.open); break;
@@ -6911,6 +7298,9 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == 2) ShowNotice(L"PROXY UNREACHABLE");
         return 0;
     case WM_SETFOCUS: FocusPage(); return 0;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) == WA_INACTIVE) { HideTabDragGhost(); HideSplitPill(); }   // the drag cannot go on in a window that is not active
+        break;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN: {
         bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
@@ -7203,6 +7593,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     if (incogMutex) CloseHandle(incogMutex);
     if (instMutex) CloseHandle(instMutex);
     if (g.font) DeleteObject(g.font);
+    ReleaseTabDragGhost();
     CoUninitialize();
     return 0;
 }

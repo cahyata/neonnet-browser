@@ -26,6 +26,8 @@ enum class Kind {
 //   text = arg, name = command word:  PerfCommand ("perf.<anything>")
 //   n0:  Mute, SplitWith, SplitDrop, Close, Pin, WsSwitch, WsDelete, ProxySelect, SideWidth (valid only 160..400), SideRegion (0..400)
 //   n0, flag:  ProxyToggle (n0 = -1 empty, 1 for "1", else 0);  ProxyWebRtc (flag = arg is "1")
+//   n0..n3:  SplitDrag (n0: 2 floating ghost, 1 inside the strip, 0 over; n1 = tab id; n2, n3 =
+//            grab offset, CSS px from the tab's top left). "splitdrag\n1" and "splitdrag\n0" still read.
 //   flag:  Scrim (flag = arg is "1": dim the page behind the command palette; else take the dimming away)
 //   n0, flag:  Select (flag = no second line, the "nofocus" form)
 //   n0..n4:  Dropdown: f0 bottom (0..2400), f1 x0, f2 x1, f3 y0 (each >= 0), f4 cut (0..40); all zero if n0 is 0

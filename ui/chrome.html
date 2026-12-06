@@ -89,6 +89,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;app-re
 .tab.pinned .pin{display:flex}
 .tab.pinned .t,.tab.pinned .x{display:none}
 .tab.dragging{z-index:10;background:var(--surface-active);color:var(--accent-primary-soft);border-color:var(--accent-secondary);opacity:.92;pointer-events:none}
+/* out of the strip: the tab is only a placeholder there, the host draws the card that follows the pointer */
+.tab.dragging.floating{background:transparent;border-color:var(--divider);border-style:dashed;color:var(--text-disabled);opacity:.4}
 body.dragging,body.dragging *{cursor:grabbing!important}
 .tab.loading .n{animation:blink .6s steps(2) infinite}
 @keyframes blink{50%{opacity:.15}}
@@ -982,9 +984,7 @@ function render(){
           if(e.button !== 0 || e.target.classList.contains('x')) return;
           const half = e.target.closest('.sp-half');
           const selId = half ? Number(half.dataset.id) : Number(g.dataset.id);
-          const was = state.active;
-          send('select', selId, 'nofocus');
-          drag = {id: Number(g.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, prev: was};
+          drag = {id: Number(g.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, sel: selId};
         };
         g.onmouseenter = () => scheduleTabTip(g);
         g.onmouseleave = hideTabTip;
@@ -1044,9 +1044,9 @@ function render(){
       d.onpointerdown = e => {
         hideTabTip();
         if(e.button !== 0 || e.target.classList.contains('x')) return;
-        const was = state.active;   // the press selects this tab at once; a drag to the page edge splits it with this one
-        send('select', Number(d.dataset.id), 'nofocus');
-        drag = {id: Number(d.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, prev: was};
+        // Nothing is selected yet: a press only starts a click or a drag. The click selects the tab on release, and a
+        // drag leaves the page that is shown where it is, so that page is what the tab is dropped on (split view).
+        drag = {id: Number(d.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, sel: Number(d.dataset.id)};
       };
       d.onmouseenter = () => scheduleTabTip(d);
       d.onmouseleave = hideTabTip;
@@ -1339,6 +1339,23 @@ window.__nn = m => {
 // strip. A pinned tab only moves among the pinned ones, the others among the others. On release
 // the host gets the final place (send('move', id, index)) and answers with the real order.
 // The same code serves the side panel: there the strip runs down, so the drag follows Y.
+// Dragged well past the strip's edge the tab leaves it: the host draws a floating card that
+// follows the pointer above the page (the page's Win32 window would cover anything drawn here),
+// and the tab itself stays as a dim placeholder. Coming back into the strip resumes the reorder.
+const DRAG_OUT = 32, DRAG_IN = 16;   // past the edge to float, back within it to reorder (hysteresis)
+function stripExit(px, py){   // how far past the strip's edge the pointer is, 0 while it is on the strip
+  const r = tabStrip().getBoundingClientRect();
+  return isSide() ? Math.max(0, r.left - px, px - r.right) : Math.max(0, py - r.bottom);
+}
+function setFloating(on){
+  if(!drag || drag.floating === on) return;
+  drag.floating = on;
+  drag.el.classList.toggle('floating', on);
+  if(on){
+    drag.el.style.transform = '';   // back into its slot, so the placeholder sits where the tab came from
+    send('splitdrag', 2, drag.id, Math.round(drag.grabX), Math.round(drag.grabY));
+  } else send('splitdrag', 1, drag.id);
+}
 function dragMove(px, py){
   const el = drag.el, box = tabStrip(), br = box.getBoundingClientRect(), vert = isSide();
   const pos = vert ? py : px;
@@ -1370,25 +1387,27 @@ document.addEventListener('pointermove', e => {
     const r = el.getBoundingClientRect();
     drag.on = true; drag.el = el; drag.w = r.width; drag.h = r.height;
     drag.grab = isSide() ? drag.y0 - r.top : drag.x0 - r.left;
+    drag.grabX = drag.x0 - r.left; drag.grabY = drag.y0 - r.top;   // where the card holds the tab
     el.classList.add('dragging'); document.body.classList.add('dragging');
     try{ document.documentElement.setPointerCapture(drag.pid); }catch(_){}
-    // The press selected the dragged tab. While it is dragged the tab that was shown stays selected, so
-    // the page (and a split view of it) is what the tab is dropped on; a drop elsewhere selects it again.
-    if(drag.prev && drag.prev !== drag.id && state.tabs.some(t => t.id === drag.prev)){
-      drag.reverted = true; send('select', drag.prev, 'nofocus');
-    }
   }
-  dragMove(e.clientX, e.clientY);
-  send('splitdrag', 1);
+  if(drag.floating){
+    if(stripExit(e.clientX, e.clientY) < DRAG_IN){ setFloating(false); dragMove(e.clientX, e.clientY); }
+    else send('splitdrag', 2, drag.id, Math.round(drag.grabX), Math.round(drag.grabY));   // the card follows the pointer
+  } else if(stripExit(e.clientX, e.clientY) > DRAG_OUT){
+    setFloating(true);
+  } else {
+    dragMove(e.clientX, e.clientY);
+    send('splitdrag', 1, drag.id);
+  }
 });
 function endDrag(cancel){
   const d = drag; drag = null;
   if(!d || !d.on) return;
   try{ document.documentElement.releasePointerCapture(d.pid); }catch(_){}
   send('splitdrag', 0);
-  if(d.reverted && !d.dropSent) send('select', d.id, 'nofocus');   // cancelled: the dragged tab is the one selected
   document.body.classList.remove('dragging');
-  d.el.classList.remove('dragging'); d.el.style.transform = '';
+  d.el.classList.remove('dragging', 'floating'); d.el.style.transform = '';
   if(!cancel){
     const idx = [...tabStrip().children].indexOf(d.el), was = state.tabs.findIndex(t => t.id === d.id);
     if(idx >= 0 && was >= 0 && idx !== was){
@@ -1401,7 +1420,8 @@ function endDrag(cancel){
 document.addEventListener('pointerup', e => {
   if(e.button !== 0) return;
   const pressed = !!drag;
-  if(drag && drag.on){ drag.dropSent = true; send('splitdrop', drag.id); }
+  if(drag && !drag.on) send('select', drag.sel, 'nofocus');   // a click, not a drag: this is the tab to show now
+  if(drag && drag.on) send('splitdrop', drag.id);
   endDrag();
   if(pressed) send('focusPage');
 });

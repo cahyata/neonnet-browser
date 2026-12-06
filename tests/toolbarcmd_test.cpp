@@ -30,7 +30,7 @@ const Word WORDS[] = {
     { L"palette", Kind::Palette },                   { L"split", Kind::Split },
     { L"splitswap", Kind::SplitSwap },               { L"splitrotate", Kind::SplitRotate },
     { L"splitwith\n3", Kind::SplitWith },
-    { L"splitdrag\n1", Kind::SplitDrag },            { L"splitdrop\n3", Kind::SplitDrop },
+    { L"splitdrag\n2\n7\n13\n9", Kind::SplitDrag },  { L"splitdrop\n3", Kind::SplitDrop },
     { L"reader", Kind::Reader },                     { L"wa", Kind::Wa },
     { L"darkexempt", Kind::DarkExempt },             { L"shield.refresh", Kind::ShieldRefresh },
     { L"shield.ads", Kind::ShieldAds },              { L"shield.trackers", Kind::ShieldTrackers },
@@ -251,6 +251,21 @@ static void MenuRatioFallback() {
     CHECK(Parse(L"menu").valid);
 }
 
+static void SplitDragModes() {
+    // the old forms (in the strip / over) still read as mode 1 and 0
+    CHECK(Parse(L"splitdrag\n1").valid && Parse(L"splitdrag\n1").n[0] == 1);
+    CHECK(Parse(L"splitdrag\n0").valid && Parse(L"splitdrag\n0").n[0] == 0);
+    // floating: the tab and the grab offset from its top left
+    Request f = Parse(L"splitdrag\n2\n7\n13\n9");
+    CHECK(f.valid && f.n[0] == 2 && f.n[1] == 7 && f.n[2] == 13 && f.n[3] == 9);
+    // a missing argument reads as 0, and the mode stays within 0..2
+    Request none = Parse(L"splitdrag");
+    CHECK(none.valid && none.n[0] == 0 && none.n[1] == 0 && none.n[2] == 0 && none.n[3] == 0);
+    CHECK(Parse(L"splitdrag\n5").n[0] == 2);
+    CHECK(Parse(L"splitdrag\n-1").n[0] == 0);
+    CHECK(Parse(L"splitdrag\n2\n7").n[0] == 2 && Parse(L"splitdrag\n2\n7").n[2] == 0);
+}
+
 }  // namespace
 
 void ToolbarCmdTests() {
@@ -261,6 +276,7 @@ void ToolbarCmdTests() {
     FindTextLimit();
     NumbersAreWtoi();
     ProxyToggleCases();
+    SplitDragModes();
     SelectFlag();
     ExtPopupNeedsSecondLine();
     DropdownClamps();
