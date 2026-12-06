@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - A tab now shows the site's icon where it used to show its number (01, 02, ...). Until the icon has loaded, or when a site has none, a small globe stands in; NeonNet's own pages (the new tab page, Settings and so on) show a pink square with an N.
 
 ### Fixes
+- The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.
 - The close button on a narrow tab was squeezed and its corner cut off by the tab's slanted edge.
 - The close buttons in the tab list were drawn with alternating green and purple fringes, the popup did not line up with its button, and the `▾` button sat higher than the `+` button.
 - Side-panel dock apps now pick up changes to **Reduced motion** and **Smooth scrolling** immediately without needing to reload.

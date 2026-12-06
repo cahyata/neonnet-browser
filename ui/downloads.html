@@ -8,6 +8,7 @@
 <meta charset="utf-8">
 <title>DOWNLOADS</title>
 <!--nn:common-->
+<!--nn:download-->
 <style>
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-track{background:var(--surface-inset);border-left:1px solid rgba(138,111,192,.18)}
@@ -101,17 +102,7 @@ pageLanguage({
   '. Programs and scripts (.exe, .msi, .bat, .ps1 ...) cannot be launched directly; use FOLDER to inspect them first.':
     '. Program dan skrip (.exe, .msi, .bat, .ps1 ...) tidak bisa dijalankan langsung; gunakan FOLDER untuk memeriksanya dulu.',
   'ALL': 'SEMUA',
-  'DOWNLOADING': 'MENGUNDUH',
-  'DONE': 'SELESAI',
-  'FILE MISSING': 'BERKAS HILANG',
-  'moved or deleted': 'dipindah atau dihapus',
-  'CANCELED': 'DIBATALKAN',
-  'INTERRUPTED': 'TERPUTUS',
-  '{0} received': '{0} diterima',
   '{0} CONNECTIONS': '{0} KONEKSI',
-  'OPEN': 'BUKA',
-  'RETRY': 'ULANGI',
-  'Remove from the list (the file is kept)': 'Hapus dari daftar (berkasnya tetap ada)',
   'No downloads in the {0} category.': 'Tidak ada unduhan di kategori {0}.',
   'Nothing downloaded yet.': 'Belum ada unduhan.'
 }, () => {
@@ -120,17 +111,11 @@ pageLanguage({
   sig = null; rows.clear(); renderCats(); render();
 });
 
-const ST = {ACTIVE:0, DONE:1, CANCELED:2, FAILED:3};
+const ST = NNDownload.ST;
 const CATS = ['ALL', 'Compressed', 'Programs', 'Video', 'Music', 'Documents', 'Images', 'General'];
 // sig: the ids of the rows in the list, null when it has to be built again
 let items = [], sig = null, activeCat = 'ALL', rows = new Map();
 
-function size(n){
-  if(!(n > 0)) return '0 B';
-  const u = ['B','KB','MB','GB','TB']; let i = 0;
-  while(n >= 1024 && i < u.length - 1){ n /= 1024; i++; }
-  return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
-}
 function when(t){
   const d = new Date(t), pad = n => String(n).padStart(2, '0');
   const today = new Date(); today.setHours(0,0,0,0);
@@ -139,17 +124,7 @@ function when(t){
   const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
   return diff === 0 ? tr('TODAY') + ' ' + hm : diff === 1 ? tr('YESTERDAY') + ' ' + hm : d.toLocaleDateString(dateLocale(),{day:'numeric',month:'short'}).toUpperCase() + ' ' + hm;
 }
-function status(it){
-  if(it.state === ST.ACTIVE){
-    const pct = it.total > 0 ? Math.min(100, Math.floor(it.received * 100 / it.total)) : -1;
-    const lbl = (it.connections && it.connections > 1) ? ('TURBO ' + it.connections + 'x') : tr('DOWNLOADING');
-    return ['run', lbl, size(it.received) + (it.total > 0 ? ' / ' + size(it.total) + ' (' + pct + '%)' : '') + (it.speed > 0 ? ' - ' + size(it.speed) + '/s' : '')];
-  }
-  if(it.state === ST.DONE) return it.exists ? ['ok', tr('DONE'), size(it.total)] : ['bad', tr('FILE MISSING'), tr('moved or deleted')];
-  if(it.state === ST.CANCELED) return ['bad', tr('CANCELED'), ''];
-  return ['bad', tr('INTERRUPTED'), it.received > 0 ? tr('{0} received', size(it.received)) : ''];
-}
-async function act(path, id){ await fetch('/api/downloads/' + path + '?id=' + id, {cache:'no-store'}).catch(() => {}); }
+const act = NNDownload.call;
 
 function renderCats(){
   const box = $('#cats');
@@ -192,7 +167,7 @@ function build(it){
 }
 
 function fill(r, it){
-  const [cls, label, extra] = status(it);
+  const {cls, label, extra, pct} = NNDownload.status(it);
   r.name.textContent = it.name; r.name.title = it.name;
   r.catBadge.textContent = (it.category || 'General').toUpperCase();
   if(it.connections && it.connections > 1){
@@ -208,7 +183,6 @@ function fill(r, it){
   r.meta.append(b, document.createTextNode((extra ? ' - ' + extra : '') + ' - ' + host(it.url) + ' - ' + when(it.time)));
   r.meta.title = it.url;
   r.bar.style.display = it.state === ST.ACTIVE ? '' : 'none';
-  const pct = it.total > 0 ? Math.min(100, it.received * 100 / it.total) : 0;
   r.bar.firstChild.style.width = pct + '%';
   if(it.state === ST.ACTIVE && Array.isArray(it.segs) && it.segs.length > 1){
     r.segs.style.display = 'flex';
@@ -226,12 +200,15 @@ function fill(r, it){
   const key = [it.state, it.exists, it.openable].join();
   if(r.key === key) return;
   r.key = key; r.acts.textContent = '';
-  const btn = (text, cls, fn) => { const x = document.createElement('button'); x.textContent = text; if(cls) x.className = cls; x.onclick = fn; r.acts.appendChild(x); return x; };
-  if(it.state === ST.ACTIVE) btn(tr('CANCEL'), 'stop', () => act('cancel', it.id));
-  if(it.openable) btn(tr('OPEN'), '', () => act('open', it.id));
-  if(it.exists) btn('FOLDER', '', () => act('show', it.id));
-  if(it.state === ST.CANCELED || it.state === ST.FAILED) btn(tr('RETRY'), 'retry', async () => { await act('retry', it.id); sig = null; poll(); });
-  if(it.state !== ST.ACTIVE) btn('✕', 'x', async () => { await act('remove', it.id); sig = null; poll(); }).title = tr('Remove from the list (the file is kept)');
+  // cancel, retry and remove change the list, so it is read again
+  const STYLE = {cancel: 'stop', retry: 'retry', remove: 'x'}, CHANGES = ['retry', 'remove'];
+  for(const a of NNDownload.actions(it)){
+    const x = document.createElement('button');
+    x.textContent = a.text; x.title = a.title;
+    if(STYLE[a.kind]) x.className = STYLE[a.kind];
+    x.onclick = async () => { await act(a.kind, it.id); if(CHANGES.includes(a.kind)){ sig = null; poll(); } };
+    r.acts.appendChild(x);
+  }
 }
 
 function render(){

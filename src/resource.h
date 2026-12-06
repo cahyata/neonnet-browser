@@ -22,6 +22,7 @@
 #define IDR_COMMON_JS  216
 #define IDR_READER_JS  217
 #define IDR_ERROR      218
+#define IDR_DOWNLOAD_JS 219
 
 #define APP_VERSION    L"1.11.2"
 #define APP_PUBLISHER  L"NeonNet"

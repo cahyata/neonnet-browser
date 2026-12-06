@@ -1427,6 +1427,20 @@ static void InsertCommonTags(std::string& page) {
     page.replace(at, sizeof(MARK) - 1, tags);
 }
 
+// How a download is described (ui/download.js) goes where a page asks for it: <!--nn:download--> in
+// its head. The downloads page and the toolbar share it.
+static void InsertDownloadScript(std::string& page) {
+    static const char MARK[] = "<!--nn:download-->";
+    const size_t at = page.find(MARK);
+    if (at == std::string::npos) return;
+    static const std::string tag = [] {
+        std::string js;
+        if (!LoadUi(IDR_DOWNLOAD_JS, js)) js.clear();
+        return "<script>" + js + "</script>";
+    }();
+    page.replace(at, sizeof(MARK) - 1, tag);
+}
+
 static std::string ThemeStyleTag() {
     return "<style id=\"nn-accent\">" + ThemeRuleCss() + "</style><script>" + std::string(NN_A11Y_JS) + "</script>" +
            (On(Setting::LightMode) ? "<script>document.documentElement.classList.add('light');</script>" : "") +
@@ -3367,6 +3381,7 @@ public:
         std::string body;
         if (id && LoadUi(id, body)) {
             InsertCommonTags(body);
+            InsertDownloadScript(body);
             std::string cssTag = ThemeStyleTag();
             size_t hpos = body.find("</head>");
             if (hpos != std::string::npos) body.insert(hpos, cssTag);

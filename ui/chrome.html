@@ -7,6 +7,7 @@
 <head>
 <meta charset="utf-8">
 <title>NeonNet chrome</title>
+<!--nn:download-->
 <style>
 :root{--cut:12px}
 html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px);}
@@ -2051,13 +2052,6 @@ function closeDl(){
   dlListEl = null; dlSig = ''; dlRows.clear();
   if(dlNeed){ dlNeed = 0; syncDrop(0); }
 }
-function fmtBytes(n){
-  if(!n || n <= 0) return '0 B';
-  if(n < 1024) return n + ' B';
-  if(n < 1048576) return (n / 1024).toFixed(1) + ' KB';
-  if(n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
-  return (n / 1073741824).toFixed(2) + ' GB';
-}
 function ensureDlShell(){
   if(dlListEl) return;
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
@@ -2104,22 +2098,10 @@ function fillDlRow(row, d){
   if(d.connections && d.connections > 1){ row.turbo.style.display = ''; row.turbo.textContent = '\u26A1' + d.connections + 'x'; }
   else row.turbo.style.display = 'none';
 
-  let st = '';
-  if(d.state === 0){
-    const pctNum = d.total > 0 ? Math.min(100, Math.round(d.received / d.total * 100)) : 0;
-    const pctTxt = d.total > 0 ? (pctNum + '%') : fmtBytes(d.received);
-    st = ((d.connections && d.connections > 1) ? ('TURBO ' + d.connections + 'x \u00B7 ') : 'DOWNLOADING \u00B7 ') +
-         fmtBytes(d.received) + (d.total > 0 ? ' / ' + fmtBytes(d.total) + ' (' + pctTxt + ')' : '') +
-         (d.speed > 0 ? ' \u00B7 ' + fmtBytes(d.speed) + '/s' : '');
-    row.bar.style.display = '';
-    row.barFill.style.width = pctNum + '%';
-  } else {
-    row.bar.style.display = 'none';
-    if(d.state === 1) st = (d.exists ? 'COMPLETE \u00B7 ' : 'MOVED/DELETED \u00B7 ') + fmtBytes(d.total || d.received);
-    else if(d.state === 2) st = 'CANCELLED';
-    else st = 'FAILED';
-  }
-  row.sub.textContent = st;
+  const st = NNDownload.status(d);
+  row.bar.style.display = d.state === 0 ? '' : 'none';
+  row.barFill.style.width = st.pct + '%';
+  row.sub.textContent = st.extra ? st.label + ' · ' + st.extra : st.label;
 
   if(d.state === 0 && Array.isArray(d.segs) && d.segs.length > 1){
     row.segs.style.display = 'flex';
@@ -2140,23 +2122,18 @@ function fillDlRow(row, d){
   if(row.key !== key){
     row.key = key;
     row.acts.textContent = '';
-    if(d.state === 0){
-      const cBtn = mk('button', 'can', 'CANCEL');
-      cBtn.onclick = async () => { await fetch('/api/downloads/cancel?id=' + d.id, {cache:'no-store'}); renderDl(); };
-      row.acts.appendChild(cBtn);
-    } else if(d.state === 1 && d.exists){
-      if(d.openable){
-        const oBtn = mk('button', '', 'OPEN');
-        oBtn.onclick = () => { fetch('/api/downloads/open?id=' + d.id, {cache:'no-store'}); closeDl(); };
-        row.acts.appendChild(oBtn);
-      }
-      const fBtn = mk('button', '', 'FOLDER');
-      fBtn.onclick = () => { fetch('/api/downloads/show?id=' + d.id, {cache:'no-store'}); closeDl(); };
-      row.acts.appendChild(fBtn);
-    } else if(d.state === 2 || d.state === 3){
-      const rBtn = mk('button', '', 'RETRY');
-      rBtn.onclick = async () => { await fetch('/api/downloads/retry?id=' + d.id, {cache:'no-store'}); renderDl(); };
-      row.acts.appendChild(rBtn);
+    // the popover closes itself when a file is opened; cancel and retry change the list, so it is
+    // read again. Removing a download from the list is for the downloads page.
+    const CLOSES = ['open', 'folder'], CHANGES = ['cancel', 'retry'];
+    for(const a of NNDownload.actions(d).filter(a => a.kind !== 'remove')){
+      const b = mk('button', a.kind === 'cancel' ? 'can' : '', a.text);
+      if(a.title) b.title = a.title;
+      b.onclick = async () => {
+        const done = NNDownload.call(a.kind, d.id);
+        if(CLOSES.includes(a.kind)) closeDl();
+        else { await done; if(CHANGES.includes(a.kind)) renderDl(); }
+      };
+      row.acts.appendChild(b);
     }
     row.acts.style.display = row.acts.children.length ? 'flex' : 'none';
   }
