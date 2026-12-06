@@ -26,6 +26,7 @@ struct Msg {
     Event event = Event::Failed;
     int percent = 0;
     std::wstring version, path, page, error;
+    std::string sha;   // Ready: the SHA-256 the installer was verified against
 };
 
 // What one check takes from the app. Every field must be set before Start() or Worker().
