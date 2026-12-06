@@ -143,6 +143,8 @@ The scripts NeonNet runs inside web pages are resources too: `ui/yt-adskip.user.
 
 Every response carries `X-Frame-Options: DENY`, so websites cannot load NeonNet's pages in a frame.
 
+**Which pages exist** is one table, `src/uipages.h` / `uipages.cpp` (`uipages::ResourceFor()`: page path to embedded resource, with the aliases `""`/`newtab.html` and `userscripts.html`); `UiSchemeFactory` asks it, and `tests/uipages_test.cpp` fails when a `ui/*.html` file is not embedded in `src/app.rc` or an embedded page is missing from the table. The links to the other pages in the top bar of a list page are one list too, `HUD_PAGES` in `ui/common.js`: a page writes `<nav class="hud-links" data-pages></nav>` and `pageLanguage()` fills it, marking the page itself.
+
 **What the app puts into a page** (`UiSchemeFactory`): the design tokens and the API key at the start of `<head>`; the theme, the accessibility script and the language (`window.__nnLang`) at its end. A language change reaches open pages as a new `window.__nnLang` and a call of `window.__nnSetLang()`.
 
 **Shared by the list pages** (history, bookmarks, downloads, passwords, permissions, extensions, settings): `ui/common.css` (top bar, search box, focus ring, screen reader helpers) and `ui/common.js` (`$`, `api()`, `pageLanguage()` and `tr()`, `twoStep()`, `searchBox()`, `focusOnCtrlK()`, `safe()`, `host()`). A page asks for both with `<!--nn:common-->` in its head, before its own `<style>` (`InsertCommonTags()`), so its own rules and script build on them. Both are plain files in the page, so a name the script declares must not be declared again by a page. The toolbar, the new tab page, the performance panel and the warning page do not use them.

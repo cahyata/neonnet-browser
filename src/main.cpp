@@ -82,6 +82,7 @@
 #include "dock.h"
 #include "tabs.h"
 #include "toolbarcmd.h"
+#include "uipages.h"
 #include "sleep.h"
 #include "clearing.h"
 #include "ctxmenu.h"
@@ -3413,18 +3414,7 @@ public:
             }
             return ServeApi(decision, query, std::move(body));
         }
-        int id = 0;
-        if (path == L"chrome.html") id = IDR_CHROME;
-        else if (path == L"newtab.html" || path.empty()) id = IDR_NEWTAB;
-        else if (path == L"history.html") id = IDR_HISTORY;
-        else if (path == L"bookmarks.html") id = IDR_BOOKMARKS;
-        else if (path == L"downloads.html") id = IDR_DOWNLOADS;
-        else if (path == L"settings.html") id = IDR_SETTINGS;
-        else if (path == L"performance.html") id = IDR_PERFORMANCE;
-        else if (path == L"warning.html") id = IDR_WARNING;
-        else if (path == L"passwords.html") id = IDR_PASSWORDS;
-        else if (path == L"permissions.html") id = IDR_PERMISSIONS;
-        else if (path == L"extensions.html" || path == L"userscripts.html") id = IDR_EXTENSIONS;
+        const int id = uipages::ResourceFor(path);
         std::string body;
         if (id && LoadUi(id, body)) {
             InsertCommonTags(body);

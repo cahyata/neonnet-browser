@@ -64,11 +64,30 @@ function writtenText(){
   return () => found.forEach(write => write());
 }
 
+// The links to the other pages in the top bar: the one place that lists them. A page marks where they
+// go with <nav class="hud-links" data-pages> and the link of the page itself reads as "on". Passwords
+// and site permissions are reached from Settings, so they are not here. Written in English: the words
+// are in WORDS, and pageLanguage() runs this before it collects the text to translate.
+const HUD_PAGES = [['settings', 'SETTINGS'], ['extensions', 'EXTENSIONS'], ['bookmarks', 'BOOKMARKS'], ['history', 'HISTORY'], ['downloads', 'DOWNLOADS']];
+function hudNav(){
+  const nav = document.querySelector('nav.hud-links[data-pages]');
+  if(!nav) return;
+  const here = location.pathname.replace(/^\//, '').replace(/^userscripts\.html$/, 'extensions.html');
+  for(const [name, label] of HUD_PAGES){
+    const a = document.createElement('a');
+    a.className = 'hud-link' + (here === name + '.html' ? ' on' : '');
+    a.href = location.origin + '/' + name + '.html';
+    a.textContent = label;
+    nav.appendChild(a);
+  }
+}
+
 // Puts the page into the language of the interface, now and whenever the user changes it. `words` is
 // the page's Indonesian, `redraw` writes again what the page's script wrote (it runs after a change,
 // not now). Call it before the script writes anything into the page.
 function pageLanguage(words, redraw){
   Object.assign(WORDS, words);
+  hudNav();
   const written = writtenText();
   const show = () => { document.documentElement.lang = inIndonesian() ? 'id' : 'en'; written(); };
   window.__nnSetLang = () => { show(); redraw(); };
