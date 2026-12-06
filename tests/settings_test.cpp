@@ -370,6 +370,7 @@ void UpdStateTests();   // updstate_test.cpp
 void UpdFetchTests();   // updfetch_test.cpp
 void UpdaterTests();    // updater_test.cpp
 void SessionTests();   // session_test.cpp
+void SessionFilesTests();   // sessionfiles_test.cpp
 void PopupsTests();    // popups_test.cpp
 void UserRulesTests();   // usrules_test.cpp
 void ChromeStateTests(); // chromestate_test.cpp
@@ -434,6 +435,7 @@ int main() {
     UpdFetchTests();
     UpdaterTests();
     SessionTests();
+    SessionFilesTests();
     PopupsTests();
     UserRulesTests();
     ChromeStateTests();

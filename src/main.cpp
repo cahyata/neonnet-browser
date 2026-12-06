@@ -92,6 +92,7 @@
 #include "pageeffects.h"
 #include "popups.h"
 #include "session.h"
+#include "sessionfiles.h"
 #include "requests.h"
 #include "downloads.h"
 #include "dljobs.h"
@@ -266,7 +267,6 @@ struct App {
     ULONGLONG lastLimitAct = 0;
     int lastTrimCount = 0;
     tabs::Strip strip;   // the tabs, workspaces and split view; every tab in it is a Tab
-    std::string lastWorkspaces;
     std::deque<int> pendingPopups;  // tab ids waiting for their popup browser
     int creatingTab = 0;            // tab id while CreateBrowserSync runs
     bool creatingChrome = false;
@@ -289,7 +289,6 @@ struct App {
     std::deque<std::unique_ptr<DlgReq>> dlgQueue;   // dialogs waiting for the one on screen
     bool dlgBusy = false;
     bool sessionPending = false;      // a write of the open tabs to session.txt is scheduled
-    std::string lastSession;          // what session.txt holds now, so an unchanged strip is not written again
     std::string lastStateJson;
     std::wstring cachedBmBarJson;
     bool bmBarDirty = true, lastZoomed = false;
@@ -856,34 +855,21 @@ static std::wstring ShieldJsonForTab(Tab* a);
 // %LOCALAPPDATA%\NeonNet, where the saved files are.
 static std::wstring DataFolder() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME; }
 
-static std::wstring WorkspacesPath() {
-    return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\workspaces.txt";
-}
-
-static files::Saved& WorkspacesFile() { static files::Saved file(WorkspacesPath(), session::WORKSPACES_FILE_LIMIT); return file; }
+// The files of the tabs of this window (workspaces.txt and session.txt, see sessionfiles.h). Made in
+// RunMain() once it is known whether the window is incognito, before anything reads or writes them.
+static std::unique_ptr<sessionfiles::Files> g_sessionFiles;
+static sessionfiles::Files& SessionFiles() { return *g_sessionFiles; }
 
 // The workspaces the strip has now.
 static session::WorkspaceList StripWorkspaces() {
     return { g.strip.Workspaces(), g.strip.ActiveWorkspace(), g.strip.NextWorkspaceId() };
 }
 
-static void SaveWorkspaces() {
-    if (g.incognito) return;
-    const std::string out = session::WorkspacesText(StripWorkspaces());
-    if (out == g.lastWorkspaces) return;
-    if (WorkspacesFile().Save(out)) g.lastWorkspaces = out;
-}
+static void SaveWorkspaces() { SessionFiles().SaveWorkspaces(StripWorkspaces()); }
 
 // Reads workspaces.txt (unless incognito) and gives the strip its workspaces. Returns them.
 static session::WorkspaceList LoadWorkspaces() {
-    session::WorkspaceList ws;
-    std::string data;
-    if (!g.incognito && WorkspacesFile().Load(data) == files::Saved::State::Read) {
-        const session::WorkspacesRead r = session::ReadWorkspaces(data);
-        if (r.header) g.lastWorkspaces = data;
-        if (!r.understood) WorkspacesFile().Unrecognised();
-        ws = r.ws;
-    }
+    const session::WorkspaceList ws = SessionFiles().LoadWorkspaces();
     g.strip.SetWorkspaces(ws.list, ws.active, ws.next);
     return ws;
 }
@@ -3460,13 +3446,9 @@ static std::wstring HomeUrl() {
 //
 // NeonNet writes the open tabs to %LOCALAPPDATA%\NeonNet\session.txt itself (Chromium's own
 // session restore needs persistent session cookies, which stay off, see ARCHITECTURE.md). What the
-// file says, and which saved tabs come back at start-up, is decided in session.h; this part reads and
-// writes the text and creates the tabs. Restored tabs start asleep (no page loaded), so thirty tabs
+// file says, and which saved tabs come back at start-up, is decided in session.h; reading and writing
+// the file is sessionfiles.h, and this part creates the tabs. Restored tabs start asleep (no page loaded), so thirty tabs
 // do not mean thirty pages loading at once. An incognito window neither writes nor reads the file.
-
-static std::wstring SessionPath() { return KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME + L"\\session.txt"; }
-
-static files::Saved& SessionFile() { static files::Saved file(SessionPath(), session::SESSION_FILE_LIMIT); return file; }
 
 // The open tabs, in strip order, as session.txt keeps them.
 static std::vector<session::SavedTab> OpenTabsForFile() {
@@ -3479,32 +3461,16 @@ static std::vector<session::SavedTab> OpenTabsForFile() {
 static void SaveSession() {
     g.sessionPending = false;
     if (g.hwnd) KillTimer(g.hwnd, TIMER_SESSION);
-    if (g.incognito || g.strip.All().empty()) return;
-    const std::string s = session::SessionText(OpenTabsForFile());
-    if (s == g.lastSession) return;
-    if (SessionFile().Save(s)) g.lastSession = s;
-}
-
-// The tabs saved in session.txt (none when the file cannot be read).
-static std::vector<session::SavedTab> LoadSession() {
-    std::string data;
-    if (SessionFile().Load(data) != files::Saved::State::Read) return {};
-    const session::SessionRead r = session::ReadSession(data);
-    if (r.header) g.lastSession = data;
-    if (!r.understood) SessionFile().Unrecognised();
-    return r.tabs;
+    if (g.strip.All().empty()) return;
+    SessionFiles().SaveSession(OpenTabsForFile());
 }
 
 // The first tabs of a new window: the saved ones that come back, then (or instead) the address
 // NeonNet was started with, or the home page.
 static void OpenStartTabs() {
     const session::WorkspaceList ws = LoadWorkspaces();
-    std::vector<session::SavedTab> saved;
-    bool all = false;
-    if (!g.incognito) {
-        saved = LoadSession();
-        all = On(Setting::RestoreSession);
-    }
+    const std::vector<session::SavedTab> saved = SessionFiles().LoadSession();   // none in an incognito window
+    const bool all = !g.incognito && On(Setting::RestoreSession);
     const session::StartPlan plan = session::PlanStart(ws, saved, all, !g.startUrl.empty(), NEWTAB);
     std::vector<int> ids;   // the id of each restored tab, in the order of plan.restore
     for (const session::SavedTab& s : plan.restore) {
@@ -6309,6 +6275,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
                        (LPCWSTR)&RunMain, &g.hmod);
     if (launch.uninstall) return Uninstall();
     g.incognito = launch.incognito;
+    g_sessionFiles = std::make_unique<sessionfiles::Files>(DataFolder(), g.incognito);
     if (!launch.address.empty()) g.startUrl = NormalizeArgUrl(launch.address);
 
     std::wstring crashDir = KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME;
