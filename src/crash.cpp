@@ -16,6 +16,7 @@ namespace {
 wchar_t g_dir[MAX_PATH]{};
 wchar_t g_logPath[MAX_PATH]{};
 wchar_t g_prevPath[MAX_PATH]{};
+wchar_t g_pendingPath[MAX_PATH]{};
 char g_envLine[256]{};
 bool g_inited = false;
 LPTOP_LEVEL_EXCEPTION_FILTER g_prevFilter = nullptr;
@@ -79,6 +80,26 @@ void WriteCrashFile(const char* text, size_t len) {
     SetFilePointerEx(f, zero, nullptr, FILE_END);
     DWORD wr = 0;
     WriteFile(f, text, (DWORD)len, &wr, nullptr);
+    CloseHandle(f);
+}
+
+void WritePendingFile(const char* code, const char* where) {
+    if (!g_pendingPath[0]) return;
+    CreateDirectoryW(g_dir, nullptr);
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    char buf[512];
+    int n = snprintf(buf, sizeof(buf),
+                     "code=%s\nwhere=%s\ntime=%04u-%02u-%02u %02u:%02u:%02u\n",
+                     code && code[0] ? code : "unknown",
+                     where && where[0] ? where : "<unknown>",
+                     st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    if (n <= 0) return;
+    size_t len = (size_t)n < sizeof(buf) ? (size_t)n : sizeof(buf) - 1;
+    HANDLE f = CreateFileW(g_pendingPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    DWORD wr = 0;
+    WriteFile(f, buf, (DWORD)len, &wr, nullptr);
     CloseHandle(f);
 }
 
@@ -185,13 +206,15 @@ LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* ep) {
     char buf[8192];
     size_t pos = 0;
     WriteHeader(buf, sizeof(buf), pos, "CRASH");
+    char pendingCode[96]{};
+    char pendingWhere[160]{ "<unknown>" };
     if (ep && ep->ExceptionRecord) {
         const EXCEPTION_RECORD* er = ep->ExceptionRecord;
-        char modOff[160];
-        ModuleOffset((DWORD64)(uintptr_t)er->ExceptionAddress, modOff, sizeof(modOff));
+        ModuleOffset((DWORD64)(uintptr_t)er->ExceptionAddress, pendingWhere, sizeof(pendingWhere));
+        snprintf(pendingCode, sizeof(pendingCode), "0x%08lX (%s)", er->ExceptionCode, ExceptionName(er->ExceptionCode));
         Append(buf, sizeof(buf), pos, "Exception: 0x%08lX (%s) at 0x%016llX (%s)\n",
                er->ExceptionCode, ExceptionName(er->ExceptionCode),
-               (unsigned long long)(uintptr_t)er->ExceptionAddress, modOff);
+               (unsigned long long)(uintptr_t)er->ExceptionAddress, pendingWhere);
         if ((er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || er->ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
             er->NumberParameters >= 2) {
             const char* op = er->ExceptionInformation[0] == 0 ? "reading" :
@@ -200,17 +223,25 @@ LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* ep) {
             Append(buf, sizeof(buf), pos, "Detail: %s address 0x%016llX\n",
                    op, (unsigned long long)er->ExceptionInformation[1]);
         }
+    } else {
+        snprintf(pendingCode, sizeof(pendingCode), "UNKNOWN_EXCEPTION");
     }
     Append(buf, sizeof(buf), pos, "Stack:\n");
     WriteStack(buf, sizeof(buf), pos, ep ? ep->ContextRecord : nullptr);
     Append(buf, sizeof(buf), pos, "\n");
     WriteCrashFile(buf, pos);
+    WritePendingFile(pendingCode, pendingWhere);
     if (g_prevFilter && g_prevFilter != UnhandledFilter) return g_prevFilter(ep);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
 void __cdecl AbortHandler(int) {
     if (g_busy.exchange(true)) return;
+    char pendingWhere[160]{ "<unknown>" };
+    void* frames[2]{};
+    if (RtlCaptureStackBackTrace(1, 1, frames, nullptr) > 0 && frames[0]) {
+        ModuleOffset((DWORD64)(uintptr_t)frames[0], pendingWhere, sizeof(pendingWhere));
+    }
     char buf[8192];
     size_t pos = 0;
     WriteHeader(buf, sizeof(buf), pos, "ABORT (SIGABRT)");
@@ -218,6 +249,7 @@ void __cdecl AbortHandler(int) {
     WriteStack(buf, sizeof(buf), pos, nullptr);
     Append(buf, sizeof(buf), pos, "\n");
     WriteCrashFile(buf, pos);
+    WritePendingFile("SIGABRT", pendingWhere);
 }
 
 }  // namespace
@@ -227,6 +259,7 @@ void Install(const std::wstring& logDir, const wchar_t* version, const std::wstr
         wcsncpy_s(g_dir, logDir.c_str(), _TRUNCATE);
         _snwprintf_s(g_logPath, _TRUNCATE, L"%s\\crash.log", g_dir);
         _snwprintf_s(g_prevPath, _TRUNCATE, L"%s\\crash.prev.log", g_dir);
+        _snwprintf_s(g_pendingPath, _TRUNCATE, L"%s\\crash.pending", g_dir);
 
         char ver[64]{}, cr[64]{};
         WideCharToMultiByte(CP_UTF8, 0, version ? version : L"", -1, ver, sizeof(ver), nullptr, nullptr);
@@ -258,5 +291,8 @@ void LogSubprocess(const wchar_t* kind, int status, int code) {
     Append(buf, sizeof(buf), pos, "Kind: %s | Status: %d | ExitCode: %d\n\n", k, status, code);
     WriteCrashFile(buf, pos);
 }
+
+std::wstring LogPath(const std::wstring& logDir) { return logDir + L"\\crash.log"; }
+std::wstring PendingPath(const std::wstring& logDir) { return logDir + L"\\crash.pending"; }
 
 }  // namespace crash
