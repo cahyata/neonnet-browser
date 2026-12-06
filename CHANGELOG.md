@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Typing an item's first letter in the `≡` menu jumps to it, and pressing the same letter again moves to the next match.
 - The scanline effect no longer runs over the menu's command text; it stays on the frame, header and separators.
 - The user guide's description of the `≡` menu follows the new order.
+- On a short screen, where the `≡` menu used to run past the bottom and cut off its last commands, the window now stops at the screen edge and the commands scroll with the mouse wheel, Page Up / Page Down or the arrow keys, under a header that stays put. Menus that fit are unchanged.
 
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.
