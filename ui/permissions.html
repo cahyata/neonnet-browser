@@ -93,7 +93,7 @@ function render(){
     const head = el('div', 'head');
     head.append(el('span', 'origin', s.origin));
     const forget = el('button', '', tr('FORGET SITE'));
-    forget.onclick = async () => { await api('siteperms/reset?origin=' + q(s.origin)); load(); };
+    forget.onclick = apiThen('siteperms/reset?origin=' + q(s.origin), load);
     head.appendChild(forget);
     site.appendChild(head);
     s.perms.forEach(p => {
@@ -102,7 +102,7 @@ function render(){
       const seg = el('span', 'seg');
       [['ASK', 0, ''], ['ALLOW', 1, ''], ['BLOCK', 2, 'block']].forEach(([name, v, cls]) => {
         const b = el('button', (p.v === v ? 'on ' : '') + cls, tr(name));
-        b.onclick = async () => { await api('siteperms/set?origin=' + q(s.origin) + '&key=' + q(p.k) + '&value=' + v); load(); };
+        b.onclick = apiThen('siteperms/set?origin=' + q(s.origin) + '&key=' + q(p.k) + '&value=' + v, load);
         seg.appendChild(b);
       });
       row.appendChild(seg);
@@ -117,7 +117,7 @@ async function load(){
   render();
 }
 searchBox(render);
-$('#clear').onclick = async () => { if(confirm(tr('Forget the permissions of every site?'))){ await api('siteperms/clear'); load(); } };
+$('#clear').onclick = async () => { if(confirm(tr('Forget the permissions of every site?'))) await apiThen('siteperms/clear', load)(); };
 load();
 </script>
 </body>

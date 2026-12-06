@@ -18,6 +18,9 @@ function host(u){ try { return new URL(u).host || u; } catch(e){ return u; } }
 
 // The JSON answer of https://neonnet.ui/api/<path>.
 async function api(path){ const r = await fetch('/api/' + path, {cache: 'no-store'}); return r.json(); }
+// A click handler that asks the app for `path` with api(), then calls `again` (the page's load) to show
+// what changed. It takes the same arguments as the handler it replaces, so twoStep() can wrap it too.
+function apiThen(path, again){ return async () => { await api(path); again(); }; }
 
 // ---- language
 
