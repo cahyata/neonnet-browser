@@ -9,31 +9,34 @@
 <title>HISTORY</title>
 <!--nn:common-->
 <style>
-main{max-width:1100px;margin:0 auto;padding:22px 18px 60px}
+main{max-width:1100px;margin:0 auto;padding:22px var(--space-6) 60px}
 .tools{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap}
 .sub{color:var(--highlight);letter-spacing:1.5px;font-size:12px}
 .search{flex:1;display:flex;align-items:center;height:36px;border:1px solid var(--accent-secondary);background:var(--surface-inset);
   clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
-.search span{color:var(--accent-primary);padding:0 6px 0 12px}
-.search input{flex:1;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:14px "Cascadia Mono","Consolas",monospace}
+.search span{color:var(--accent-primary);padding:0 var(--space-2) 0 var(--space-4)}
+.search input{flex:1;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:14px var(--font-mono)}
 .search input::placeholder{color:var(--text-muted)}
 button{font:inherit;cursor:pointer;border:0}
-.danger{height:36px;padding:0 16px;background:none;border:1px solid var(--danger);color:var(--danger);font-weight:bold}
+.danger{height:36px;padding:0 var(--space-5);background:none;border:1px solid var(--danger);color:var(--danger);font-weight:bold}
 .danger:hover{background:var(--danger);color:var(--surface)}
 a.danger{display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap}
-h2{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);letter-spacing:2px;margin:22px 0 6px;
-  padding-bottom:4px;border-bottom:1px solid rgba(255,46,151,.5)}
-.row{display:flex;align-items:center;gap:12px;padding:6px 8px;min-height:32px}
+#msg{min-height:18px;margin-bottom:8px;color:var(--danger)}
+h2{font:bold 12px var(--font-mono);color:var(--highlight);letter-spacing:2px;margin:22px 0 var(--space-2);
+  padding-bottom:var(--space-1);border-bottom:1px solid color-mix(in srgb,var(--accent-primary) 50%,transparent)}
+.row{display:flex;align-items:center;gap:var(--space-4);padding:var(--space-2) var(--space-3);min-height:32px}
 .row:hover,.row:focus-within{background:var(--surface-hover);box-shadow:inset 3px 0 0 var(--accent-secondary)}
 .time{color:var(--text-muted);width:44px;flex:none}
 .row a{flex:1;min-width:0;display:flex;gap:10px;color:var(--accent-secondary);text-decoration:none;overflow:hidden;white-space:nowrap}
 .row a:hover .t{text-decoration:underline}
 .t{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
 .h{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:60px}
-.x{width:24px;height:24px;background:none;color:var(--text-muted);opacity:0;flex:none}
+.x{width:32px;height:32px;background:none;color:var(--text-muted);opacity:0;flex:none}
 .row:hover .x,.row:focus-within .x{opacity:1}
 .x:hover{background:var(--danger);color:var(--surface)}
 .empty{color:var(--text-muted);margin-top:40px;text-align:center;letter-spacing:1px}
+.retry{height:32px;margin-top:var(--space-3);padding:0 var(--space-4);border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;letter-spacing:1px}
+.retry:hover{background:var(--accent-secondary);color:var(--surface)}
 </style>
 </head>
 <body>
@@ -50,10 +53,12 @@ h2{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);le
   </div>
 </header>
 <main id="main" tabindex="-1">
+  <h1 class="sr-only">HISTORY</h1>
   <div class="tools">
     <div class="sub">&gt; ACCESS LOG // LAST 90 DAYS</div>
     <a class="danger" id="clear" href="https://neonnet.ui/settings.html?clear=history#privacy" title="Choose what to delete and for how long">CLEAR BROWSING DATA</a>
   </div>
+  <div id="msg"></div>
   <div id="list"></div>
 </main>
 <script>
@@ -65,10 +70,17 @@ pageLanguage({
   'CLEAR BROWSING DATA': 'HAPUS DATA PENJELAJAHAN',
   'Choose what to delete and for how long': 'Pilih data yang dihapus dan rentang waktunya',
   'No history yet. Go explore the grid.': 'Belum ada riwayat. Silakan jelajahi jaringan.',
-  'Remove from history': 'Hapus dari riwayat'
+  'Remove from history': 'Hapus dari riwayat',
+  'Remove from history: {0}': 'Hapus dari riwayat: {0}',
+  'Could not remove this entry.': 'Entri ini tidak bisa dihapus.',
+  'Could not load your history.': 'Riwayat tidak bisa dimuat.',
+  'LOADING...': 'MEMUAT...',
+  'RETRY': 'COBA LAGI'
 }, load);
 
 const pad = n => String(n).padStart(2, '0');
+// 'loading' until the first answer, then 'ok' or 'error'.
+let state = 'loading';
 
 function dayLabel(d){
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -78,11 +90,27 @@ function dayLabel(d){
   return diff === 0 ? tr('TODAY') + ' - ' + date : diff === 1 ? tr('YESTERDAY') + ' - ' + date : date;
 }
 
+// A line in the list for a load that has not answered yet, or that failed (with RETRY).
+function statusLine(text, retry){
+  const e = document.createElement('div'); e.className = 'empty'; e.setAttribute('role', 'status');
+  e.textContent = text;
+  if(retry){
+    const b = document.createElement('button'); b.className = 'retry'; b.textContent = tr('RETRY');
+    b.onclick = () => { state = 'loading'; load(); };
+    e.append(document.createElement('br'), b);
+  }
+  return e;
+}
+
 async function load(){
   const q = $('#q').value.trim();
+  const list = $('#list');
+  if(state === 'loading'){ list.innerHTML = ''; list.appendChild(statusLine(tr('LOADING...'))); }
   let items = [];
-  try { items = await (await fetch('/api/history?q=' + encodeURIComponent(q), {cache:'no-store'})).json(); } catch(e){}
-  const list = $('#list'); list.innerHTML = '';
+  try { items = await (await fetch('/api/history?q=' + encodeURIComponent(q), {cache:'no-store'})).json(); state = 'ok'; }
+  catch(e){ state = 'error'; }
+  list.innerHTML = '';
+  if(state === 'error'){ list.appendChild(statusLine(tr('Could not load your history.'), true)); return; }
   if(!items.length){
     const e = document.createElement('div'); e.className = 'empty';
     e.textContent = q ? tr('No matches for "{0}".', q) : tr('No history yet. Go explore the grid.');
@@ -99,14 +127,18 @@ async function load(){
     const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
     const a = document.createElement('a');
     if(safe(it.url)) a.href = it.url;
-    a.title = it.url;
+    a.title = it.title ? it.title + '\n' + it.url : it.url;
     const t = document.createElement('span'); t.className = 't'; t.textContent = it.title || it.url;
     const hs = document.createElement('span'); hs.className = 'h'; hs.textContent = host(it.url);
     a.append(t, hs);
-    const x = document.createElement('button'); x.className = 'x'; x.title = tr('Remove from history'); x.innerHTML = '&#10005;';
+    const x = document.createElement('button'); x.className = 'x reveal'; x.title = tr('Remove from history');
+    x.setAttribute('aria-label', tr('Remove from history: {0}', it.title || it.url));
+    x.innerHTML = '&#10005;';
     x.onclick = async () => {
-      await fetch('/api/history/delete?id=' + it.id, {cache:'no-store'}).catch(() => {});
-      row.remove();
+      const res = await fetch('/api/history/delete?id=' + it.id, {cache:'no-store'}).catch(() => null);
+      if(!res || !res.ok){ $('#msg').textContent = tr('Could not remove this entry.'); return; }
+      $('#msg').textContent = '';
+      keepFocus($('#list'), load);
     };
     row.append(tm, a, x);
     list.appendChild(row);
