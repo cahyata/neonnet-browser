@@ -81,6 +81,7 @@
 #include "settingspage.h"
 #include "dock.h"
 #include "tabs.h"
+#include "toolbarcmd.h"
 #include "sleep.h"
 #include "clearing.h"
 #include "ctxmenu.h"
@@ -4976,187 +4977,158 @@ static void ShowContextMenu(std::unique_ptr<CtxMenu> m) {
 }
 
 static void OnChromeCommand(const std::wstring& msg) {
-    size_t nl = msg.find(L'\n');
-    std::wstring cmd = msg.substr(0, nl);
-    std::wstring arg = nl == std::wstring::npos ? L"" : msg.substr(nl + 1);
+    using toolbarcmd::Kind;
+    const toolbarcmd::Request r = toolbarcmd::Parse(msg);   // the argument rules are in toolbarcmd.cpp
+    if (!r.valid) return;
     Tab* a = Active();
-    if (cmd == L"ready") { g.lastStateJson.clear(); SendState(); }
-    else if (cmd == L"navigate") {
-        if (a && a->browser && !arg.empty() && !requests::IsScriptAddress(arg)) {
-            a->browser->GetMainFrame()->LoadURL(arg);
+    switch (r.kind) {
+    case Kind::Unknown: break;
+    case Kind::Ready: g.lastStateJson.clear(); SendState(); break;
+    case Kind::Navigate:
+        if (a && a->browser && !requests::IsScriptAddress(r.text)) {
+            a->browser->GetMainFrame()->LoadURL(r.text);
             FocusPage();
         }
-    }
-    else if (cmd == L"back") ExecCmd(Cmd::Back);
-    else if (cmd == L"fwd") ExecCmd(Cmd::Forward);
-    else if (cmd == L"reload") ExecCmd(Cmd::Reload);
-    else if (cmd == L"stop") ExecCmd(Cmd::Stop);
-    else if (cmd == L"newtab") {
-        if (!arg.empty() && store::Recordable(arg)) CreateTab(arg, true);
+        break;
+    case Kind::Back: ExecCmd(Cmd::Back); break;
+    case Kind::Forward: ExecCmd(Cmd::Forward); break;
+    case Kind::Reload: ExecCmd(Cmd::Reload); break;
+    case Kind::Stop: ExecCmd(Cmd::Stop); break;
+    case Kind::NewTab:
+        if (!r.text.empty() && store::Recordable(r.text)) CreateTab(r.text, true);
         else ExecCmd(Cmd::NewTab);
-    }
-    else if (cmd == L"mute") ToggleMute(_wtoi(arg.c_str()));
-    else if (cmd == L"proxy.toggle") {
-        if (!Proxy().SetEnabled(arg.empty() ? -1 : (arg == L"1" ? 1 : 0))) {
+        break;
+    case Kind::Mute: ToggleMute(r.n[0]); break;
+    case Kind::ProxyToggle:
+        if (!Proxy().SetEnabled(r.n[0])) {
             ApplyProxyPrefs();
             SendState();
         }
-    }
-    else if (cmd == L"proxy.select") {
-        if (!Proxy().Select(_wtoi(arg.c_str()))) {
+        break;
+    case Kind::ProxySelect:
+        if (!Proxy().Select(r.n[0])) {
             ApplyProxyPrefs();
             SendState();
         }
-    }
-    else if (cmd == L"proxy.webrtc") {
-        Proxy().SetWebRtc(arg == L"1");
+        break;
+    case Kind::ProxyWebRtc:
+        Proxy().SetWebRtc(r.flag);
         ApplyProxyPrefs();
         SendState();
-    }
-    else if (cmd == L"engine.select") {
-        if (engines::Select(arg)) SendState();
-    }
-    else if (cmd == L"palette") OpenPalette();
-    else if (cmd == L"split") ExecCmd(Cmd::SplitView);
-    else if (cmd == L"splitswap") ExecCmd(Cmd::SplitSwap);
-    else if (cmd == L"splitwith") SplitWithTab(_wtoi(arg.c_str()));
-    else if (cmd == L"reader") ExecCmd(Cmd::ReaderMode);
-    else if (cmd == L"wa") SetWaOpen(!g.dockState.open);
-    else if (cmd == L"darkexempt") ToggleDarkExemptForActive();
-    else if (cmd == L"shield.refresh") { g.lastStateJson.clear(); SendState(); }
-    else if (cmd == L"shield.ads") ExecCmd(Cmd::BlockAds);
-    else if (cmd == L"shield.trackers") ExecCmd(Cmd::BlockTrackers);
-    else if (cmd == L"shield.siteads" || cmd == L"shield.sitetrackers") {
+        break;
+    case Kind::EngineSelect:
+        if (engines::Select(r.text)) SendState();
+        break;
+    case Kind::Palette: OpenPalette(); break;
+    case Kind::Split: ExecCmd(Cmd::SplitView); break;
+    case Kind::SplitSwap: ExecCmd(Cmd::SplitSwap); break;
+    case Kind::SplitWith: SplitWithTab(r.n[0]); break;
+    case Kind::Reader: ExecCmd(Cmd::ReaderMode); break;
+    case Kind::Wa: SetWaOpen(!g.dockState.open); break;
+    case Kind::DarkExempt: ToggleDarkExemptForActive(); break;
+    case Kind::ShieldRefresh: g.lastStateJson.clear(); SendState(); break;
+    case Kind::ShieldAds: ExecCmd(Cmd::BlockAds); break;
+    case Kind::ShieldTrackers: ExecCmd(Cmd::BlockTrackers); break;
+    case Kind::ShieldSiteAds:
+    case Kind::ShieldSiteTrackers: {
         std::string site = ActiveShieldSiteUtf8(a);
         if (!site.empty()) {
-            sites::Toggle(cmd == L"shield.siteads" ? sites::List::Ads : sites::List::Trackers, site);
+            sites::Toggle(r.kind == Kind::ShieldSiteAds ? sites::List::Ads : sites::List::Trackers, site);
             if (a->browser) a->browser->Reload();
         }
+        break;
     }
-    else if (cmd == L"exec") {
-        if (const Cmd id = commands::FromName(arg); id != Cmd::None) ExecCmd(id);
-    }
-    else if (cmd == L"extpopup") {
+    case Kind::Exec:
+        if (const Cmd id = commands::FromName(r.text); id != Cmd::None) ExecCmd(id);
+        break;
+    case Kind::ExtPopup:
         // the toolbar's extensions list: the extension, then the x of its button's right edge (CSS px)
-        const size_t nl = arg.find(L'\n');
-        if (nl != std::wstring::npos) OpenExtPopup(arg.substr(0, nl), _wtoi(arg.c_str() + nl + 1));
-    }
-    else if (cmd == L"perf") ExecCmd(Cmd::Performance);
-    else if (cmd.rfind(L"perf.", 0) == 0) OnPerfCommand(cmd, arg);
-    else if (cmd == L"home") ExecCmd(Cmd::Home);
-    else if (cmd == L"dropdown") {
-        // address bar suggestions / palette: the toolbar height they need (CSS px, 0 = closed)
-        // arguments: bottom, then optionally x0, x1, y0, cut (corner size of a cut-corner popup)
-        int n = std::max(0, std::min(_wtoi(arg.c_str()), 2400)), x0 = 0, x1 = 0, y0 = 0, cut = 0;
-        size_t p1 = arg.find(L'\n');
-        if (p1 != std::wstring::npos) {
-            size_t p2 = arg.find(L'\n', p1 + 1);
-            x0 = std::max(0, _wtoi(arg.c_str() + p1 + 1));
-            if (p2 != std::wstring::npos) {
-                size_t p3 = arg.find(L'\n', p2 + 1);
-                x1 = std::max(0, _wtoi(arg.c_str() + p2 + 1));
-                if (p3 != std::wstring::npos) {
-                    size_t p4 = arg.find(L'\n', p3 + 1);
-                    y0 = std::max(0, _wtoi(arg.c_str() + p3 + 1));
-                    if (p4 != std::wstring::npos) cut = std::max(0, std::min(_wtoi(arg.c_str() + p4 + 1), 40));
-                }
-            }
-        }
-        if (n == 0) x0 = x1 = y0 = cut = 0;
+        OpenExtPopup(r.text, r.n[0]);
+        break;
+    case Kind::Perf: ExecCmd(Cmd::Performance); break;
+    case Kind::PerfCommand: OnPerfCommand(r.name, r.text); break;
+    case Kind::Home: ExecCmd(Cmd::Home); break;
+    case Kind::Dropdown: {
+        // address bar suggestions / palette: the toolbar height they need (CSS px, 0 = closed), then
+        // optionally x0, x1, y0 and the corner size of a cut-corner popup
+        const int n = r.n[0], x0 = r.n[1], x1 = r.n[2], y0 = r.n[3], cut = r.n[4];
         if (n != g.dropNeed || x0 != g.dropX0 || x1 != g.dropX1 || y0 != g.dropY0 || cut != g.dropCut) {
             g.dropNeed = n; g.dropX0 = x0; g.dropX1 = x1; g.dropY0 = y0; g.dropCut = cut;
             UpdateChromeRegion();
         }
+        break;
     }
-    else if (cmd == L"siteperm") {
+    case Kind::SitePerm: {
         // "<key>\n<0|1|2>" for the page that is shown (never for an address the toolbar names): 0 ask, 1 allow, 2 block;
         // key "*" forgets everything set for this site
-        size_t b = arg.find(L'\n');
-        std::wstring key = arg.substr(0, b), val = b == std::wstring::npos ? L"" : arg.substr(b + 1);
+        const std::wstring& key = r.text;
+        const std::wstring& val = r.text2;
         std::wstring origin = a ? OriginOf(DisplayUrl(a)) : L"";
         if (permissions::ValidOrigin(origin) && origin != L"https://neonnet.ui") {
             if (key == L"*") permissions::Reset(origin);
             else if (permissions::Find(key) && (val == L"0" || val == L"1" || val == L"2")) permissions::Set(origin, key, _wtoi(val.c_str()));
             SendState();
         }
+        break;
     }
-    else if (cmd == L"opentab") {
+    case Kind::OpenTab:
         // NeonNet's own pages only (the site panel links to the permission list)
-        if (arg.rfind(UI_HOST, 0) == 0 && arg.size() < 200) CreateTab(arg, true);
-    }
-    else if (cmd == L"close") CloseTab(_wtoi(arg.c_str()));
-    else if (cmd == L"pin") { if (Tab* t = FindTab(_wtoi(arg.c_str()))) SetPinned(t->id(), !t->pinned()); }
-    else if (cmd == L"move" || cmd == L"tabmenu" || cmd == L"bmmenu" || cmd == L"wsmenu" || cmd == L"wscreate" || cmd == L"wsupdate") {
-        // arguments: the tab, then the new place (move) or the click position in CSS pixels and
-        // the page's devicePixelRatio (tabmenu / bmmenu / wsmenu)
-        std::vector<std::wstring> v;
-        for (size_t s = 0;;) {
-            size_t e = arg.find(L'\n', s);
-            v.push_back(arg.substr(s, e == std::wstring::npos ? std::wstring::npos : e - s));
-            if (e == std::wstring::npos) break;
-            s = e + 1;
-        }
-        if (cmd == L"move" && v.size() > 1) MoveTab(_wtoi(v[0].c_str()), _wtoi(v[1].c_str()));
-        else if (cmd == L"tabmenu" && v.size() > 3) ShowTabMenu(_wtoi(v[0].c_str()), _wtoi(v[1].c_str()), _wtoi(v[2].c_str()), wcstod(v[3].c_str(), nullptr));
-        else if (cmd == L"bmmenu" && v.size() > 5) ShowBookmarkMenu(_wtoi64(v[0].c_str()), v[1] == L"1", v[2], _wtoi(v[3].c_str()), _wtoi(v[4].c_str()), wcstod(v[5].c_str(), nullptr));
-        else if (cmd == L"wsmenu" && v.size() > 3) ShowWsMenu(_wtoi(v[0].c_str()), _wtoi(v[1].c_str()), _wtoi(v[2].c_str()), wcstod(v[3].c_str(), nullptr));
-        else if (cmd == L"wscreate" && v.size() > 2) CreateWorkspace(v[0], v[1], v[2]);
-        else if (cmd == L"wsupdate" && v.size() > 3) UpdateWorkspace(_wtoi(v[0].c_str()), v[1], v[2], v[3]);
-    }
-    else if (cmd == L"wsswitch") SwitchWorkspace(_wtoi(arg.c_str()));
-    else if (cmd == L"wsdelete") DeleteWorkspace(_wtoi(arg.c_str()));
-    else if (cmd == L"select") SelectTab(_wtoi(arg.c_str()), arg.find(L'\n') == std::wstring::npos);   // "<id>\nnofocus": a press that may become a drag
-    else if (cmd == L"scan") ExecCmd(Cmd::Scanlines);
-    else if (cmd == L"bookmark") ExecCmd(Cmd::Bookmark);
-    else if (cmd == L"tablayout") {
+        if (r.text.rfind(UI_HOST, 0) == 0 && r.text.size() < 200) CreateTab(r.text, true);
+        break;
+    case Kind::Close: CloseTab(r.n[0]); break;
+    case Kind::Pin:
+        if (Tab* t = FindTab(r.n[0])) SetPinned(t->id(), !t->pinned());
+        break;
+    case Kind::Move: MoveTab(r.n[0], r.n[1]); break;
+    case Kind::TabMenu: ShowTabMenu(r.n[0], r.n[1], r.n[2], r.ratio); break;
+    case Kind::BmMenu: ShowBookmarkMenu(r.id64, r.flag, r.text, r.n[0], r.n[1], r.ratio); break;
+    case Kind::WsMenu: ShowWsMenu(r.n[0], r.n[1], r.n[2], r.ratio); break;
+    case Kind::WsCreate: CreateWorkspace(r.text, r.text2, r.text3); break;
+    case Kind::WsUpdate: UpdateWorkspace(r.n[0], r.text, r.text2, r.text3); break;
+    case Kind::WsSwitch: SwitchWorkspace(r.n[0]); break;
+    case Kind::WsDelete: DeleteWorkspace(r.n[0]); break;
+    case Kind::Select: SelectTab(r.n[0], r.flag); break;   // "<id>\nnofocus": a press that may become a drag
+    case Kind::Scan: ExecCmd(Cmd::Scanlines); break;
+    case Kind::Bookmark: ExecCmd(Cmd::Bookmark); break;
+    case Kind::TabLayout:
         // "top" | "side": the tab strip across the chrome row, or down the left edge below it
-        if (arg == L"top" || arg == L"side") settings::Set(Setting::TabLayout, arg);
-    }
-    else if (cmd == L"sidecollapse") {
-        if (arg == L"toggle") settings::Set(Setting::SideTabsCollapsed, On(Setting::SideTabsCollapsed) ? L"0" : L"1");
-    }
-    else if (cmd == L"sideregion") {
+        settings::Set(Setting::TabLayout, r.text);
+        break;
+    case Kind::SideCollapse:
+        settings::Set(Setting::SideTabsCollapsed, On(Setting::SideTabsCollapsed) ? L"0" : L"1");
+        break;
+    case Kind::SideRegion:
         // the strip is opening, closing or being dragged: its current width in CSS px, 0 when it rests
-        const int v = std::max(0, std::min(_wtoi(arg.c_str()), 400));
-        if (v != g.sideRegionW) { g.sideRegionW = v; UpdateChromeRegion(); }
-    }
-    else if (cmd == L"sidewidth") {
+        if (r.n[0] != g.sideRegionW) { g.sideRegionW = r.n[0]; UpdateChromeRegion(); }
+        break;
+    case Kind::SideWidth:
         // the strip was dragged: its new full width in DIP, kept between 160 and 400
-        const int v = _wtoi(arg.c_str());
-        if (v >= 160 && v <= 400) settings::SetNumber(Setting::SideTabsWidth, v);
-    }
-    else if (cmd == L"addrwidth") {
+        settings::SetNumber(Setting::SideTabsWidth, r.n[0]);
+        break;
+    case Kind::AddrWidth:
         // "full" | "short": the address bar's width in the row beside the window controls
-        if (arg == L"full" || arg == L"short") settings::Set(Setting::AddressBarWidth, arg);
-    }
-    else if (cmd == L"find") { g.findText = arg.substr(0, 1000); DoFind(true); }
-    else if (cmd == L"findnext") DoFind(true);
-    else if (cmd == L"findprev") DoFind(false);
-    else if (cmd == L"findcase") { g.findCase = !g.findCase; SendState(); DoFind(true); }
-    else if (cmd == L"findclose") CloseFind();
-    else if (cmd == L"focusPage") FocusPage();
-    else if (cmd == L"min") ShowWindow(g.hwnd, SW_MINIMIZE);
-    else if (cmd == L"max") ShowWindow(g.hwnd, IsZoomed(g.hwnd) ? SW_RESTORE : SW_MAXIMIZE);
-    else if (cmd == L"quit") PostMessageW(g.hwnd, WM_CLOSE, 0, 0);
-    else if (cmd == L"drag") {
+        settings::Set(Setting::AddressBarWidth, r.text);
+        break;
+    case Kind::Find: g.findText = r.text; DoFind(true); break;
+    case Kind::FindNext: DoFind(true); break;
+    case Kind::FindPrev: DoFind(false); break;
+    case Kind::FindCase: g.findCase = !g.findCase; SendState(); DoFind(true); break;
+    case Kind::FindClose: CloseFind(); break;
+    case Kind::FocusPage: FocusPage(); break;
+    case Kind::Min: ShowWindow(g.hwnd, SW_MINIMIZE); break;
+    case Kind::Max: ShowWindow(g.hwnd, IsZoomed(g.hwnd) ? SW_RESTORE : SW_MAXIMIZE); break;
+    case Kind::Quit: PostMessageW(g.hwnd, WM_CLOSE, 0, 0); break;
+    case Kind::Drag:
         if (GetAsyncKeyState(VK_LBUTTON) < 0 && !g.fullscreen) {
             ReleaseCapture();
             SendMessageW(g.hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
         }
-    }
-    else if (cmd == L"menu") {
-        // arguments: distance from the button's right edge to the right edge of the UI and the
-        // button's bottom (both CSS pixels), and the page's devicePixelRatio
-        std::vector<std::wstring> v;
-        for (size_t s = 0;;) {
-            size_t nl = arg.find(L'\n', s);
-            v.push_back(arg.substr(s, nl == std::wstring::npos ? std::wstring::npos : nl - s));
-            if (nl == std::wstring::npos) break;
-            s = nl + 1;
-        }
-        double ratio = v.size() > 2 ? wcstod(v[2].c_str(), nullptr) : 0;
-        if (!(ratio >= 0.5 && ratio <= 8)) ratio = g.dpi / 96.0;
-        ShowMenu(_wtoi(v[0].c_str()), v.size() > 1 ? _wtoi(v[1].c_str()) : 0, ratio);
+        break;
+    case Kind::Menu:
+        // distance from the button's right edge to the right edge of the UI and the button's bottom
+        // (both CSS pixels), and the page's devicePixelRatio (0: use the window's own scale)
+        ShowMenu(r.n[0], r.n[1], r.ratio > 0 ? r.ratio : g.dpi / 96.0);
+        break;
     }
 }
 
