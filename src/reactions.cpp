@@ -128,6 +128,19 @@ Plan For(const Change& change) {
         plan.themeRefresh = true;
         plan.themeBroadcast = true;
         break;
+    case settings::Id::TabLayout:
+    case settings::Id::SideTabsCollapsed:
+    case settings::Id::SideTabsWidth:
+    case settings::Id::AddressBarWidth:
+        // these move the chrome row, the side strip and the page, whoever changed them
+        plan.layout = true;
+        plan.state = true;
+        break;
+    case settings::Id::SideTabsHover:
+        plan.resetSideRegion = !change.on;
+        plan.layout = true;
+        plan.state = true;
+        break;
     default: break;   // read when it is needed
     }
     return plan;

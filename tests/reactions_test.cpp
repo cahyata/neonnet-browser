@@ -32,7 +32,7 @@ bool Same(const Plan& a, const Plan& b) {
            a.a11yBrowsers == b.a11yBrowsers && a.backgroundLimit == b.backgroundLimit &&
            a.tabs == b.tabs && a.networkLimit == b.networkLimit && a.netSpeed == b.netSpeed &&
            a.selectDock == b.selectDock && a.dockWidth == b.dockWidth &&
-           a.bookmarksBarDirty == b.bookmarksBarDirty && a.layout == b.layout && a.state == b.state &&
+           a.bookmarksBarDirty == b.bookmarksBarDirty && a.resetSideRegion == b.resetSideRegion && a.layout == b.layout && a.state == b.state &&
            a.repaintStatus == b.repaintStatus && a.perfTimer == b.perfTimer &&
            a.perfPanel == b.perfPanel && a.notice == b.notice && a.alert == b.alert;
 }
@@ -269,6 +269,21 @@ void DnsOverHttpsGoesThroughItsApplier() {
     CHECK(Same(reactions::For(Changed(Id::DohCustom, false, 0, L"https://dns.example/q")), want));
 }
 
+// The settings that move the chrome row, the side strip and the page relayout and redraw, whoever
+// changed them; the hover strip also forgets its region when it is turned off.
+void LayoutSettingsRelayout() {
+    Plan want;
+    want.layout = true;
+    want.state = true;
+    for (Id id : { Id::TabLayout, Id::SideTabsCollapsed, Id::SideTabsWidth, Id::AddressBarWidth }) {
+        CHECK(Same(reactions::For(Changed(id, true, 240, L"side")), want));
+        CHECK(Same(reactions::For(Changed(id, false, 160, L"top")), want));
+    }
+    CHECK(Same(reactions::For(Changed(Id::SideTabsHover, true)), want));
+    want.resetSideRegion = true;
+    CHECK(Same(reactions::For(Changed(Id::SideTabsHover, false)), want));
+}
+
 void EverySettingHasAPlan() {
     for (int i = 0; i < static_cast<int>(Id::Count); i++) {
         Change c;
@@ -351,6 +366,7 @@ void ReactionsTests() {
     ThePerformanceSwitchesRestartTheTimerAndPushThePanel();
     TheMinimumFontSizeNamesTheSize();
     DnsOverHttpsGoesThroughItsApplier();
+    LayoutSettingsRelayout();
     EverySettingHasAPlan();
     EveryPageEffectThatReachesATabHasATabPass();
     ThemeBroadcastsForMotionContrastAndScanlinesReachTheTabs();

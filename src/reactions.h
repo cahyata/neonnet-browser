@@ -38,6 +38,7 @@ struct Plan {
     int  selectDock = -1;             // SelectDockApp(n) when >= 0
     int  dockWidth = -1;              // g.dockWidthDip = n when >= 0 (then layout)
     bool bookmarksBarDirty = false;   // g.bmBarDirty = true
+    bool resetSideRegion = false;     // g.sideRegionW = 0, before the layout (the hover strip is off)
     bool layout = false;              // Layout()
     bool state = false;               // SendState()
     bool repaintStatus = false;       // InvalidateStatus() + repaint the toast when it is visible

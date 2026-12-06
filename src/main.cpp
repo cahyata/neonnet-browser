@@ -5727,6 +5727,7 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
     }
     if (plan.bookmarksBarDirty) g.bmBarDirty = true;
     if (plan.layout) Layout();
+    if (plan.resetSideRegion) g.sideRegionW = 0;
     if (plan.state) SendState();
     if (plan.repaintStatus) {
         InvalidateStatus();
@@ -5749,13 +5750,6 @@ static void OnSettingChanged(Setting id) {
     change.batterySaverActive = IsBatterySaverActive();
     change.chromeUp = g.chrome != nullptr;
     RunReactions(reactions::For(change), id);
-    // These three move the chrome row, the side strip and the page: relayout whoever changed them
-    // (the toolbar's commands, the settings page or a menu), then draw with the new values.
-    if (id == Setting::TabLayout || id == Setting::SideTabsCollapsed || id == Setting::SideTabsHover || id == Setting::SideTabsWidth || id == Setting::AddressBarWidth) {
-        if (id == Setting::SideTabsHover && !On(Setting::SideTabsHover)) g.sideRegionW = 0;
-        Layout();
-        SendState();
-    }
 }
 
 static bool SystemHighContrast() {
