@@ -31,9 +31,10 @@ static const Sample SAMPLES[] = {
     { L"tabLayout", L"side", true }, { L"addressBarWidth", L"short", true },
 };
 
-static std::wstring Value(Id id) {   // as the settings page would write it
+static std::wstring Value(Id id, bool defaults = false) {   // as the settings page would write it
     std::string json;
-    settings::AppendJson(json);
+    if (defaults) settings::AppendDefaultsJson(json);
+    else settings::AppendJson(json);
     for (const Sample& s : SAMPLES) {
         Id other;
         if (settings::Find(s.name, other) && other == id) {
@@ -270,6 +271,38 @@ static std::vector<std::string> TopLevelKeys(const std::string& json) {
     return keys;
 }
 
+// The page puts a "reset" beside an option whose value differs from the default AppendDefaultsJson()
+// writes: the names must be AppendJson()'s, and writing a default back must bring the setting there.
+static void DefaultsBringSettingsBack() {
+    Memory m;
+    settings::Load(m, {});
+    std::string live = "{", defs = "{";
+    settings::AppendJson(live);
+    settings::AppendDefaultsJson(defs);
+    live += "}"; defs += "}";
+    const std::string head = "{\"defaults\":";
+    CHECK(defs.rfind(head, 0) == 0 && defs.back() == '}');
+    if (defs.rfind(head, 0) != 0 || defs.back() != '}') return;
+    std::string inner = defs.substr(head.size(), defs.size() - head.size() - 1);   // the object itself
+    CHECK(TopLevelKeys(inner) == TopLevelKeys(live));
+    // a flag as true or false, a number bare, a text quoted: the page compares them with its own values
+    CHECK(inner.find("\"scan\":true") != std::string::npos);
+    CHECK(inner.find("\"lightMode\":false") != std::string::npos);
+    CHECK(inner.find("\"smoothStep\":120") != std::string::npos);
+    CHECK(inner.find("\"lang\":\"en\"") != std::string::npos);
+    CHECK(inner.find("\"home\":\"\"") != std::string::npos);
+    for (const Sample& s : SAMPLES) {
+        settings::Load(m, {});
+        Id id;
+        if (!settings::Find(s.name, id)) continue;
+        const std::wstring def = Value(id, true);
+        CHECK(def != L"?" && def != s.other);
+        CHECK(settings::Set(id, s.other));
+        CHECK(settings::Set(id, def));   // what the page's reset button sends
+        CHECK(Value(id) == def);
+    }
+}
+
 // Every control the settings page wires to a setting must name a real one, and a select may offer only
 // values that setting allows. Every setting must have such a control or an entry in ELSEWHERE.
 static void SettingsPageUsesRealNames() {
@@ -395,6 +428,7 @@ int main() {
     WindowsDecidesUntilTheUserDoes();
     AccentRules();
     JsonShape();
+    DefaultsBringSettingsBack();
     SettingsPageUsesRealNames();
     ActionsTests();
     BrowserKindsTests();

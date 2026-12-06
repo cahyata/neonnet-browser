@@ -72,6 +72,10 @@ std::wstring Text(Id id);
 // Appends "name":value for every setting, comma separated, under the names the settings page uses.
 void AppendJson(std::string& json);
 
+// Appends "defaults":{...} under the same names, with the value each setting goes back to, so the
+// settings page can show which ones the user has changed.
+void AppendDefaultsJson(std::string& json);
+
 bool Find(const std::wstring& pageName, Id& id);
 // Values are written as the settings page sends them: "0" / "1", a decimal number, or text.
 bool Allowed(Id id, const std::wstring& value);

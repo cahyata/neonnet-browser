@@ -4269,6 +4269,8 @@ static std::string SettingsJson() {
     v.blockedCount = g.blockedCount.load();
     v.downloadDir = DownloadBaseDir(false);
     settings::AppendJson(v.settingsFragment);
+    v.settingsFragment += ",";
+    settings::AppendDefaultsJson(v.settingsFragment);   // the reset buttons on the settings page
     v.adsExempt = sites::Entries(sites::List::Ads);
     v.trackersExempt = sites::Entries(sites::List::Trackers);
     v.cookie3pExempt = sites::Entries(sites::List::ThirdPartyCookies);
