@@ -263,6 +263,9 @@ struct App {
     HWND waHeader = nullptr, waGrip = nullptr;
     HWND scrim = nullptr;           // the dark layer under the toolbar window while the command palette is open
     bool scrimOn = false;
+    BYTE scrimAlpha = 0, scrimFrom = 0, scrimTarget = 0;
+    ULONGLONG scrimStart = 0;
+    UINT scrimDur = 0;
     perf::Snapshot perfSnap;
     unsigned long long perfTotal = 0, perfBrowser = 0;   // bytes: all processes, the browser process alone
     double perfCpu = 0;
@@ -859,6 +862,8 @@ static void RunInChrome(const std::wstring& js) {
 // and just under the toolbar window (the toolbar page dims its own rows the same amount, see #palDim
 // in ui/chrome.html). A click on it closes the palette.
 static const BYTE SCRIM_ALPHA = 140;   // keep equal to the alpha of #palDim (.55)
+static const UINT_PTR TIMER_SCRIM = 1;
+static bool SystemReducedMotion();
 
 static LRESULT CALLBACK ScrimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
@@ -867,6 +872,22 @@ static LRESULT CALLBACK ScrimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_RBUTTONDOWN:
         RunInChrome(L"if(typeof closePal==='function')closePal(true)");
         return 0;
+    case WM_TIMER:
+        if (wp == TIMER_SCRIM) {
+            ULONGLONG dt = GetTickCount64() - g.scrimStart;
+            if (dt >= g.scrimDur) {
+                g.scrimAlpha = g.scrimTarget;
+                KillTimer(hwnd, TIMER_SCRIM);
+                SetLayeredWindowAttributes(hwnd, 0, g.scrimAlpha, LWA_ALPHA);
+                if (g.scrimAlpha == 0) ScrimSync();
+            } else {
+                int a = (int)g.scrimFrom + (int)((long long)(g.scrimTarget - g.scrimFrom) * (long long)dt / (long long)g.scrimDur);
+                g.scrimAlpha = (BYTE)std::clamp(a, 0, (int)SCRIM_ALPHA);
+                SetLayeredWindowAttributes(hwnd, 0, g.scrimAlpha, LWA_ALPHA);
+            }
+            return 0;
+        }
+        break;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -874,8 +895,24 @@ static LRESULT CALLBACK ScrimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 static void ScrimSync() {
     if (!g.hwnd) return;
     const bool want = g.scrimOn && g.chrome && !g.fullscreen;
+    const bool reduced = SystemReducedMotion();
     if (!want) {
-        if (g.scrim) ShowWindow(g.scrim, SW_HIDE);
+        if (!g.scrim) return;
+        if (reduced || g.scrimAlpha == 0) {
+            KillTimer(g.scrim, TIMER_SCRIM);
+            g.scrimAlpha = g.scrimTarget = 0;
+            SetLayeredWindowAttributes(g.scrim, 0, 0, LWA_ALPHA);
+            ShowWindow(g.scrim, SW_HIDE);
+            return;
+        }
+        if (g.scrimTarget != 0) {
+            g.scrimFrom = g.scrimAlpha;
+            g.scrimTarget = 0;
+            g.scrimStart = GetTickCount64();
+            g.scrimDur = (UINT)((100ULL * g.scrimAlpha) / SCRIM_ALPHA);
+            if (g.scrimDur < 1) g.scrimDur = 1;
+            SetTimer(g.scrim, TIMER_SCRIM, 16, nullptr);
+        }
         return;
     }
     HWND cw = g.chrome->GetHost()->GetWindowHandle();
@@ -895,7 +932,24 @@ static void ScrimSync() {
         g.scrim = CreateWindowExW(WS_EX_LAYERED, L"NeonNetScrim", L"", WS_CHILD, 0, 0, 0, 0, g.hwnd, nullptr,
                                   GetModuleHandleW(nullptr), nullptr);
         if (!g.scrim) return;
+        g.scrimAlpha = g.scrimTarget = 0;
+        SetLayeredWindowAttributes(g.scrim, 0, 0, LWA_ALPHA);
+    }
+    if (reduced) {
+        KillTimer(g.scrim, TIMER_SCRIM);
+        g.scrimAlpha = g.scrimTarget = SCRIM_ALPHA;
         SetLayeredWindowAttributes(g.scrim, 0, SCRIM_ALPHA, LWA_ALPHA);
+    } else if (g.scrimTarget != SCRIM_ALPHA) {
+        g.scrimFrom = g.scrimAlpha;
+        g.scrimTarget = SCRIM_ALPHA;
+        if (g.scrimAlpha == SCRIM_ALPHA) {
+            KillTimer(g.scrim, TIMER_SCRIM);
+        } else {
+            g.scrimStart = GetTickCount64();
+            g.scrimDur = (UINT)((120ULL * (SCRIM_ALPHA - g.scrimAlpha)) / SCRIM_ALPHA);
+            if (g.scrimDur < 1) g.scrimDur = 1;
+            SetTimer(g.scrim, TIMER_SCRIM, 16, nullptr);
+        }
     }
     RECT rc; GetClientRect(g.hwnd, &rc);
     // the toolbar window goes to the top, the dark layer right under it

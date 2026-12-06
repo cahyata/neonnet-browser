@@ -330,8 +330,9 @@ body.find #find{display:flex}
 
 /* command palette */
 /* dims the toolbar's own rows; the host dims the page the same amount with a window of its own (SCRIM_ALPHA in main.cpp) */
-#palDim{position:fixed;inset:0;z-index:23;display:none;background:rgba(0,0,0,.55)}
-#palDim.on{display:block}
+#palDim{position:fixed;inset:0;z-index:23;background:rgba(0,0,0,.55);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .1s linear,visibility 0s linear .1s}
+#palDim.on{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .12s linear,visibility 0s}
+@media (prefers-reduced-motion:reduce){#palDim,#palDim.on{transition:none}}
 #pal{position:absolute;z-index:24;display:none;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);
   box-shadow:0 16px 36px var(--shadow);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
 #pal.on{display:block}
