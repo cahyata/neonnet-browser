@@ -83,6 +83,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - The download rules and the fast download live in one module (`src/downloads.cpp`), tested against a stand-in server.
 - Passwords, proxy profiles, search engines, the new tab page's note and links, and site permissions each have a module of their own, and every saved file is read and written by one (`src/files.cpp`).
 
+### Improvements
+- **Command palette** now also finds find next and previous, and the Settings sections for extensions, developer tools and accessibility, language, and social dock.
+
 ## [1.11.1] - 2026-11-28
 
 ### Security
