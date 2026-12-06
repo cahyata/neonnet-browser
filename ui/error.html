@@ -1,0 +1,53 @@
+<!doctype html>
+<!--
+  Copyright (c) 2026 cahyata
+  SPDX-License-Identifier: MIT
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SIGNAL LOST</title>
+<style>
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px "Cascadia Mono",Consolas,monospace}
+body{display:flex;align-items:center;justify-content:center}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}
+html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)}
+.b{border:1px solid var(--accent-primary);padding:28px 34px;max-width:640px;background:var(--surface-inset);
+  clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
+h1{margin:0 0 6px;font:italic 900 40px Impact,"Arial Black",sans-serif;letter-spacing:3px;color:var(--accent-secondary);text-shadow:3px 3px 0 var(--accent-primary)}
+.y{color:var(--highlight)}
+.u{color:var(--text-muted);word-break:break-all;margin:14px 0 22px}
+button{font:bold 14px "Cascadia Mono",Consolas,monospace;background:var(--accent-primary);color:var(--surface);border:0;padding:9px 22px;cursor:pointer}
+button:hover,button:focus{background:var(--accent-secondary);outline:0}
+</style>
+</head>
+<body>
+<main class="b">
+  <h1>SIGNAL LOST</h1>
+  <div class="y" id="why"></div>
+  <div class="u" id="u"></div>
+  <button id="r" autofocus>RETRY</button>
+</main>
+<script>
+// The address and the error code come from the page's own address, which anyone can write: the address
+// is only shown, and RETRY opens it only when it is a web, file or ftp address.
+const q = new URLSearchParams(location.search);
+const code = parseInt(q.get('code') || '0', 10);
+const target = q.get('url') || '';
+const WHY = {
+  '-105': 'HOST NOT FOUND - check the address', '-137': 'HOST NOT FOUND - check the address',
+  '-106': 'NO NETWORK - you appear to be offline',
+  '-7': 'TIMEOUT - the server took too long', '-118': 'TIMEOUT - the server took too long',
+  '-102': 'CONNECTION REFUSED - server unreachable', '-109': 'CONNECTION REFUSED - server unreachable',
+  '-101': 'CONNECTION RESET',
+  '-21': 'NETWORK CHANGED - try again'
+};
+const why = WHY[String(code)] || (code <= -200 && code > -300 ? 'INSECURE CONNECTION - certificate rejected' : 'SIGNAL INTERRUPTED (code ' + code + ')');
+document.getElementById('why').textContent = '> ' + why;
+document.getElementById('u').textContent = target;
+const r = document.getElementById('r');
+if (/^(https?|ftp|file):\/\//i.test(target)) r.onclick = () => { location.href = target; };
+else r.hidden = true;
+</script>
+</body>
+</html>

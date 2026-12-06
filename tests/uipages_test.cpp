@@ -96,7 +96,7 @@ static void EveryUiPageIsEmbedded() {
 // The table's paths: each is served, the aliases agree, and paths that are not pages give 0.
 static void PagesAndAliases() {
     const wchar_t* paths[] = { L"chrome.html", L"newtab.html", L"", L"history.html", L"bookmarks.html", L"downloads.html",
-                               L"settings.html", L"performance.html", L"warning.html", L"passwords.html",
+                               L"settings.html", L"performance.html", L"warning.html", L"error.html", L"passwords.html",
                                L"permissions.html", L"extensions.html", L"userscripts.html" };
     for (const wchar_t* path : paths) {
         const int id = uipages::ResourceFor(path);

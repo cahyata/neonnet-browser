@@ -26,6 +26,7 @@ const Page kPages[] = {
     { L"settings.html",    IDR_SETTINGS },
     { L"performance.html", IDR_PERFORMANCE },
     { L"warning.html",     IDR_WARNING },
+    { L"error.html",       IDR_ERROR },
     { L"passwords.html",   IDR_PASSWORDS },
     { L"permissions.html", IDR_PERMISSIONS },
     { L"extensions.html",  IDR_EXTENSIONS },

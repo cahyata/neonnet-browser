@@ -462,20 +462,6 @@ static std::wstring JsonStr(const std::wstring& s) {
     return o + L"\"";
 }
 
-static std::wstring HtmlEsc(const std::wstring& s) {
-    std::wstring o;
-    for (wchar_t c : s) {
-        switch (c) {
-        case L'&': o += L"&amp;"; break;
-        case L'<': o += L"&lt;"; break;
-        case L'>': o += L"&gt;"; break;
-        case L'"': o += L"&quot;"; break;
-        case L'\'': o += L"&#39;"; break;
-        default: o += c;
-        }
-    }
-    return o;
-}
 
 static std::string Utf8(const std::wstring& w) {
     if (w.empty()) return {};
@@ -1191,20 +1177,6 @@ static void RunUserscripts(CefRefPtr<CefBrowser> b, CefRefPtr<CefFrame> frame, u
     }
 }
 
-static std::wstring ErrorText(int code) {
-    switch (code) {
-    case -105: case -137: return L"HOST NOT FOUND - check the address";
-    case -106: return L"NO NETWORK - you appear to be offline";
-    case -7: case -118: return L"TIMEOUT - the server took too long";
-    case -102: case -109: return L"CONNECTION REFUSED - server unreachable";
-    case -101: return L"CONNECTION RESET";
-    case -21: return L"NETWORK CHANGED - try again";
-    default:
-        if (code <= -200 && code > -300) return L"INSECURE CONNECTION - certificate rejected";
-        return L"SIGNAL INTERRUPTED (code " + std::to_wstring(code) + L")";
-    }
-}
-
 static bool IsCertError(int code) { return code <= -200 && code >= -219; }
 
 // ---------------------------------------------------------------------------
@@ -1606,35 +1578,12 @@ static std::wstring WarningPageUrl(const wchar_t* kind, const std::wstring& url,
            L"&url=" + CefURIEncode(url, false).ToWString();
 }
 
+// The SIGNAL LOST page for a load that failed or a renderer that died: a NeonNet page like the warning
+// page, so it takes the theme, tokens and scanline rule from the same place. "url" is the address
+// that failed, "code" the Chromium error.
 static std::wstring ErrorPageUrl(const std::wstring& url, int code) {
-    bool light = On(Setting::LightMode);
-    std::wstring h =
-        std::wstring(L"<!doctype html><html lang='") + (Indonesian() ? L"id" : L"en") +
-        L"'><head><meta charset='utf-8'><title>SIGNAL LOST</title><style>"
-        L"html,body{margin:0;height:100%;background:" + std::wstring(light ? L"#f4f2fa" : L"#12062c") +
-        L";color:" + std::wstring(light ? L"#1a1033" : L"#e8d8ff") + L";font:14px 'Cascadia Mono',Consolas,monospace}"
-        L"body{display:flex;align-items:center;justify-content:center}"
-        L".b{border:1px solid " + std::wstring(light ? L"#b7216c" : L"#ff2e97") + L";padding:28px 34px;max-width:640px;background:" +
-        std::wstring(light ? L"#ffffff" : L"#0a0420") +
-        L";clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}"
-        L"h1{margin:0 0 6px;font:italic 900 40px Impact,sans-serif;letter-spacing:3px;color:" +
-        std::wstring(light ? L"#006d7a" : L"#00e5ff") + L";text-shadow:3px 3px 0 " + std::wstring(light ? L"#b7216c" : L"#ff2e97") + L"}"
-        L".y{color:" + std::wstring(light ? L"#92400e" : L"#ffd600") + L"}.u{color:" +
-        std::wstring(light ? L"#63558a" : L"#8a6fc0") + L";word-break:break-all;margin:14px 0 22px}"
-        L"button{font:bold 14px 'Cascadia Mono',Consolas,monospace;background:" + std::wstring(light ? L"#b7216c" : L"#ff2e97") +
-        L";color:" + std::wstring(light ? L"#ffffff" : L"#12062c") + L";border:0;padding:9px 22px;cursor:pointer}"
-        L"button:hover{background:" + std::wstring(light ? L"#006d7a" : L"#00e5ff") + L"}" +
-        std::wstring(pageeffects::ScanlinesOn(PageEffectsNow())
-            ? L"body::after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}"
-            : L"") +
-        L"</style></head><body><div class='b'><h1>SIGNAL LOST</h1><div class='y'>&gt; ";
-    h += HtmlEsc(ErrorText(code));
-    h += L"</div><div class='u' id='u' data-url=\"" + HtmlEsc(url) + L"\">" + HtmlEsc(url) + L"</div>";
-    h += L"<button id='r'>RETRY</button></div><script>"
-         L"document.getElementById('r').onclick=()=>{location.href=document.getElementById('u').dataset.url};"
-         L"</script></body></html>";
-    std::string utf8 = Utf8(h);
-    return L"data:text/html;charset=utf-8;base64," + CefBase64Encode(utf8.data(), utf8.size()).ToWString();
+    return std::wstring(L"https://neonnet.ui/error.html?code=") + std::to_wstring(code) +
+           L"&url=" + CefURIEncode(url, false).ToWString();
 }
 
 // ---------------------------------------------------------------------------

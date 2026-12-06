@@ -521,7 +521,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 | New tab | `CreateTab()` opens a `Tab` in the strip, then calls `CefBrowserHost::CreateBrowserSync` with `SetAsChild(main window, ContentRect)`. `OnAfterCreated` matches the browser to the tab through `g.creatingTab`. |
 | Popup (`window.open`, `target=_blank`) | `OnBeforePopup` opens a `Tab` in the strip and allows the popup as a child window in the content area. `window.opener` keeps working, so OAuth sign-ins work. The popup browser is matched through the `g.pendingPopups` queue. A popup that is aborted is taken out again (`Strip::Withdraw()`). |
 | Title, URL, loading, back/forward | `OnTitleChange`, `OnAddressChange`, `OnLoadingStateChange` → `SendState()` |
-| Load failure | `OnLoadError` (except `ERR_ABORTED`) loads the "SIGNAL LOST" page as a `data:` URL. The failed URL is kept in `errorUrl`, so the address bar keeps showing it and reload retries it. |
+| Load failure | `OnLoadError` (except `ERR_ABORTED`) loads the "SIGNAL LOST" page, `https://neonnet.ui/error.html?code=<n>&url=<failed address>`, a NeonNet page like `warning.html` (so it takes the tokens, the theme and the scanline rule from the scheme handler; its RETRY opens only an http, https, ftp or file address). The failed URL is kept in `errorUrl`, so the address bar keeps showing it and reload retries it. |
 | Renderer crash | `OnRenderProcessTerminated` shows the same page |
 | Closing a tab | `CloseTab()` calls `CloseBrowser(false)` first so `onbeforeunload` can keep the tab if the user chooses Stay; `OnBeforeClose()` then clears `t->browser` and calls `CloseTab()` to remove the tab from the strip |
 | The page calls `window.close()` | `OnBeforeClose` removes the tab |

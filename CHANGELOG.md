@@ -35,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Advertising and tracking requests were not blocked on the first web page opened from the new tab page.
 - Opening a new tab while **Split View** was active kept **Split View** on screen, hiding the new tab.
 - Choosing **Stay** on a page's "Leave this site?" prompt when closing a tab removed the tab from the strip while leaving the page alive and hidden.
+- The "SIGNAL LOST" page kept the default pink and cyan when you chose another accent colour, because it was drawn with colours of its own. It is now a NeonNet page like the warning page and follows the theme.
 
 ## [1.11.2] - 2026-11-29
 
