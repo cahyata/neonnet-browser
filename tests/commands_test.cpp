@@ -47,7 +47,7 @@ struct Default { Id id; int mods; int key; const wchar_t* text; };
 const Default kDefaults[] = {
     { Id::NewTab, C, 'T', L"Ctrl+T" }, { Id::CloseTab, C, 'W', L"Ctrl+W" }, { Id::Reopen, C | S, 'T', L"Ctrl+Shift+T" },
     { Id::NextTab, C, VK_TAB, L"Ctrl+Tab" }, { Id::PrevTab, C | S, VK_TAB, L"Ctrl+Shift+Tab" }, { Id::SplitView, C | A, 'S', L"Ctrl+Alt+S" },
-    { Id::Palette, C | S, 'P', L"Ctrl+Shift+P" }, { Id::FocusAddress, C, 'L', L"Ctrl+L" }, { Id::Reload, C, 'R', L"Ctrl+R" },
+    { Id::Palette, C, 'K', L"Ctrl+K" }, { Id::FocusAddress, C, 'L', L"Ctrl+L" }, { Id::Reload, C, 'R', L"Ctrl+R" },
     { Id::Back, A, VK_LEFT, L"Alt+Left" }, { Id::Forward, A, VK_RIGHT, L"Alt+Right" }, { Id::Home, A, VK_HOME, L"Alt+Home" },
     { Id::Find, C, 'F', L"Ctrl+F" }, { Id::FindNext, 0, VK_F3, L"F3" }, { Id::FindPrev, S, VK_F3, L"Shift+F3" },
     { Id::Bookmark, C, 'D', L"Ctrl+D" }, { Id::Bookmarks, C | S, 'O', L"Ctrl+Shift+O" }, { Id::BookmarksBar, C | S, 'B', L"Ctrl+Shift+B" },

@@ -99,7 +99,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 
 | Keys | Action |
 |---|---|
-| Ctrl+Shift+P | Command palette (`@` tabs across workspaces, `>` commands) |
+| Ctrl+K | Command palette (`@` tabs across workspaces, `>` commands) |
 | Ctrl+Alt+S | Toggle Split View (2 tabs side-by-side) |
 | Ctrl+Alt+R | Toggle Reader Mode (clean article view) |
 | Ctrl+Alt+W | Toggle Social Dock (WhatsApp, Instagram, Discord) |

@@ -30,7 +30,7 @@ NeonNet is a native Win32 browser built on the [Chromium Embedded Framework](htt
 - **Workspaces** to group tabs, with pinning, drag to reorder, muting, duplicating, reopening closed tabs and session restore.
 - **Side tabs** for a vertical tab strip on the left, with the toolbar moved into the window title bar.
 - **Split View** for two tabs side by side, and a **Social Dock** for WhatsApp, Instagram and Discord.
-- **Command Palette** (`Ctrl+Shift+P`) to search open tabs, bookmarks, history and browser commands.
+- **Command Palette** (`Ctrl+K`) to search open tabs, bookmarks, history and browser commands.
 - **Address bar** with local suggestions from bookmarks and history, and custom search engines.
 - **Reader Mode** with four themes and adjustable fonts.
 - **Bookmarks** with folders, a bookmarks bar and HTML import/export, plus history and find in page.
@@ -85,7 +85,7 @@ You need Windows 10 version 1803 or newer (64-bit), or Windows 11, and about 450
 
 | Keys | Action |
 |---|---|
-| `Ctrl+Shift+P` | Command Palette |
+| `Ctrl+K` | Command Palette |
 | `Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T` | New, close and reopen tab |
 | `Ctrl+Shift+N` | Incognito window |
 | `Ctrl+Alt+S` | Split View |

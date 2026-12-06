@@ -2811,6 +2811,14 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         }
         bool ctrl = (e.modifiers & EVENTFLAG_CONTROL_DOWN) != 0, shift = (e.modifiers & EVENTFLAG_SHIFT_DOWN) != 0;
         bool alt = (e.modifiers & EVENTFLAG_ALT_DOWN) != 0, repeat = (e.modifiers & EVENTFLAG_IS_REPEAT) != 0;
+        // Ctrl+K is the palette, except on the list pages (history, downloads ...), where it goes to their search box;
+        // Ctrl+Shift+K still opens the palette there
+        if (ctrl && !shift && !alt && e.windows_key_code == 'K' && browser && browser->GetMainFrame()) {
+            const std::wstring u = browser->GetMainFrame()->GetURL().ToWString();
+            for (const wchar_t* page : { HISTORY_PAGE, BOOKMARKS_PAGE, DOWNLOADS_PAGE, PASSWORDS_PAGE, SETTINGS_PAGE, EXTENSIONS_PAGE,
+                                         L"https://neonnet.ui/permissions.html" })
+                if (u.rfind(page, 0) == 0) return false;
+        }
         return HandleShortcutKey(ctrl, shift, alt, repeat, e.windows_key_code);
     }
 

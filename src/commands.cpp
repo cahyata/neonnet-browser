@@ -41,7 +41,7 @@ constexpr Command kCommands[] = {
     { Id::SplitSwap,     "splitswap",     L"Swap Split View Panes",   L"Tabs",       L"",               Once },
     { Id::ToggleSideTabs, "sidetabs",     L"Toggle side tabs",        L"Tabs",       L"",               Once },
     { Id::ToggleSideTabsCollapsed, "sidecollapse", L"Collapse or expand the side tab strip", L"Tabs", L"", Once },
-    { Id::Palette,       "palette",       L"Command palette",         L"Navigation", L"Ctrl+Shift+P",   Once | InTools },
+    { Id::Palette,       "palette",       L"Command palette",         L"Navigation", L"Ctrl+K",         Once | InTools },
     { Id::FocusAddress,  "focusurl",      L"Focus address bar",       L"Navigation", L"Ctrl+L",         0 },
     { Id::Reload,        "reload",        L"Reload page",             L"Navigation", L"Ctrl+R",         0 },
     { Id::Back,          "back",          L"Back",                    L"Navigation", L"Alt+Left",       0 },
@@ -376,7 +376,7 @@ bool Reset(std::string_view name, std::string& error) {
 
 Action OnKey(Where where, bool ctrl, bool shift, bool alt, bool repeat, int key) {
     const Command* user = Match(ctrl, shift, alt, key);
-    const bool paletteKey = ctrl && shift && !alt && key == 'K';   // a second way to the command palette
+    const bool paletteKey = ctrl && shift && !alt && key == 'K';   // a second way to the command palette, kept for the pages that use Ctrl+K themselves
 
     if (where == Where::DevTools) {
         if (repeat) return {};
