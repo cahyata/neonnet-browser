@@ -4,6 +4,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+### Improvements
+- **Command palette** now finds every command that has a shortcut: next and previous tab, back, forward, reload, home, focus address bar, and find next or previous. It also reaches the remaining Settings sections: default browser, extensions, developer tools and accessibility, reader defaults, language, performance and battery, social dock, and updates.
+
 ## [1.11.1] - 2026-11-28
 
 ### Security
