@@ -15,7 +15,7 @@ namespace {
 // have no object of their own, so clients ask this object about them by id.
 class MenuAccessible final : public IAccessible {
 public:
-    MenuAccessible(std::shared_ptr<MenuAccLink> link, IAccessible* std_) : link_(std::move(link)), std_(std_) {}
+    MenuAccessible(std::shared_ptr<MenuAccLink> link, IAccessible* proxy) : link_(std::move(link)), std_(proxy) {}
     ~MenuAccessible() { if (std_) std_->Release(); }
 
     // IUnknown

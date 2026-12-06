@@ -3,7 +3,7 @@
 
 # Generates ui/tokens.css and src/tokens.h from design/tokens.json.
 # Usage: powershell -ExecutionPolicy Bypass -File tools\gen_tokens.ps1
-# build.ps1 runs this first, so ui/tokens.css is always in step with design/tokens.json.
+# build.ps1 runs this first, so ui/tokens.css and src/tokens.h are always in step with design/tokens.json.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $t = Get-Content (Join-Path $root 'design\tokens.json') -Raw -Encoding UTF8 | ConvertFrom-Json

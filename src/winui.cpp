@@ -19,10 +19,6 @@ namespace winui {
 namespace {
 
 // Colours of the painted sections; the live theme comes in through Env::theme.
-const COLORREF C_MENU_BG = RGB(0x0a, 0x04, 0x20);
-const COLORREF C_TEXT = RGB(0xe8, 0xd8, 0xff);
-const COLORREF C_DIM = RGB(0x4d, 0x3a, 0x73);
-const COLORREF C_SEP = RGB(0x5c, 0x1c, 0x5e);
 const int MENU_CUT_DIP = 10;
 ULONGLONG s_menuClosedAt = 0;
 
@@ -47,6 +43,7 @@ struct MenuState : MenuAccSource {
     int headerH = 0, itemBottom = 0;   // window coordinates of the item area
     int scroll = 0, maxScroll = 0;     // scroll is in pixels, 0 while the whole menu fits
     int wheelAcc = 0;                  // partial mouse-wheel delta, carried to the next notch
+    int rowH = 0;                      // height of a command row, the step of one wheel notch
 
     // Screen readers: the window, what it tells them, and the highlight they were last told about.
     HWND hwnd = nullptr;
@@ -102,7 +99,10 @@ void MenuState::AccSelect(int i) {
     if (i < 0 || i >= (int)items.size() || !items[i].cmd || items[i].disabled) return;
     hot = i;
     EnsureVisible(*this, i);
-    if (hwnd) InvalidateRect(hwnd, nullptr, FALSE);
+    if (hwnd) {
+        InvalidateRect(hwnd, nullptr, FALSE);
+        if (acc && notifiedHot != hot) { notifiedHot = hot; NotifyWinEvent(EVENT_OBJECT_FOCUS, hwnd, OBJID_CLIENT, hot + 1); }
+    }
 }
 
 // How many rows fit in the item area now: the step for Page Up / Page Down.
@@ -316,14 +316,14 @@ LRESULT CALLBACK MenuProcInner(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (!notch) return 0;
         st->wheelAcc -= notch * WHEEL_DELTA;
         if (st->maxScroll <= 0) return 0;
-        const int rowH = std::max(1, Sc(*st->env, 24));
-        int scroll = std::clamp(st->scroll - notch * 3 * rowH, 0, st->maxScroll);
+        int scroll = std::clamp(st->scroll - notch * 3 * std::max(1, st->rowH), 0, st->maxScroll);
         if (scroll != st->scroll) {
             st->scroll = scroll;
             // the row under the pointer is a different one now
             POINT p{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
             ScreenToClient(hwnd, &p);
-            st->hot = MenuHit(*st, p);
+            // a pointer outside the rows (the keyboard is in use) leaves the highlight alone
+            if (p.y >= st->headerH && p.y < st->itemBottom) st->hot = MenuHit(*st, p);
             InvalidateRect(hwnd, nullptr, FALSE);
         }
         return 0;
@@ -363,7 +363,7 @@ LRESULT CALLBACK MenuProcInner(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SYSKEYDOWN:
-        if (st && (wp == VK_MENU || wp == VK_F10)) st->done = true;
+        if (st && (wp == VK_MENU || wp == VK_F10 || wp == VK_F4)) st->done = true;   // Alt+F4 closes the menu, other Alt+key are ignored
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE && st) st->done = true;   // clicked somewhere else
@@ -633,9 +633,10 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
     SelectObject(dc, of);
     ReleaseDC(env.owner, dc);
     int w = MenuTextLeft(env, st) + textW + Sc(env, 28) + keysW + Sc(env, 12);
+    st.rowH = Sc(env, 24);
     int y = Sc(env, 26);
     for (auto& it : st.items) {
-        int rh = it.cmd ? Sc(env, 24) : Sc(env, 7);
+        int rh = it.cmd ? st.rowH : Sc(env, 7);
         st.rows.push_back({ 0, y, w, y + rh });
         y += rh;
     }
