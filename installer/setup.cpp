@@ -23,7 +23,6 @@
 static const COLORREF C_BG = RGB(0x12, 0x06, 0x2c), C_BG2 = RGB(0x0a, 0x04, 0x20);
 static const COLORREF C_PINK = RGB(0xff, 0x2e, 0x97), C_CYAN = RGB(0x00, 0xe5, 0xff);
 static const COLORREF C_YELLOW = RGB(0xff, 0xd6, 0x00), C_MUTED = RGB(0x8a, 0x6f, 0xc0), C_TEXT = RGB(0xe8, 0xd8, 0xff);
-static const wchar_t* UNINSTALL_KEY = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\NeonNet";
 static const wchar_t* SHORTCUT = L"NeonNet.lnk";
 static const UINT WM_DONE = WM_APP + 1;
 
