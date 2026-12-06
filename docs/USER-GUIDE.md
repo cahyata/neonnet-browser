@@ -234,7 +234,7 @@ A **user name and password** in a profile are sent to an HTTP or HTTPS proxy ser
 
 - **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Theme: Switch to Light / Dark Mode** in the command palette, switches between Dark Synthwave and Light Cyber Paper. The `SIGNAL LOST` error page and warning pages follow your chosen theme and accent too.
 - **Accent:** pick a neon preset or your own two colours in the same section.
-- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads (including the toolbar popover), passwords, permissions, extensions and settings pages and the new tab page are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs, the performance panel, warning pages, shortcut names and most error messages are in English.
+- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads (including the toolbar popover), passwords, permissions, extensions, settings, new tab and error pages are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs (including the crash alert), the performance panel, warning pages, shortcut names and most error messages are in English.
 
 ## Accessibility
 
@@ -350,6 +350,7 @@ Toggle **Scanlines** in the `≡` menu or **Settings > LOOK** for a thin CRT lin
 ## Downloads
 
 By default, NeonNet uses **Turbo Multi-Connection Downloads** (up to `4`, `8`, or `16` parallel `HTTP 206` byte-range connections with dynamic segment splitting) and automatically organizes files into categorized subfolders inside `Downloads\NeonNet Download` (`Compressed`, `Programs`, `Video`, `Music`, `Documents`, `Images`, and `General`). You can customize connection count, subfolder grouping, or enable **Ask where to save each file** in **Settings > FILES & APPEARANCE**.
+| **Diagnostic log** | Off by default. When on, the browser engine's warnings and errors go to `%LOCALAPPDATA%\NeonNet\debug.log` (`debug.prev.log` when rotated at 1 MB). It applies after you restart NeonNet, or for one run with `NeonNet.exe --neonnet-log`. Addresses can appear in it, and an incognito window never writes it. Crashes always go to `crash.log`, whatever this says. |
 
 Click the `⬇` button on the toolbar for a quick **Recent Downloads** popover with live segmented progress bars (sharing the same status labels, sizes, buttons, and language as the full page), or press Ctrl+J (`neonnet://downloads`) for the full Downloads manager with category filter pills (`ALL`, `COMPRESSED`, `PROGRAMS`, `VIDEO`, `MUSIC`, `DOCUMENTS`, `IMAGES`, `GENERAL`) and **OPEN DOWNLOAD FOLDER**:
 
@@ -399,7 +400,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 | Proxy profiles (passwords encrypted), search engines, new tab note and speed dial, site permissions, shortcuts, workspaces | `%LOCALAPPDATA%\NeonNet\proxies.dat`, `engines.dat`, `newtab.dat`, `sitepermissions.txt`, `keybindings.dat` and `workspaces.txt` |
 | Tabs of the last session | `%LOCALAPPDATA%\NeonNet\session.txt` |
 | History, bookmarks and downloads list | `%LOCALAPPDATA%\NeonNet\history.txt`, `bookmarks.txt` and `downloads.txt` (plain UTF-8 text) |
-| Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated) |
+| Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated); `crash.pending` triggers the startup crash alert on the next normal start (offering **Report problem** with a pre-filled GitHub issue without your log, paths or visited addresses, **Open crash log**, or **Close**) and is removed once read. On a tab crash, the error page offers **RELOAD** and **REPORT PROBLEM**. |
 | Diagnostic log (only with **Diagnostic log** on or `--neonnet-log`) | `%LOCALAPPDATA%\NeonNet\debug.log` (and `debug.prev.log` when rotated) |
 | Userscripts (Extensions) | `%LOCALAPPDATA%\NeonNet\userscripts\` (`index.txt` and `<id>.user.js`) |
 | Downloaded updates (deleted after installing) | `%LOCALAPPDATA%\NeonNet\Updates` |
@@ -412,6 +413,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 - A file it cannot fully understand is copied to the same name with `.bad` at the end (`.bad2` and so on) before NeonNet writes a new one. To go back, close NeonNet and put the copy in place of the file.
 - Saved passwords and proxy profiles that Windows cannot decrypt (after moving the profile to another Windows account, for example) are not listed, but stay in the file. **DELETE ALL SAVED PASSWORDS** on the passwords page, shown when at least one password is listed, also removes the passwords among them.
 
+| Diagnostic log (only with **Diagnostic log** on or `--neonnet-log`) | `%LOCALAPPDATA%\NeonNet\debug.log` (and `debug.prev.log` when rotated) |
 Session cookies (cookies without an expiry date) are cleared when NeonNet closes, as in Chrome's default setup. Normal sign-in cookies are kept.
 
 ## Uninstalling

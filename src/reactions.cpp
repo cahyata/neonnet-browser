@@ -141,6 +141,10 @@ Plan For(const Change& change) {
         plan.layout = true;
         plan.state = true;
         break;
+    case settings::Id::DiagLog:
+        // the engine opens its log file while it starts, so the change waits for the next start
+        plan.notice = change.on ? L"DIAGNOSTIC LOG ON - APPLIES AFTER RESTART" : L"DIAGNOSTIC LOG OFF - APPLIES AFTER RESTART";
+        break;
     default: break;   // read when it is needed
     }
     return plan;

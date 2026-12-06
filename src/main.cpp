@@ -113,6 +113,7 @@
 #include "perf.h"
 #include "perfpanel.h"
 #include "crash.h"
+#include "crashreport.h"
 #include "userscripts.h"
 #include "winui.h"
 #include "browserreg.h"
@@ -169,6 +170,7 @@ static const UINT WM_APP_CLEARSITES = WM_APP + 11;  // lParam = new CookieVisit 
 static const UINT WM_APP_PROXY = WM_APP + 14;       // apply proxy & WebRTC prefs after /api/proxy/* changes
 static const UINT WM_APP_ANIM = WM_APP + 17;      // a screen refresh passed while the dock or the panel slides open
 static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection download progress, completion or save prompt
+static const UINT WM_APP_CRASHREPORT = WM_APP + 18; // check crash.pending after startup and offer to report
 
 static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_NOTICE = 4, TIMER_SAVE = 5,
                       TIMER_ALERT = 6, TIMER_TEMP = 7, TIMER_PERF = 8, TIMER_TRIM = 9, TIMER_AUDIO = 10,
@@ -1532,13 +1534,35 @@ static void InsertDownloadScript(std::string& page) {
     page.replace(at, sizeof(MARK) - 1, tag);
 }
 
+static std::string ChromiumVersionString() {
+    return std::to_string(cef_version_info(4)) + "." + std::to_string(cef_version_info(5)) + "." +
+           std::to_string(cef_version_info(6)) + "." + std::to_string(cef_version_info(7));
+}
+
+static std::string WindowsVersionString() {
+    DWORD osMaj = 0, osMin = 0, osBld = 0;
+    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
+        typedef LONG(WINAPI* FnRtlGetVersion)(PRTL_OSVERSIONINFOW);
+        if (auto fn = (FnRtlGetVersion)GetProcAddress(ntdll, "RtlGetVersion")) {
+            RTL_OSVERSIONINFOW vi{ sizeof(vi) };
+            if (fn(&vi) == 0) { osMaj = vi.dwMajorVersion; osMin = vi.dwMinorVersion; osBld = vi.dwBuildNumber; }
+        }
+    }
+    return std::to_string(osMaj) + "." + std::to_string(osMin) + "." + std::to_string(osBld);
+}
+
 static std::string ThemeStyleTag() {
+    static const std::string appInfo =
+        "<script>window.__nnVersion=" + JsonUtf8(APP_VERSION) +
+        ";window.__nnChromium=" + JsonUtf8(Wide(ChromiumVersionString())) +
+        ";window.__nnRepo=" + JsonUtf8(UPDATE_REPO) + ";</script>";
     return "<style id=\"nn-accent\">" + ThemeRuleCss() + "</style><script>" + std::string(NN_A11Y_JS) + "</script>" +
            (On(Setting::LightMode) ? "<script>document.documentElement.classList.add('light');</script>" : "") +
            (On(Setting::HighContrast) ? "<script>document.documentElement.classList.add('hc');</script>" : "") +
            // The page language also goes on <html lang>, so a screen reader pronounces the page in the right language.
            (Indonesian() ? "<script>window.__nnLang='id';document.documentElement.lang='id';</script>"
-                                 : "<script>window.__nnLang='en';document.documentElement.lang='en';</script>");
+                                 : "<script>window.__nnLang='en';document.documentElement.lang='en';</script>") +
+           appInfo;
 }
 
 static std::wstring ThemeStateJson() {
@@ -1686,8 +1710,9 @@ static std::wstring WarningPageUrl(const wchar_t* kind, const std::wstring& url,
 // The SIGNAL LOST page for a load that failed or a renderer that died: a NeonNet page like the warning
 // page, so it takes the theme, tokens and scanline rule from the same place. "url" is the address
 // that failed, "code" the Chromium error.
-static std::wstring ErrorPageUrl(const std::wstring& url, int code) {
+static std::wstring ErrorPageUrl(const std::wstring& url, int code, bool crashed = false) {
     return std::wstring(L"https://neonnet.ui/error.html?code=") + std::to_wstring(code) +
+           (crashed ? L"&crash=1" : L"") +
            L"&url=" + CefURIEncode(url, false).ToWString();
 }
 
@@ -3397,7 +3422,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
             std::wstring url = DisplayUrl(t);
             t->errorUrl = url;
             t->errorPending = true;
-            browser->GetMainFrame()->LoadURL(ErrorPageUrl(url, error_code ? error_code : -1));
+            browser->GetMainFrame()->LoadURL(ErrorPageUrl(url, error_code ? error_code : -1, true));
         }
     }
 
@@ -6712,6 +6737,41 @@ static void BeginClose() {
     MaybeFinishClose();
 }
 
+static void CheckPendingCrash() {
+    if (g.closing || g.incognito) return;
+    const std::wstring dir = DataFolder();
+    const std::wstring pendingPath = crash::PendingPath(dir);
+    HANDLE f = CreateFileW(pendingPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    char buf[4096]{};
+    DWORD rd = 0;
+    ReadFile(f, buf, sizeof(buf) - 1, &rd, nullptr);
+    CloseHandle(f);
+    DeleteFileW(pendingPath.c_str());
+
+    crashreport::Pending p;
+    if (!crashreport::ParsePending(std::string(buf, rd), p)) return;
+
+    DlgState st;
+    st.title = L"NEONNET CLOSED UNEXPECTEDLY";
+    st.message = L"NeonNet closed unexpectedly last time.\n\n"
+                 L"Error code: " + Wide(p.code) + L"\n"
+                 L"Location: " + Wide(p.where);
+    if (!p.time.empty()) st.message += L"\nTime: " + Wide(p.time);
+    st.message += L"\n\nDetails were saved to crash.log. Report problem opens a pre-filled GitHub issue without your crash log, paths or visited addresses - open crash.log if you want to paste an entry yourself.";
+    st.buttons = { { L"REPORT PROBLEM", 1 }, { L"OPEN CRASH LOG", 2 }, { L"CLOSE", 0 } };
+    st.defId = 1;
+    st.cancelId = 0;
+    const int res = winui::RunDialog(UiEnv(), st);
+    if (g.closing) return;
+    if (res == 1) {
+        const std::string url = crashreport::IssueUrl(Utf8(UPDATE_REPO), Utf8(APP_VERSION), ChromiumVersionString(), WindowsVersionString(), p);
+        CreateTab(Wide(url), true);
+    } else if (res == 2) {
+        ShellExecuteW(g.hwnd, L"open", crash::LogPath(dir).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    }
+}
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_NCCALCSIZE:
@@ -6834,6 +6894,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_API: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); (*job)(); return 0; }
     case WM_APP_DOWNLOAD: DoDownloadAction((int)wp, (long long)lp); return 0;
     case WM_APP_FASTDL: OnFastDlMsg(wp, lp); return 0;
+    case WM_APP_CRASHREPORT: CheckPendingCrash(); return 0;
     case WM_APP_MEDIA: AskMedia(std::unique_ptr<MediaAsk>((MediaAsk*)lp)); return 0;
     case WM_APP_DIALOG: OnDialogMsg(std::unique_ptr<DlgReq>((DlgReq*)lp)); return 0;
     case WM_APP_DEVOPEN: if (Tab* t = FindTab((int)wp)) if (!t->dev) OpenDevTools(t, CefPoint()); return 0;
@@ -7126,6 +7187,7 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     UpdatePerfTimer();   // the limiters run without the panel
     SetTimer(g.hwnd, TIMER_AUDIO, 1000, nullptr);
     if (On(Setting::NetSpeed)) { NetSample(); SetTimer(g.hwnd, TIMER_NET, 1000, nullptr); }
+    if (ownsProfile && !g.incognito) PostMessageW(g.hwnd, WM_APP_CRASHREPORT, 0, 0);
 
     CefRunMessageLoop();
     g_client = nullptr;

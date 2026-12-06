@@ -55,6 +55,7 @@ void PlainSwitchesOnlySayWhatChanged() {
         { Id::AutoUpdate, L"AUTOMATIC UPDATES ON", L"AUTOMATIC UPDATES OFF" },
         { Id::StripTracking, L"URL TRACKING STRIPPER ON", L"URL TRACKING STRIPPER OFF" },
         { Id::StrictReferrer, L"STRICT CROSS-SITE REFERRER ON", L"STRICT CROSS-SITE REFERRER OFF" },
+        { Id::DiagLog, L"DIAGNOSTIC LOG ON - APPLIES AFTER RESTART", L"DIAGNOSTIC LOG OFF - APPLIES AFTER RESTART" },
     };
     for (const Row& r : rows) {
         Plan on, off;

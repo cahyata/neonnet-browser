@@ -19,6 +19,7 @@ enum class Id {
     BookmarksBar, HttpsOnly, BlockAds, BlockTrackers, StripTracking, Block3pCookies, StrictReferrer,
     SavePasswords, A11yTree, ReducedMotion, HighContrast, WelcomeDismissed, SmoothScroll, NetSpeed,
     ForceDark, LightMode, BgLimit, BatterySaver, BatteryAuto, NetLimitAll, SideTabsCollapsed, SideTabsHover,
+    DiagLog,
     // numbers
     MinFontSize, FastConnections, RamLimitMB, NetLimitKB, DockDefault, DockWidth, ReaderSize, SmoothStep,
     SmoothTime, DevDock, SideTabsWidth,

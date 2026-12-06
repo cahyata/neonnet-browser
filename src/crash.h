@@ -11,5 +11,7 @@ namespace crash {
 
 void Install(const std::wstring& logDir, const wchar_t* version, const std::wstring& chromium, bool incognito);
 void LogSubprocess(const wchar_t* kind, int status, int code);
+std::wstring LogPath(const std::wstring& logDir);
+std::wstring PendingPath(const std::wstring& logDir);
 
 }  // namespace crash
