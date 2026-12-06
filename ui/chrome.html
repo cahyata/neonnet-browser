@@ -596,7 +596,7 @@ html.addrshort #addr{flex:0 1 560px;max-width:560px;min-width:240px;margin:0 aut
   <button id="perfb" title="Performance panel (Ctrl+Shift+M)" aria-label="Toggle Performance panel" aria-pressed="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.2 12A6 6 0 1 1 13.8 12"/><path d="M8 9l2.6-3.4"/></svg></button>
   <button id="dlb" title="Downloads (Ctrl+J)" aria-label="Downloads"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2v8m-3.5-3.5L8 10l3.5-3.5M3 13.5h10"/></svg><span class="dl-pct" id="dlPct"></span><i class="dl-prog" id="dlProg"></i></button>
   <button id="extb" title="Extensions" aria-label="Extensions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M6 4V3a1.5 1.5 0 013 0V4h2.5a1 1 0 011 1v2.5h1a1.5 1.5 0 010 3h-1V13a1 1 0 01-1 1H9v-1a1.5 1.5 0 00-3 0v1H3.5a1 1 0 01-1-1V5a1 1 0 011-1H6z"/></svg></button>
-  <button id="menu" title="Menu" aria-label="System menu">&#8801;</button>
+  <button id="menu" title="Menu" aria-label="Menu" aria-haspopup="menu">&#8801;</button>
   <div id="line"></div>
   <div id="bar"><i></i></div>
 </div>
@@ -1316,7 +1316,6 @@ function applyChromeLang(l){
   $('#bmMgr').textContent = id ? 'KELOLA' : 'MANAGE';
   $('#wsAdd').title = id ? 'Workspace baru' : 'New workspace';
   $('#home').title = id ? 'Beranda' : 'Home';
-  $('#menu').title = id ? 'Menu' : 'Menu';
   const extLabel = id ? 'Ekstensi' : 'Extensions';
   $('#extb').title = extLabel;
   $('#extb').setAttribute('aria-label', extLabel);

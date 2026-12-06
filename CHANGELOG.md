@@ -24,6 +24,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ### Changed
 - The colours of the `≡` menu, dialogs, tab strip and window now come from `design/tokens.json`, like the pages. `tools/gen_tokens.ps1` also writes `src/tokens.h`. The dimmed text in these menus is a little lighter than before (`#9378c8`).
+- Disabled text in NeonNet's own menus and lists is a little lighter, so it is easier to read.
+- A ready update now sits at the top of the `≡` menu, in the accent colour, above a separator.
+- The `≡` menu groups its commands by what they do. **Split view** keeps its name with a tick when it is on, **Reader mode** says when the page has no reader view, and **History** says when it is off in an incognito window.
+- The menu's title is **MENU** now, and screen readers announce its button as **Menu**.
+- Typing an item's first letter in the `≡` menu jumps to it, and pressing the same letter again moves to the next match.
+- The scanline effect no longer runs over the menu's command text; it stays on the frame, header and separators.
+- The user guide's description of the `≡` menu follows the new order.
 
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.

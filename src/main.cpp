@@ -5684,6 +5684,11 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
         MenuItem it; it.cmd = id; it.text = std::move(text); it.icon = glyph;
         m.push_back(std::move(it));
     };
+    // The update action is listed only when an update is ready (restart) or available (download),
+    // at the very top where it is hard to miss.
+    const updstate::MenuItem updItem = g.upd.MenuOffer(g.incognito);
+    if (updItem.kind == updstate::MenuItem::Kind::Restart) { add(Cmd::UpdateRestart, updItem.label); icon(L"\xE895"); m.back().accent = true; sep(); }
+    else if (updItem.kind == updstate::MenuItem::Kind::Download) { add(Cmd::UpdatePage, updItem.label); icon(L"\xE896"); m.back().accent = true; sep(); }
     add(Cmd::NewTab, L"New tab", commands::Shortcut(Cmd::NewTab)); icon(L"\xE710");
     add(Cmd::Incognito, g.incognito ? L"New incognito tab" : L"New incognito window", commands::Shortcut(Cmd::Incognito)); icon(L"\xE727");
     add(Cmd::Reopen, L"Reopen closed tab", commands::Shortcut(Cmd::Reopen), g.closed.empty()); icon(L"\xE7A7");
@@ -5691,7 +5696,7 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     sep();
     addLocal(MENU_PASSWORDS, L"Passwords", L"\xE192");
     add(Cmd::Bookmarks, L"Bookmarks", commands::Shortcut(Cmd::Bookmarks)); icon(L"\xE734");
-    add(Cmd::History, L"History", commands::Shortcut(Cmd::History), g.incognito); icon(L"\xE81C");   // nothing is recorded in an incognito window
+    add(Cmd::History, g.incognito ? L"History (off in incognito)" : L"History", commands::Shortcut(Cmd::History), g.incognito); icon(L"\xE81C");   // nothing is recorded in an incognito window
     add(Cmd::Downloads, L"Downloads", commands::Shortcut(Cmd::Downloads)); icon(L"\xE896");
     add(Cmd::Extensions, L"Extensions", commands::Shortcut(Cmd::Extensions)); icon(L"\xEA86");
     sep();
@@ -5700,23 +5705,20 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     add(Cmd::ZoomReset, L"Reset zoom", commands::Shortcut(Cmd::ZoomReset)); icon(L"\xE73F");
     sep();
     add(Cmd::Find, L"Find in page", commands::Shortcut(Cmd::Find)); icon(L"\xE721");
-    const bool split = (bool)g.strip.Held();
-    add(Cmd::SplitView, split ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, split); icon(L"\xE745");
     {
         Tab* act = Active();
         bool canR = act && CanReaderUrl(DisplayUrl(act));
-        add(Cmd::ReaderMode, L"Reader mode", commands::Shortcut(Cmd::ReaderMode), !canR, act && act->readerMode); icon(L"\xE736");
+        add(Cmd::ReaderMode, canR ? L"Reader mode" : L"Reader mode (not available here)", commands::Shortcut(Cmd::ReaderMode), !canR, act && act->readerMode); icon(L"\xE736");
     }
     add(Cmd::Print, L"Print", commands::Shortcut(Cmd::Print)); icon(L"\xE749");
-    add(Cmd::Scanlines, L"Scanlines", commands::Shortcut(Cmd::Scanlines), false, On(Setting::Scanlines)); icon(L"\xE7F8");
-    add(Cmd::Fullscreen, L"Fullscreen", commands::Shortcut(Cmd::Fullscreen), false, g.fullscreen); icon(L"\xE740");
-    add(Cmd::DevTools, L"Developer tools", commands::Shortcut(Cmd::DevTools)); icon(L"\xE943");
     sep();
+    const bool split = (bool)g.strip.Held();
+    add(Cmd::SplitView, L"Split view", commands::Shortcut(Cmd::SplitView), false, split); icon(L"\xE745");
+    add(Cmd::Fullscreen, L"Fullscreen", commands::Shortcut(Cmd::Fullscreen), false, g.fullscreen); icon(L"\xE740");
+    add(Cmd::Scanlines, L"Scanlines", commands::Shortcut(Cmd::Scanlines), false, On(Setting::Scanlines)); icon(L"\xE7F8");
+    sep();
+    add(Cmd::DevTools, L"Developer tools", commands::Shortcut(Cmd::DevTools)); icon(L"\xE943");
     add(Cmd::Settings, L"Settings", commands::Shortcut(Cmd::Settings)); icon(L"\xE713");
-    // The update action is listed only when an update is ready (restart) or available (download).
-    const updstate::MenuItem updItem = g.upd.MenuOffer(g.incognito);
-    if (updItem.kind == updstate::MenuItem::Kind::Restart) { add(Cmd::UpdateRestart, updItem.label); icon(L"\xE895"); }
-    else if (updItem.kind == updstate::MenuItem::Kind::Download) { add(Cmd::UpdatePage, updItem.label); icon(L"\xE896"); }
     add(Cmd::Help, L"User guide", commands::Shortcut(Cmd::Help)); icon(L"\xE897");
     add(Cmd::About, L"About NeonNet"); icon(L"\xE946");
     addLocal(MENU_EXIT, L"Exit", L"\xE7E8");
