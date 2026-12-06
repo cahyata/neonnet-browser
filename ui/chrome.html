@@ -53,7 +53,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;app-re
 #tabListPop .tl-m{flex:1;min-width:0}
 #tabListPop .tl-t{color:var(--text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #tabListPop .tl-u{color:var(--text-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tabListPop .tl-x{color:var(--text-muted);width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+#tabListPop .tl-x{color:var(--text-muted);width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 #tabListPop .tl-x svg{display:block;pointer-events:none}
 #tabListPop .tl-x:hover{color:var(--accent-primary)}
 #tabTip{position:absolute;z-index:22;display:none;width:280px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 10px 24px var(--shadow);padding:8px 10px;pointer-events:none}
@@ -177,10 +177,10 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 /* the popup itself takes focus when it opens; its label is read, no ring needed around the whole box */
 :is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus,:is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus-visible{outline:none}
 #zoomPop .zp-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
-#zoomPop .zp-btn{height:26px;min-width:32px;padding:0 8px;border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.5);color:var(--accent-secondary);font-weight:bold}
+#zoomPop .zp-btn{height:32px;min-width:36px;padding:0 8px;border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.5);color:var(--accent-secondary);font-weight:bold}
 #zoomPop .zp-btn:hover{background:var(--accent-secondary);color:var(--surface)}
 #zoomPop .zp-val{font-size:13px;font-weight:bold;color:var(--text-strong)}
-#zoomPop .zp-rst{width:100%;height:26px;margin-top:8px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold;letter-spacing:.6px}
+#zoomPop .zp-rst{width:100%;height:32px;margin-top:8px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold;letter-spacing:.6px}
 #zoomPop .zp-rst:hover{background:var(--accent-primary);color:var(--surface)}
 #dlb{position:relative;height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:bold;overflow:hidden}
 #dlb:hover,#dlb.on{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -207,12 +207,12 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 #dlPop .dl-seg{flex:1;background:var(--surface);border:1px solid rgba(255,214,0,.3);overflow:hidden}
 #dlPop .dl-seg i{display:block;height:100%;width:0;background:var(--highlight)}
 #dlPop .dl-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-#dlPop .dl-acts button{height:24px;padding:0 7px;border:1px solid rgba(0,229,255,.45);color:var(--accent-secondary);font-size:12px;font-weight:bold}
+#dlPop .dl-acts button{height:32px;padding:0 7px;border:1px solid rgba(0,229,255,.45);color:var(--accent-secondary);font-size:12px;font-weight:bold}
 #dlPop .dl-acts button:hover{background:var(--accent-secondary);color:var(--surface)}
 #dlPop .dl-acts button.can{border-color:var(--accent-primary);color:var(--accent-primary)}
 #dlPop .dl-acts button.can:hover{background:var(--accent-primary);color:var(--surface)}
 #dlPop .dl-ft{margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25);display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}
-#dlPop .dl-ft button{height:24px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold}
+#dlPop .dl-ft button{height:32px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold}
 #dlPop .dl-ft button:hover{background:var(--accent-primary);color:var(--surface)}
 #dlPop .dl-ft button.dir{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 #dlPop .dl-ft button.dir:hover{background:var(--accent-secondary);color:var(--surface)}
@@ -416,8 +416,8 @@ html.side #side{z-index:2}
 #vpnPop.on{display:block}
 #vpnPop .vh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #vpnPop .vt{color:var(--accent-secondary);font-weight:bold;font-size:12px;letter-spacing:.6px}
-#vpnPop .vx{color:var(--text-muted);padding:0 4px;font-size:13px;min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center}
-#dlPop .dl-hd button,#extPop .ext-hd button{color:var(--text-muted);padding:0 4px;font-size:13px;min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center}
+#vpnPop .vx{color:var(--text-muted);padding:0 4px;font-size:13px;min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center}
+#dlPop .dl-hd button,#extPop .ext-hd button{color:var(--text-muted);padding:0 4px;font-size:13px;min-width:32px;min-height:32px;display:inline-flex;align-items:center;justify-content:center}
 #dlPop .dl-hd button:hover,#extPop .ext-hd button:hover{color:var(--accent-primary)}
 #vpnPop .vx:hover{color:var(--accent-primary)}
 #vpnPop .vswitch{width:100%;height:34px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;letter-spacing:.6px;background:var(--surface);margin-bottom:8px}
@@ -434,11 +434,11 @@ html.side #side{z-index:2}
 #vpnPop .vp .vn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold;font-size:12px}
 #vpnPop .vp .vs{color:var(--text-muted);font-size:12px;flex:none}
 #vpnPop .vwrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(138,111,192,.25);font-size:12px}
-#vpnPop .vwtog{height:24px;min-width:48px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;font-size:12px}
+#vpnPop .vwtog{height:32px;min-width:56px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;font-size:12px}
 #vpnPop .vwtog.on{border-color:var(--success);color:var(--success)}
 #vpnPop .vnote{color:var(--text-muted);font-size:12px;line-height:1.45;margin-top:8px}
 #vpnPop .vft{display:flex;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25)}
-#vpnPop .vft button{height:24px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-weight:bold;font-size:12px}
+#vpnPop .vft button{height:32px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-weight:bold;font-size:12px}
 #vpnPop .vft button:hover{background:var(--accent-primary);color:var(--surface)}
 #shieldb{position:relative;height:24px;width:26px;padding:0;margin-right:2px;border:0;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none}
 #shieldb img{display:block;pointer-events:none;filter:grayscale(1) opacity(.55);transition:filter .15s}
@@ -452,16 +452,16 @@ html.side #side{z-index:2}
 #shieldPop .sh-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #shieldPop .sh-title{color:var(--accent-secondary);font-weight:bold;font-size:12px;letter-spacing:.6px}
 #shieldPop .sh-acts{display:flex;gap:6px}
-#shieldPop .sh-acts button{color:var(--text-muted);width:24px;height:24px;display:flex;align-items:center;justify-content:center}
+#shieldPop .sh-acts button{color:var(--text-muted);width:32px;height:32px;display:flex;align-items:center;justify-content:center}
 #shieldPop .sh-acts button:hover{color:var(--accent-primary)}
 #shieldPop .sh-sec{padding:10px 0;border-top:1px solid rgba(138,111,192,.24)}
 #shieldPop .sh-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 #shieldPop .sh-top b{font-size:13px;color:var(--text-strong)}
-#shieldPop .sh-gtog{height:24px;padding:0 9px;border:1px solid var(--text-muted);color:var(--text-muted);font-size:12px;font-weight:bold}
+#shieldPop .sh-gtog{height:32px;padding:0 9px;border:1px solid var(--text-muted);color:var(--text-muted);font-size:12px;font-weight:bold}
 #shieldPop .sh-gtog.on{border-color:var(--success,#35ffa0);color:var(--success,#35ffa0);background:rgba(53,255,160,.1)}
 #shieldPop .sh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;color:var(--text)}
-#shieldPop .sw{width:40px;height:24px;border-radius:12px;border:1px solid var(--text-muted);background:var(--surface);position:relative;flex:none;transition:all .15s}
-#shieldPop .sw::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--text-muted);transition:all .15s}
+#shieldPop .sw{width:44px;height:28px;border-radius:14px;border:1px solid var(--text-muted);background:var(--surface);position:relative;flex:none;transition:all .15s}
+#shieldPop .sw::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:var(--text-muted);transition:all .15s}
 #shieldPop .sw.on{border-color:var(--accent-primary);background:rgba(var(--accent-primary-rgb,255,46,151),.25)}
 #shieldPop .sw.on::after{left:18px;background:var(--accent-primary)}
 #shieldPop .sw:disabled{opacity:.35;cursor:default}
@@ -488,7 +488,7 @@ html.side #side{z-index:2}
 #extPop .ext-fb{width:16px;height:16px;flex:none;border-radius:3px;border:1px solid var(--text-muted);color:var(--accent-secondary);font-size:11px;font-weight:bold;display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #extPop .ext-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #extPop .ext-ft{margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25);display:flex;justify-content:flex-end}
-#extPop .ext-row.ext-manage{width:auto;height:24px;padding:0 10px;background:none;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold}
+#extPop .ext-row.ext-manage{width:auto;height:32px;padding:0 10px;background:none;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold}
 #extPop .ext-row.ext-manage:hover,#extPop .ext-row.ext-manage:focus-visible{background:var(--accent-primary);color:var(--surface);border-color:var(--accent-primary)}
 #extPop .ext-empty{padding:4px 0;color:var(--text-muted);font-size:12px}
 
@@ -1325,6 +1325,10 @@ function applyChromeLang(l){
   $('#extb').title = extLabel;
   $('#extb').setAttribute('aria-label', extLabel);
   $('#extPop').setAttribute('aria-label', extLabel);
+  updateVpnBtn(); updateShieldBtn(); updateZoomBtn();   // their tooltips and names follow the language
+  if(tabListOpen){ tabListIn = null; renderTabList(); }
+  if(dlOpen){ dlListEl = null; dlSig = ''; renderDl(); }
+  if(zoomOpen) renderZoom();
   $('#palAlt').textContent = id ? 'Alt+1-9 lompat' : 'Alt+1-9 jump';
   $('#palHintClose').textContent = id ? 'Ctrl+W tutup tab' : 'Ctrl+W close tab';
   $('#palHintNewTab').textContent = id ? 'Ctrl+Enter tab baru' : 'Ctrl+Enter new tab';
@@ -1897,10 +1901,11 @@ function updateVpnBtn(){
   $('#vpnTxt').textContent = chk ? 'PROXY...' : (on ? ('PROXY: ' + cur.name.slice(0, 10).toUpperCase()) : 'PROXY');
   vpnBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   vpnBtn.title = chk
-    ? 'Checking proxy server...'
+    ? popTxt('Checking proxy server...', 'Memeriksa server proxy...')
     : on
-      ? ('Proxy tunnel ON (' + cur.scheme + '://' + cur.host + ':' + cur.port + ')')
-      : (hasErr ? px.error : 'Built-in Proxy Tunnel (OFF)');
+      ? popTxt('Proxy tunnel ON (', 'Terowongan proxy AKTIF (') + cur.scheme + '://' + cur.host + ':' + cur.port + ')'
+      : (hasErr ? px.error : popTxt('Built-in Proxy Tunnel (OFF)', 'Terowongan Proxy Bawaan (MATI)'));
+  vpnBtn.setAttribute('aria-label', vpnBtn.title);
   if(vpnOpen) renderVpn();
 }
 
@@ -1914,25 +1919,27 @@ function closeVpn(restore){
 function renderVpn(){
   const { px, list, cur } = activeProxy();
   if(popWait(vpnPop, () => { if(vpnOpen) renderVpn(); })) return;
-  if(popSame(vpnPop, { px, list, cur })) return;
+  if(popSame(vpnPop, { px, list, cur, curChromeLang })) return;
   const fp = popFocusPath(vpnPop);
   const on = !!(px.enabled && cur);
   const chk = !!px.checking;
   vpnPop.textContent = '';
 
   const hd = document.createElement('div'); hd.className = 'vh';
-  const vt = document.createElement('span'); vt.className = 'vt'; vt.textContent = 'PROXY // TUNNEL';
+  const vt = document.createElement('span'); vt.className = 'vt'; vt.textContent = popTxt('PROXY // TUNNEL', 'PROXY // TEROWONGAN');
   const vx = document.createElement('button'); vx.className = 'vx'; vx.textContent = '\u2715'; vx.type = 'button'; vx.setAttribute('aria-label', popTxt('Close', 'Tutup')); vx.onclick = () => closeVpn(true);
   hd.append(vt, vx);
   vpnPop.appendChild(hd);
 
   const sw = document.createElement('button');
   sw.className = 'vswitch' + (chk ? ' checking' : (on ? ' on' : ''));
+  sw.type = 'button';
   sw.textContent = chk
-    ? 'Checking the server... (click to cancel)'
+    ? popTxt('Checking the server... (click to cancel)', 'Memeriksa server... (klik untuk batal)')
     : on
-      ? 'Tunnel connected (click to disconnect)'
-      : (cur ? 'Connect the proxy tunnel' : 'No server configured');
+      ? popTxt('Tunnel connected (click to disconnect)', 'Terowongan tersambung (klik untuk putus)')
+      : (cur ? popTxt('Connect the proxy tunnel', 'Sambungkan terowongan proxy') : popTxt('No server configured', 'Belum ada server'));
+  sw.setAttribute('aria-pressed', (on || chk) ? 'true' : 'false');
   sw.disabled = !cur && !chk;
   sw.onclick = () => send('proxy.toggle', (on || chk) ? '0' : '1');
   vpnPop.appendChild(sw);
@@ -1946,16 +1953,17 @@ function renderVpn(){
   const ep = document.createElement('div'); ep.className = 'vep';
   ep.textContent = cur
     ? (cur.scheme + '://' + cur.host + ':' + cur.port + (cur.hasAuth ? ' [AUTH]' : ''))
-    : 'No proxy server configured. Add a SOCKS5/HTTPS proxy or local SSH/Tor tunnel in Settings.';
+    : popTxt('No proxy server configured. Add a SOCKS5/HTTPS proxy or local SSH/Tor tunnel in Settings.', 'Belum ada server proxy. Tambahkan proxy SOCKS5/HTTPS atau terowongan SSH/Tor lokal di Pengaturan.');
   vpnPop.appendChild(ep);
 
   if(list.length){
-    const lbl = document.createElement('div'); lbl.className = 'vlbl'; lbl.textContent = 'SERVER PROFILES';
+    const lbl = document.createElement('div'); lbl.className = 'vlbl'; lbl.textContent = popTxt('SERVER PROFILES', 'PROFIL SERVER');
     vpnPop.appendChild(lbl);
     const box = document.createElement('div'); box.className = 'vlist';
     list.forEach(p => {
-      const b = document.createElement('button');
+      const b = document.createElement('button'); b.type = 'button';
       b.className = 'vp' + (p.id === px.activeId ? ' on' : '');
+      b.setAttribute('aria-pressed', p.id === px.activeId ? 'true' : 'false');
       const vn = document.createElement('span'); vn.className = 'vn'; vn.textContent = p.name;
       const vs = document.createElement('span'); vs.className = 'vs'; vs.textContent = p.scheme.toUpperCase() + ' :' + p.port;
       b.append(vn, vs);
@@ -1966,19 +1974,21 @@ function renderVpn(){
   }
 
   const wrow = document.createElement('div'); wrow.className = 'vwrow';
-  const wlab = document.createElement('span'); wlab.textContent = 'WebRTC IP Leak Guard';
+  const wlab = document.createElement('span'); wlab.textContent = popTxt('WebRTC IP Leak Guard', 'Pelindung Kebocoran IP WebRTC');
   const wtog = document.createElement('button'); wtog.className = 'vwtog' + (px.noWebRtcLeak ? ' on' : '');
-  wtog.textContent = px.noWebRtcLeak ? 'ON' : 'OFF';
+  wtog.type = 'button'; wtog.setAttribute('role', 'switch'); wtog.setAttribute('aria-checked', px.noWebRtcLeak ? 'true' : 'false');
+  wtog.setAttribute('aria-label', wlab.textContent);
+  wtog.textContent = px.noWebRtcLeak ? popTxt('ON', 'AKTIF') : popTxt('OFF', 'MATI');
   wtog.onclick = () => send('proxy.webrtc', px.noWebRtcLeak ? '0' : '1');
   wrow.append(wlab, wtog);
   vpnPop.appendChild(wrow);
 
   const note = document.createElement('div'); note.className = 'vnote';
-  note.textContent = 'Routes NeonNet browser traffic only. Other Windows apps keep their normal connection.';
+  note.textContent = popTxt('Routes NeonNet browser traffic only. Other Windows apps keep their normal connection.', 'Hanya mengalihkan lalu lintas browser NeonNet. Aplikasi Windows lain tetap memakai koneksi biasa.');
   vpnPop.appendChild(note);
 
   const ft = document.createElement('div'); ft.className = 'vft';
-  const mgr = document.createElement('button'); mgr.textContent = 'MANAGE PROFILES';
+  const mgr = document.createElement('button'); mgr.type = 'button'; mgr.textContent = popTxt('MANAGE PROFILES', 'KELOLA PROFIL');
   mgr.onclick = () => { closeVpn(); send('opentab', NN_BASE + 'settings.html#proxy'); };
   ft.appendChild(mgr);
   vpnPop.appendChild(ft);
@@ -2014,7 +2024,10 @@ function updateShieldBtn(){
   shieldBtn.classList.toggle('on', !!active);
   const tot = (s.ads || 0) + (s.trackers || 0);
   shieldCnt.textContent = tot > 0 ? (tot > 99 ? '99+' : String(tot)) : '';
-  shieldBtn.title = active ? ('NeonNet Shield active (' + tot + ' blocked on this page)') : 'NeonNet Shield disabled';
+  shieldBtn.title = active
+    ? popTxt('NeonNet Shield active (' + tot + ' blocked on this page)', 'NeonNet Shield aktif (' + tot + ' diblokir di halaman ini)')
+    : popTxt('NeonNet Shield disabled', 'NeonNet Shield nonaktif');
+  shieldBtn.setAttribute('aria-label', shieldBtn.title);
   if(shieldOpen) renderShield();
 }
 function closeShield(restore){
@@ -2026,14 +2039,14 @@ function closeShield(restore){
 }
 function renderShield(){
   if(popWait(shieldPop, () => { if(shieldOpen) renderShield(); })) return;
-  if(popSame(shieldPop, [state.shield || {}, shieldListOpen])) return;
+  if(popSame(shieldPop, [state.shield || {}, shieldListOpen, curChromeLang])) return;
   const fp = popFocusPath(shieldPop);
   const s = state.shield || {};
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   shieldPop.textContent = '';
   const hd = mk('div', 'sh-hd');
   const lblClose = popTxt('Close', 'Tutup'), lblGear = popTxt('Blocker settings', 'Pengaturan pemblokir');
-  hd.appendChild(mk('span', 'sh-title', s.host ? ('SHIELD // ' + s.host.toUpperCase()) : 'SHIELD PROTECTION'));
+  hd.appendChild(mk('span', 'sh-title', s.host ? ('SHIELD // ' + s.host.toUpperCase()) : popTxt('SHIELD PROTECTION', 'PERLINDUNGAN SHIELD')));
   const acts = mk('div', 'sh-acts');
   const gear = mk('button', '', '⚙'); gear.type = 'button'; gear.title = lblGear; gear.setAttribute('aria-label', lblGear); gear.onclick = () => { closeShield(); send('opentab', NN_BASE + 'settings.html#sec-ext'); };
   const cls = mk('button', '', '✕'); cls.type = 'button'; cls.title = lblClose; cls.setAttribute('aria-label', lblClose); cls.onclick = () => closeShield(true);
@@ -2044,43 +2057,47 @@ function renderShield(){
     const top = mk('div', 'sh-top');
     top.appendChild(mk('b', '', title));
     const sw = mk('button', 'sw' + (gOn ? ' on' : ''), '');
-    sw.title = gOn ? ('Turn OFF ' + title) : ('Turn ON ' + title);
+    sw.type = 'button'; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', gOn ? 'true' : 'false');
+    sw.setAttribute('aria-label', title);
+    sw.title = gOn ? popTxt('Turn OFF ', 'Matikan ') + title : popTxt('Turn ON ', 'Nyalakan ') + title;
     sw.onclick = () => send(gCmd);
     top.appendChild(sw);
     sec.appendChild(top);
 
     const row = mk('div', 'sh-row');
-    row.appendChild(mk('span', '', siteOff ? 'Disabled for this site' : 'Enabled for this site'));
-    const st = mk('button', 'sh-gtog' + (!siteOff ? ' on' : ''), siteOff ? 'EXCLUDED' : 'SITE ON');
+    row.appendChild(mk('span', '', siteOff ? popTxt('Disabled for this site', 'Nonaktif untuk situs ini') : popTxt('Enabled for this site', 'Aktif untuk situs ini')));
+    const st = mk('button', 'sh-gtog' + (!siteOff ? ' on' : ''), siteOff ? popTxt('EXCLUDED', 'DIKECUALIKAN') : popTxt('SITE ON', 'SITUS AKTIF'));
+    st.type = 'button'; st.setAttribute('aria-pressed', !siteOff ? 'true' : 'false');
     st.disabled = !s.host;
-    st.title = s.host ? ('Toggle for ' + s.host) : 'Open a website to configure per-site exception';
+    st.title = s.host ? popTxt('Toggle for ', 'Ubah untuk ') + s.host : popTxt('Open a website to configure per-site exception', 'Buka situs web untuk mengatur pengecualian per situs');
     st.onclick = () => send(sCmd);
     row.appendChild(st);
     sec.appendChild(row);
 
     const bar = mk('div', 'sh-bar');
-    const b = mk('b', '', count + ' ' + noun + (count === 1 ? '' : 's') + ' blocked');
-    bar.append(b, document.createTextNode(' on this page'));
+    const b = mk('b', '', count + ' ' + noun + (count === 1 ? '' : (curChromeLang === 'id' ? '' : 's')) + popTxt(' blocked', ' diblokir'));
+    bar.append(b, document.createTextNode(popTxt(' on this page', ' di halaman ini')));
     sec.appendChild(bar);
     return sec;
   };
 
-  shieldPop.appendChild(addSec('Block Ads', !!s.adsOn, 'shield.ads', !!s.siteAdsOff, 'shield.siteads', s.ads || 0, 'ad'));
-  const trkSec = addSec('Block Trackers', !!s.trackersOn, 'shield.trackers', !!s.siteTrackersOff, 'shield.sitetrackers', s.trackers || 0, 'tracker');
+  shieldPop.appendChild(addSec(popTxt('Block Ads', 'Blokir Iklan'), !!s.adsOn, 'shield.ads', !!s.siteAdsOff, 'shield.siteads', s.ads || 0, popTxt('ad', 'iklan')));
+  const trkSec = addSec(popTxt('Block Trackers', 'Blokir Pelacak'), !!s.trackersOn, 'shield.trackers', !!s.siteTrackersOff, 'shield.sitetrackers', s.trackers || 0, popTxt('tracker', 'pelacak'));
 
   const trkList = Array.isArray(s.trackerList) ? s.trackerList : [];
   const acc = mk('button', 'sh-acc');
-  acc.append(mk('span', '', 'List of blocked trackers (' + trkList.length + ')'), mk('span', '', shieldListOpen ? '▴' : '▾'));
+  acc.type = 'button'; acc.setAttribute('aria-expanded', shieldListOpen ? 'true' : 'false');
+  acc.append(mk('span', '', popTxt('List of blocked trackers (', 'Daftar pelacak yang diblokir (') + trkList.length + ')'), mk('span', '', shieldListOpen ? '▴' : '▾'));
   acc.onclick = () => { shieldListOpen = !shieldListOpen; renderShield(); };
   trkSec.appendChild(acc);
   if(shieldListOpen){
     const box = mk('div', 'sh-list');
-    if(!trkList.length) box.appendChild(mk('div', '', 'No trackers blocked on this page yet.'));
+    if(!trkList.length) box.appendChild(mk('div', '', popTxt('No trackers blocked on this page yet.', 'Belum ada pelacak yang diblokir di halaman ini.')));
     else trkList.forEach(h => box.appendChild(mk('div', '', h)));
     trkSec.appendChild(box);
   }
   shieldPop.appendChild(trkSec);
-  shieldPop.appendChild(mk('div', 'sh-note', 'Blocking content can cause some websites to not work properly.'));
+  shieldPop.appendChild(mk('div', 'sh-note', popTxt('Blocking content can cause some websites to not work properly.', 'Memblokir konten dapat membuat sebagian situs web tidak berfungsi dengan baik.')));
 
   const r = shieldBtn.getBoundingClientRect();
   const w = Math.min(336, Math.max(240, window.innerWidth - 16));
@@ -2165,8 +2182,8 @@ window.addEventListener('blur', popRelease);
 // The dialog-style toolbar popups (proxy, shield, zoom, downloads, tab list) share one contract: the button
 // announces the popup (aria-haspopup, aria-expanded), the popup is a labelled dialog that takes focus when
 // it opens, Tab wraps inside it, Esc closes it, and focus goes back to the button when it closes.
-const popTxt = (en, id) => curChromeLang === 'id' ? id : en;
-const popFocusables = pop => [...pop.querySelectorAll('button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+function popTxt(en, id){ return curChromeLang === 'id' ? id : en; }
+const popFocusables = pop => [...pop.querySelectorAll('button:not([disabled]):not([tabindex="-1"]),input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
 function popA11y(btn, pop, close){
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.setAttribute('aria-expanded', 'false');
@@ -2204,7 +2221,7 @@ function popClosed(btn, pop, restore){
 // ---- Tab Strip Scroll, Tab List & Hover Card -----------------------------------------
 const tabsBox = $('#tabs'), tabTip = $('#tabTip'), tabListBtn = $('#tabListBtn'), tabListPop = $('#tabListPop');
 let tabTipTmr = 0, tabTipNeed = 0, tabListOpen = false, tabListNeed = 0;
-let tabListQ = '', tabListSel = 0, tabListIn = null, tabListRows = null, tabListShown = [];
+let tabListQ = '', tabListSel = 0, tabListNav = false, tabListIn = null, tabListRows = null, tabListShown = [];
 
 tabsBox.addEventListener('wheel', e => {
   if(tabsBox.scrollWidth <= tabsBox.clientWidth) return;
@@ -2284,7 +2301,7 @@ function closeTabList(restore){
   popClosed(tabListBtn, tabListPop, restore);
   tabListOpen = false; tabListBtn.classList.remove('on');
   tabListPop.classList.remove('on'); tabListPop.textContent = '';
-  tabListQ = ''; tabListSel = 0; tabListIn = tabListRows = null;
+  tabListQ = ''; tabListSel = 0; tabListNav = false; tabListIn = tabListRows = null;
   if(tabListNeed){ tabListNeed = 0; dropDone(); }
   if(state.sideHover) setSideHover(false);   // the strip may close now that nothing holds it open
 }
@@ -2297,19 +2314,32 @@ function renderTabList(){
     tabListIn = mk('input', 'tl-q');
     tabListIn.type = 'text'; tabListIn.spellcheck = false; tabListIn.autocomplete = 'off';
     tabListIn.placeholder = curChromeLang === 'id' ? 'Cari tab...' : 'Search tabs...';
+    tabListIn.value = tabListQ;
     tabListIn.setAttribute('aria-label', tabListIn.placeholder);
-    tabListIn.oninput = () => { tabListQ = tabListIn.value; tabListSel = 0; renderTabList(); };
+    // a combobox over a listbox: focus stays in the field, the screen reader follows the chosen row
+    tabListIn.setAttribute('role', 'combobox');
+    tabListIn.setAttribute('aria-autocomplete', 'list');
+    tabListIn.setAttribute('aria-controls', 'tlRows');
+    tabListIn.setAttribute('aria-expanded', 'true');
+    tabListIn.oninput = () => { tabListQ = tabListIn.value; tabListSel = 0; tabListNav = false; renderTabList(); };
     tabListIn.onkeydown = e => {
       const n = tabListShown.length;
       if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
         e.preventDefault();
-        if(n){ tabListSel = (tabListSel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; renderTabList(); }
+        if(n){ tabListSel = (tabListSel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; tabListNav = true; renderTabList(); }
       } else if(e.key === 'Enter'){
         e.preventDefault();
         if(tabListShown[tabListSel]) tabListPick(tabListShown[tabListSel]);
+      } else if(e.key === 'Delete' && tabListNav && tabListShown[tabListSel]){
+        // the keyboard way to the row's close button
+        e.preventDefault();
+        send('close', tabListShown[tabListSel].id);
       }
     };
     tabListRows = mk('div', 'tl-rows');
+    tabListRows.id = 'tlRows';
+    tabListRows.setAttribute('role', 'listbox');
+    tabListRows.setAttribute('aria-label', popTxt('Open tabs', 'Tab yang terbuka'));
     tabListPop.append(tabListIn, tabListRows);
   }
   tabListRows.textContent = '';
@@ -2321,12 +2351,17 @@ function renderTabList(){
   if(!tabListShown.length) tabListRows.appendChild(mk('div', 'tl-none', curChromeLang === 'id' ? 'Tidak ada tab yang cocok' : 'No matching tabs'));
   tabListShown.forEach((t, si) => {
     const i = all.indexOf(t);
-    const row = mk('div', 'tl-row' + (t.id === state.active ? ' act' : '') + (words.length && si === tabListSel ? ' sel' : ''));
+    const shownSel = (words.length || tabListNav) && si === tabListSel;
+    const row = mk('div', 'tl-row' + (t.id === state.active ? ' act' : '') + (shownSel ? ' sel' : ''));
+    row.id = 'tlRow' + t.id;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', shownSel ? 'true' : 'false');
     row.appendChild(mk('span', 'tl-n', String(i + 1).padStart(2, '0')));
     const m = mk('div', 'tl-m');
     m.appendChild(mk('div', 'tl-t', t.title || 'New tab'));
     m.appendChild(mk('div', 'tl-u', shownUrl(t.url) || 'neonnet://newtab'));
-    const x = mk('button', 'tl-x'); x.title = 'Close tab'; x.setAttribute('aria-label', 'Close tab');
+    const x = mk('button', 'tl-x'); x.type = 'button'; x.tabIndex = -1;   // reached with Delete in the field
+    x.title = popTxt('Close tab', 'Tutup tab'); x.setAttribute('aria-label', x.title);
     x.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1L9 9M9 1L1 9" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
     x.onclick = e => { e.stopPropagation(); send('close', t.id); };
     row.append(m, x);
@@ -2335,7 +2370,8 @@ function renderTabList(){
     if(si === tabListSel) row.dataset.sel = '1';
   });
   const selRow = tabListRows.querySelector('[data-sel]');
-  if(selRow && words.length) selRow.scrollIntoView({ block: 'nearest' });
+  if(selRow && (words.length || tabListNav)){ selRow.scrollIntoView({ block: 'nearest' }); tabListIn.setAttribute('aria-activedescendant', selRow.id); }
+  else tabListIn.removeAttribute('aria-activedescendant');
   const r = tabListBtn.getBoundingClientRect();
   const w = Math.min(300, Math.max(220, window.innerWidth - 16));
   const inSide = !!tabListBtn.closest('#side');
@@ -2366,7 +2402,8 @@ function updateZoomBtn(){
   const z = state.zoom || 100;
   zoomBtn.classList.toggle('show', z !== 100 || zoomOpen);
   zoomBtn.textContent = z + '%';
-  zoomBtn.title = 'Page zoom: ' + z + '% (click for controls)';
+  zoomBtn.title = popTxt('Page zoom: ' + z + '% (click for controls)', 'Zoom halaman: ' + z + '% (klik untuk kontrol)');
+  zoomBtn.setAttribute('aria-label', zoomBtn.title);
   if(zoomOpen) renderZoom();
 }
 function closeZoom(restore){
@@ -2380,16 +2417,16 @@ function closeZoom(restore){
 }
 function renderZoom(){
   if(popWait(zoomPop, () => { if(zoomOpen) renderZoom(); })) return;
-  if(popSame(zoomPop, state.zoom || 100)) return;
+  if(popSame(zoomPop, [state.zoom || 100, curChromeLang])) return;
   const fp = popFocusPath(zoomPop);
   const z = state.zoom || 100;
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   zoomPop.textContent = '';
   const row = mk('div', 'zp-row');
-  const minus = mk('button', 'zp-btn', '-'); minus.type = 'button'; minus.title = withKey('Zoom out', 'zoomout'); minus.setAttribute('aria-label', popTxt('Zoom out', 'Perkecil')); minus.onclick = () => send('exec', 'zoomout');
-  const val = mk('span', 'zp-val', z + '%');  const plus = mk('button', 'zp-btn', '+'); plus.type = 'button'; plus.title = withKey('Zoom in', 'zoomin'); plus.setAttribute('aria-label', popTxt('Zoom in', 'Perbesar')); plus.onclick = () => send('exec', 'zoomin');
+  const minus = mk('button', 'zp-btn', '-'); minus.type = 'button'; minus.title = withKey(popTxt('Zoom out', 'Perkecil'), 'zoomout'); minus.setAttribute('aria-label', popTxt('Zoom out', 'Perkecil')); minus.onclick = () => send('exec', 'zoomout');
+  const val = mk('span', 'zp-val', z + '%');  const plus = mk('button', 'zp-btn', '+'); plus.type = 'button'; plus.title = withKey(popTxt('Zoom in', 'Perbesar'), 'zoomin'); plus.setAttribute('aria-label', popTxt('Zoom in', 'Perbesar')); plus.onclick = () => send('exec', 'zoomin');
   row.append(minus, val, plus);
-  const rst = mk('button', 'zp-rst', 'RESET TO 100%'); rst.onclick = () => { send('exec', 'zoomreset'); closeZoom(); };
+  const rst = mk('button', 'zp-rst', popTxt('RESET TO 100%', 'KEMBALIKAN KE 100%')); rst.type = 'button'; rst.onclick = () => { send('exec', 'zoomreset'); closeZoom(); };
   zoomPop.append(row, rst);
   const r = zoomBtn.getBoundingClientRect();
   const w = 220;
@@ -2435,17 +2472,17 @@ function ensureDlShell(){
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   dlPop.textContent = '';
   const hd = mk('div', 'dl-hd');
-  hd.appendChild(mk('span', 'dl-title', 'RECENT DOWNLOADS'));
+  hd.appendChild(mk('span', 'dl-title', popTxt('RECENT DOWNLOADS', 'UNDUHAN TERBARU')));
   const cls = mk('button', '', '✕'); cls.type = 'button'; cls.style.color = 'var(--text-muted)'; cls.setAttribute('aria-label', popTxt('Close', 'Tutup')); cls.onclick = () => closeDl(true);
   hd.appendChild(cls);
   dlPop.appendChild(hd);
   dlListEl = mk('div', 'dl-list');
   dlPop.appendChild(dlListEl);
   const ft = mk('div', 'dl-ft');
-  const dirBtn = mk('button', 'dir', 'DOWNLOAD FOLDER');
+  const dirBtn = mk('button', 'dir', popTxt('DOWNLOAD FOLDER', 'FOLDER UNDUHAN')); dirBtn.type = 'button';
   dirBtn.onclick = () => { fetch('/api/downloads/folder?id=0', {cache:'no-store'}); closeDl(); };
   ft.appendChild(dirBtn);
-  const all = mk('button', '', withKey('ALL DOWNLOADS', 'downloads'));
+  const all = mk('button', '', withKey(popTxt('ALL DOWNLOADS', 'SEMUA UNDUHAN'), 'downloads')); all.type = 'button';
   all.onclick = () => { closeDl(); send('exec', 'downloads'); };
   ft.appendChild(all);
   dlPop.appendChild(ft);
@@ -2535,7 +2572,7 @@ async function renderDl(){
     if(!top5.length){
       const em = document.createElement('div');
       em.className = 'dl-sub';
-      em.textContent = 'No downloads yet.';
+      em.textContent = popTxt('No downloads yet.', 'Belum ada unduhan.');
       dlListEl.appendChild(em);
     } else {
       for(const d of top5){
