@@ -29,6 +29,7 @@ static const UINT WM_DONE = WM_APP + 1;
 enum Phase { READY, WORKING, DONE, FAILED };
 enum Hit { H_NONE, H_DESKTOP, H_MACHINE, H_DEFAULT, H_LAUNCH, H_CHANGE, H_PRIMARY, H_CANCEL, H_CLOSE };
 // Results of an install. They are also the exit code of the elevated helper process (see InstallElevated).
+// E_TEMP is unused (the payload copy no longer goes to %TEMP%); kept so the exit codes below do not shift.
 enum Err { E_OK = 0, E_RUNNING = 10, E_DAMAGED, E_TEMP, E_UNPACK, E_DIR, E_NOTAR, E_EXTRACT, E_DENIED, E_ELEVATE };
 
 static HINSTANCE gInst;
@@ -184,7 +185,6 @@ static const wchar_t* ErrText(int e) {
     switch (e) {
     case E_RUNNING: return L"NeonNet is running - close it and try again";
     case E_DAMAGED: return L"Setup is damaged (payload missing)";
-    case E_TEMP: return L"Cannot write to the temp folder";
     case E_UNPACK: return L"Could not unpack (disk full?)";
     case E_DIR: return L"Cannot create the install folder";
     case E_NOTAR: return L"tar.exe not found (Windows 10 1803 or newer is required)";
@@ -213,11 +213,19 @@ static int Install() {
         CloseHandle(f); return E_DAMAGED;
     }
 
-    // copy the zip to %TEMP%
-    wchar_t tmpDir[MAX_PATH]; GetTempPathW(MAX_PATH, tmpDir);
-    std::wstring zip = std::wstring(tmpDir) + L"neonnet-payload.zip";
-    HANDLE z = CreateFileW(zip.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-    if (z == INVALID_HANDLE_VALUE) { CloseHandle(f); return E_TEMP; }
+    // Create the install folder first: the payload copy lives inside it, not in %TEMP%. An install for
+    // all users runs elevated, and the user's %TEMP% can be written by the user's other (non-elevated)
+    // programs, which could swap the zip before tar reads it or plant a link where the elevated write
+    // lands. The install folder is exactly as protected as the files extracted into it (Program Files
+    // for all users; the user's own folder otherwise, where there is no privilege boundary).
+    int e = SHCreateDirectoryExW(nullptr, gInstallDir.c_str(), nullptr);
+    if (e != ERROR_SUCCESS && e != ERROR_ALREADY_EXISTS && e != ERROR_FILE_EXISTS) { CloseHandle(f); return E_DIR; }
+
+    // copy the zip into the install folder (the name is not part of the payload)
+    std::wstring zip = gInstallDir + L"\\~neonnet-payload.zip";
+    HANDLE z = CreateFileW(zip.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_ATTRIBUTE_HIDDEN, nullptr);
+    if (z == INVALID_HANDLE_VALUE) { CloseHandle(f); return E_UNPACK; }
     pos.QuadPart = size.QuadPart - 16 - (LONGLONG)zipLen;
     SetFilePointerEx(f, pos, nullptr, FILE_BEGIN);
     std::string buf(1 << 20, '\0');
@@ -231,8 +239,6 @@ static int Install() {
     if (!ok) { DeleteFileW(zip.c_str()); return E_UNPACK; }
 
     // extract with the tar.exe that ships with Windows 10/11
-    int e = SHCreateDirectoryExW(nullptr, gInstallDir.c_str(), nullptr);
-    if (e != ERROR_SUCCESS && e != ERROR_ALREADY_EXISTS && e != ERROR_FILE_EXISTS) { DeleteFileW(zip.c_str()); return E_DIR; }
     wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
     std::wstring tar = std::wstring(sys) + L"\\tar.exe";
     std::wstring cmd = L"\"" + tar + L"\" -x -f \"" + zip + L"\" -C \"" + gInstallDir + L"\"";

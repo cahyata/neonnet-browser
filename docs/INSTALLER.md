@@ -18,7 +18,7 @@
 ## Install flow
 
 1. **Check whether NeonNet is running.** The installer tries to open `NeonNet.exe` and `libcef.dll` in the target folder exclusively. If either is locked, it asks the user to close NeonNet.
-2. **Copy the payload.** The zip is copied from the end of the exe to `%TEMP%\neonnet-payload.zip`.
+2. **Copy the payload.** The install folder is created first, then the zip is copied from the end of the exe to `~neonnet-payload.zip` inside it (hidden, and not part of the payload). It lives there and not in `%TEMP%` because an install for all users runs elevated, and the user's `%TEMP%` can be changed by the user's other programs: the install folder is exactly as protected as the files extracted into it. If the copy cannot be written, the install stops with "Could not unpack".
 3. **Extract.** The installer runs `%SystemRoot%\System32\tar.exe -x -f <zip> -C <install folder>` (included with Windows 10 1803 and later), without a console window. The folder is `%LOCALAPPDATA%\Programs\NeonNet` unless the user chose another one, or an earlier install registered one (running a newer installer by hand reuses it, and its kind of install).
 4. **Create shortcuts.** The Start menu shortcut `NeonNet.lnk` is always created. The desktop shortcut is created if chosen, and removed if not. (For all users: the shared Start menu and the public desktop.)
 5. **Register with Settings > Apps.** The key written is `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\NeonNet`:
@@ -33,7 +33,7 @@
    | `EstimatedSize` | folder size in KB |
 
 6. **Register as a web browser** (`src/browserreg.h`, shared with the app): the ProgIds `NeonNetURL` and `NeonNetHTML` under `Software\Classes`, the application entry `Software\Clients\StartMenuInternet\NeonNet` with its `Capabilities` (`URLAssociations` http and https, `FileAssociations` .htm .html .shtml .xht .xhtml), and the value `NeonNet` under `Software\RegisteredApplications`. This only lists NeonNet in Settings > Default apps; Windows leaves the choice to the user.
-7. **Clean up.** The temporary zip is deleted.
+7. **Clean up.** `~neonnet-payload.zip` is deleted right after extraction (and on every failure path after the copy), before the shortcuts and registry entries are written.
 
 Extraction runs on a worker thread, so the UI stays responsive with an animated progress bar. The close button is disabled while it runs.
 
