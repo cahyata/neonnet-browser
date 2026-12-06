@@ -24,10 +24,10 @@ html.light .hero h1{text-shadow:2px 2px 0 color-mix(in srgb,var(--accent-primary
 .wrap{
   max-width:1100px;
   margin:0 auto;
-  padding:24px 18px 72px;
+  padding:var(--space-7) var(--space-6) 72px;
   display:grid;
   grid-template-columns:236px 1fr;
-  gap:24px;
+  gap:var(--space-7);
 }
 
 /* Index sidebar */
@@ -39,7 +39,7 @@ aside{
   border:1px solid var(--divider);
   border-top:2px solid var(--accent-primary);
   padding:14px;
-  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);
+  clip-path:polygon(0 0,calc(100% - var(--cut-md)) 0,100% var(--cut-md),100% 100%,0 100%);
 }
 .toc-title{
   color:var(--highlight);
@@ -54,7 +54,7 @@ aside{
 #toc a{
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:var(--space-3);
   padding:7px 9px;
   margin-bottom:4px;
   border:1px solid transparent;
@@ -66,8 +66,8 @@ aside{
 #toc a .num{color:var(--highlight);font-size:11px;opacity:.85}
 #toc a:hover{
   color:var(--accent-secondary);
-  background:rgba(0,229,255,.06);
-  border-color:rgba(0,229,255,.3);
+  background:color-mix(in srgb,var(--accent-secondary) 6%,transparent);
+  border-color:color-mix(in srgb,var(--accent-secondary) 30%,transparent);
   text-decoration:none;
 }
 #toc a{position:relative;z-index:1}
@@ -78,17 +78,17 @@ aside{
   position:absolute;left:0;right:0;top:0;height:0;
   background:var(--surface-active);
   border:1px solid var(--accent-primary);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%);
+  clip-path:polygon(0 0,calc(100% - var(--cut-sm)) 0,100% var(--cut-sm),100% 100%,0 100%);
   pointer-events:none;opacity:0;
   transition:transform .28s cubic-bezier(.3,.9,.3,1),height .28s cubic-bezier(.3,.9,.3,1),opacity .15s;
 }
 #tocBar.on{opacity:1}
 #tocBar.still{transition:none}
 @media (prefers-reduced-motion:reduce){#tocBar{transition:none}}
-#toc a.dim{opacity:.38}
+#toc a.dim{opacity:.6}
 .aside-stats{
   margin-top:14px;
-  padding-top:12px;
+  padding-top:var(--space-4);
   border-top:1px solid var(--divider);
   font-size:11px;
   color:var(--text-muted);
@@ -107,46 +107,46 @@ main{min-width:0}
   border-bottom:2px solid var(--accent-primary);
   padding:22px 24px;
   margin-bottom:20px;
-  clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));
+  clip-path:polygon(0 0,calc(100% - var(--cut-lg)) 0,100% var(--cut-lg),100% 100%,var(--cut-lg) 100%,0 calc(100% - var(--cut-lg)));
 }
 .hero h1{
   margin:0;
   font:italic 900 40px Impact,"Arial Black",sans-serif;
   letter-spacing:3px;
   color:var(--accent-secondary);
-  text-shadow:3px 3px 0 var(--accent-primary),0 0 16px rgba(0,229,255,.35);
+  text-shadow:3px 3px 0 var(--accent-primary),0 0 16px color-mix(in srgb,var(--accent-secondary) 35%,transparent);
 }
-.sub{color:var(--highlight);letter-spacing:2px;margin:6px 0 0;font-size:12px}
+.sub{color:var(--highlight);letter-spacing:2px;margin:var(--space-2) 0 0;font-size:12px}
 
 .sec{
   background:var(--surface-raised);
   border:1px solid var(--divider);
-  padding:16px 20px 10px;
-  margin-bottom:18px;
+  padding:var(--space-5) 20px 10px;
+  margin-bottom:var(--space-6);
   scroll-margin-top:70px;
 }
 .sec.hidden{display:none}
 h2.subhead.hidden,.about.hidden{display:none}
 h2{
-  font:bold 12px "Cascadia Mono","Consolas",monospace;
+  font:bold 12px var(--font-mono);
   color:var(--highlight);
   letter-spacing:2px;
-  margin:0 0 6px;
-  padding-bottom:6px;
-  border-bottom:1px solid rgba(255,46,151,.5);
+  margin:0 0 var(--space-2);
+  padding-bottom:var(--space-2);
+  border-bottom:1px solid color-mix(in srgb,var(--accent-primary) 50%,transparent);
   scroll-margin-top:86px;
   display:flex;
   justify-content:space-between;
   align-items:center;
 }
 h2 .tag{font-size:11px;color:var(--text-muted);font-weight:normal;letter-spacing:1px}
-h2.subhead{margin-top:18px}
+h2.subhead{margin-top:var(--space-6)}
 
 .row{
   display:flex;
   align-items:center;
-  gap:16px;
-  padding:12px 8px;
+  gap:var(--space-5);
+  padding:var(--space-4) var(--space-3);
   border-bottom:1px solid rgba(138,111,192,.2);
   min-height:50px;
 }
@@ -162,7 +162,7 @@ button,select,input{font:inherit}
 button{cursor:pointer;border:0}
 .tog{
   min-width:68px;
-  height:30px;
+  height:32px;
   padding:0 11px;
   background:var(--surface-inset);
   border:1px solid var(--text-muted);
@@ -176,19 +176,18 @@ button{cursor:pointer;border:0}
 /* An option's reset: a small circular arrow after the label, there only while the value is not the
    default. A hidden one keeps its space, so the label never moves when it appears or goes. */
 .reset{
-  width:18px;height:18px;padding:0;margin-left:8px;
+  width:24px;height:24px;padding:0;margin-left:5px;
   border:0;background:none;color:var(--text-muted);
   display:inline-flex;align-items:center;justify-content:center;
   vertical-align:middle;cursor:pointer;
 }
 .reset svg{width:12px;height:12px;display:block}
 .reset:hover{color:var(--accent-secondary)}
-.reset:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
 .reset.off{visibility:hidden}
-.chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;background:var(--surface-inset);border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.4);color:var(--text);font-size:11px}
+.chip-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-2)}
+.chip{display:inline-flex;align-items:center;gap:var(--space-2);padding:3px 8px;background:var(--surface-inset);border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.4);color:var(--text);font-size:11px}
 .chip .ctag{color:var(--accent-primary);font-weight:bold;font-size:11px}
-.chip button{color:var(--text-muted);background:none;padding:0 2px;font-size:12px}
+.chip button{color:var(--text-muted);background:none;padding:0 2px;font-size:12px;min-width:24px;min-height:24px;display:inline-flex;align-items:center;justify-content:center}
 .chip button:hover{color:var(--accent-primary)}
 
 select,.txt{
@@ -198,7 +197,7 @@ select,.txt{
   border:1px solid var(--accent-secondary);
   padding:0 9px;
   outline:0;
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
+  clip-path:polygon(0 0,calc(100% - var(--cut-sm)) 0,100% var(--cut-sm),100% 100%,var(--cut-sm) 100%,0 calc(100% - var(--cut-sm)));
 }
 select{min-width:190px;cursor:pointer}
 select option{background:var(--surface-inset);color:var(--accent-secondary)}
@@ -222,39 +221,40 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
 /* destructive actions: red, and a second click to confirm */
 .btn.danger,.tog.danger{border-color:var(--danger);color:var(--danger)}
 .btn.danger:hover:not(:disabled),.tog.danger:hover:not(:disabled),.btn.danger.arm,.tog.danger.arm{background:var(--danger);border-color:var(--danger);color:var(--surface)}
-.pair{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.pair{display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .row.stack{flex-direction:column;align-items:stretch;gap:10px}
 .row.stack .pair{justify-content:flex-start}
-.err{color:var(--danger);font-size:12px;min-height:16px;margin-top:4px}
-.px-list{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:4px}
-.px-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid rgba(138,111,192,.4);background:var(--surface-inset)}
-.px-item.on{border-color:var(--success);box-shadow:0 0 12px rgba(53,255,160,.12)}
+.err{color:var(--danger);font-size:12px;min-height:16px;margin-top:var(--space-1)}
+.px-list{display:flex;flex-direction:column;gap:var(--space-3);width:100%;margin-top:var(--space-1)}
+.px-item{display:flex;align-items:center;gap:10px;padding:10px var(--space-4);border:1px solid rgba(138,111,192,.4);background:var(--surface-inset)}
+/* the active custom engine is marked .active, the active proxy profile .on: both look the same */
+.px-item.on,.px-item.active{border-color:var(--success);box-shadow:0 0 12px rgba(53,255,160,.12)}
 .px-meta{flex:1;min-width:0}
 .px-meta b{color:var(--text-strong);font-size:13px}
 .px-meta span{display:block;color:var(--text-muted);font-size:11px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.px-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;width:100%}
+.px-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--space-3);width:100%}
 .px-grid .txt,.px-grid select{width:100%;min-width:0}
-.theme-swatches{display:flex;flex-wrap:wrap;gap:8px;width:100%}
-.swatch{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid rgba(138,111,192,.45);background:var(--surface-inset);
+.theme-swatches{display:flex;flex-wrap:wrap;gap:var(--space-3);width:100%}
+.swatch{display:inline-flex;align-items:center;gap:7px;padding:var(--space-2) 10px;border:1px solid rgba(138,111,192,.45);background:var(--surface-inset);
   color:var(--text);font:inherit;font-size:11px;cursor:pointer;letter-spacing:.4px}
 .swatch:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-.swatch.on{border-color:var(--accent-primary);color:var(--accent-primary-soft);box-shadow:0 0 10px rgba(255,46,151,.25)}
+.swatch.on{border-color:var(--accent-primary);color:var(--accent-primary-soft);box-shadow:0 0 10px color-mix(in srgb,var(--accent-primary) 25%,transparent)}
 .swatch-dots{display:inline-flex;gap:3px;align-items:center}
 .swatch-dot{width:10px;height:10px;display:inline-block;border:1px solid rgba(255,255,255,.25)}
-.color-pick{width:34px;height:28px;padding:1px;border:1px solid var(--divider);background:var(--surface-inset);cursor:pointer}
+.color-pick{width:34px;height:32px;padding:1px;border:1px solid var(--divider);background:var(--surface-inset);cursor:pointer}
 .kb-list{display:flex;flex-direction:column;gap:6px;width:100%}
 .kb-group{color:var(--highlight);font-size:11px;letter-spacing:1.4px;margin:10px 0 2px;text-transform:uppercase}
-.kb-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid rgba(138,111,192,.32);background:var(--surface-inset)}
+.kb-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:var(--space-3) 10px;border:1px solid rgba(138,111,192,.32);background:var(--surface-inset)}
 .kb-row.rec{border-color:var(--highlight);box-shadow:0 0 10px rgba(255,214,0,.22)}
 .kb-name{flex:1;min-width:0;color:var(--text);font-size:12px}
-.kb-key{min-width:110px;text-align:center;padding:4px 8px;border:1px solid var(--divider);background:var(--surface);color:var(--accent-secondary);font-size:11px;letter-spacing:.5px}
+.kb-key{min-width:110px;text-align:center;padding:var(--space-1) var(--space-3);border:1px solid var(--divider);background:var(--surface);color:var(--accent-secondary);font-size:11px;letter-spacing:.5px}
 .kb-key.empty{color:var(--text-muted)}
 .kb-row.rec .kb-key{border-color:var(--highlight);color:var(--highlight)}
 
 .about{
   color:var(--text-muted);
   line-height:1.85;
-  padding:10px 8px 6px;
+  padding:10px var(--space-3) 6px;
 }
 .about b{color:var(--text-strong);font-weight:normal}
 
@@ -271,8 +271,8 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
 
 #saved{
   position:fixed;
-  right:18px;
-  bottom:16px;
+  right:var(--space-6);
+  bottom:var(--space-5);
   z-index:40;
   color:var(--surface);
   background:var(--success);
@@ -284,6 +284,12 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
   pointer-events:none;
 }
 #saved.show{opacity:1}
+#saved.bad{background:var(--danger)}
+
+/* High contrast: the purple hero becomes the plain surface, with its title free of the glow */
+html.hc .hero{background:var(--surface)}
+html.hc .hero h1{text-shadow:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}#toc a,#saved{transition:none}}
 
 @media (max-width:860px){
   .wrap{grid-template-columns:1fr}
@@ -301,7 +307,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
     <div class="addr">
       <span>&gt;&gt;</span>
       <input id="filter" spellcheck="false" autocomplete="off" placeholder="filter settings, toggles, or keywords (Ctrl+K)">
-      <button id="clearFilter" title="Clear filter">&#10005;</button>
+      <button id="clearFilter" title="Clear filter" aria-label="Clear filter">&#10005;</button>
     </div>
     <nav class="hud-links" aria-label="NeonNet pages" data-pages></nav>
   </div>
@@ -310,7 +316,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
 <div class="wrap">
   <aside>
     <div class="toc-title">INDEX <span>// SECTIONS</span></div>
-    <nav id="toc">
+    <nav id="toc" aria-label="Settings sections">
       <div id="tocBar"></div>
       <a href="#sec-search" class="active"><span class="num">01</span>Search &amp; Default</a>
       <a href="#sec-start"><span class="num">02</span>Startup &amp; Tabs</a>
@@ -336,6 +342,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <div class="sub">&gt; SYSTEM CONFIG // CHANGES APPLY AT ONCE</div>
     </div>
 
+    <div class="err" id="loadErr" hidden></div>
     <div id="emptySearch" class="empty-search">
       No matching settings for "<span id="emptyQuery"></span>". Clear the search bar to see all options.
     </div>
@@ -399,7 +406,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
           <span>Deletes the data you tick, for the chosen period. Cookies and site data also sign you out of sites. The cache is always cleared completely. Single history entries can be removed on the history page.</span>
           <div class="err" id="clrMsg"></div></div>
         <div class="pair">
-          <select id="clrRange">
+          <select id="clrRange" aria-label="Time range">
             <option value="hour">Last hour</option>
             <option value="day">Last 24 hours</option>
             <option value="week">Last 7 days</option>
@@ -422,13 +429,13 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row">
         <div class="lab"><b>Saved passwords</b><span>Locked with your Windows account. You can delete them, but not read them.</span></div>
-        <a class="btn" href="https://neonnet.ui/passwords.html">MANAGE</a>
+        <a class="btn" href="https://neonnet.ui/passwords.html" aria-label="MANAGE PASSWORDS">MANAGE</a>
       </div>
 
       <h2 class="subhead" id="permissions">SITE PERMISSIONS</h2>
       <div class="row">
         <div class="lab"><b>Camera, microphone, location and more</b><span>NeonNet asks once when a site wants one of these and remembers the answer. Change it for the page you are on with the lock icon in the address bar, or for all sites here.</span></div>
-        <a class="btn" href="https://neonnet.ui/permissions.html">MANAGE</a>
+        <a class="btn" href="https://neonnet.ui/permissions.html" aria-label="MANAGE SITE PERMISSIONS">MANAGE</a>
       </div>
     </section>
 
@@ -436,7 +443,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2 id="extensions">EXTENSIONS <span class="tag">05 // SCRIPTS &amp; SECURITY</span></h2>
       <div class="row">
         <div class="lab"><b>Extensions and userscripts</b><span id="extHint"></span></div>
-        <a class="btn" href="https://neonnet.ui/extensions.html">MANAGE</a>
+        <a class="btn" href="https://neonnet.ui/extensions.html" aria-label="MANAGE EXTENSIONS">MANAGE</a>
       </div>
 
       <h2 class="subhead">SECURITY</h2>
@@ -515,7 +522,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
         </div>
         <div class="px-grid">
           <input class="txt" id="pxName" maxlength="40" placeholder="Name (e.g. Singapore VPS)">
-          <select id="pxScheme">
+          <select id="pxScheme" aria-label="Proxy type">
             <option value="socks5">SOCKS5</option>
             <option value="https">HTTPS</option>
             <option value="http">HTTP</option>
@@ -666,11 +673,11 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <div class="row">
         <div class="lab"><b>Custom neon colors</b><span>Pick any primary (borders, active tabs, highlights) and secondary (links, controls) hex colors.</span></div>
         <div class="pair">
-          <label style="font-size:11px;color:var(--text-muted)">PRIMARY</label>
+          <label for="accentPink" style="font-size:11px;color:var(--text-muted)">PRIMARY</label>
           <input class="color-pick" type="color" id="accentPink" value="#ff2e97">
-          <label style="font-size:11px;color:var(--text-muted)">SECONDARY</label>
+          <label for="accentCyan" style="font-size:11px;color:var(--text-muted)">SECONDARY</label>
           <input class="color-pick" type="color" id="accentCyan" value="#00e5ff">
-          <button class="tog" id="themeReset">DEFAULT</button>
+          <button class="tog" id="themeReset" aria-label="Reset custom neon colors">DEFAULT</button>
         </div>
       </div>
     </section>
@@ -1060,7 +1067,42 @@ pageLanguage({
   'DIAGNOSTICS': 'DIAGNOSTIK', 'Diagnostic log': 'Log diagnostik',
   "Writes the browser engine's warnings and errors to debug.log in NeonNet's data folder (older one: debug.prev.log). Applies after you restart NeonNet. Addresses can appear in it, so leave it off unless you are chasing a problem. Never written in incognito windows. Crashes always go to crash.log.":
     'Menulis peringatan dan error mesin browser ke debug.log di folder data NeonNet (yang lebih lama: debug.prev.log). Berlaku setelah NeonNet dimulai ulang. Alamat situs bisa ikut tercatat, jadi biarkan mati kecuali sedang mencari masalah. Tidak pernah ditulis di jendela incognito. Crash selalu masuk ke crash.log.',
-  '{0} (bundled)': '{0} (disertakan)', 'Your data': 'Data Anda'
+  '{0} (bundled)': '{0} (disertakan)', 'Your data': 'Data Anda',
+  // 03, 06, 09 and the sections' tags, the scrolling and clear-data buttons, the presets
+  '03 // DATA': '03 // DATA', '06 // INPUT & DEVTOOLS': '06 // MASUKAN & DEVTOOLS',
+  'CACHE': 'CACHE', 'PRESET: SSH -D 1080': 'PRESET: SSH -D 1080', 'PRESET: TOR 9050': 'PRESET: TOR 9050',
+  'NORMAL': 'NORMAL', 'NEON': 'NEON', 'SEPIA': 'SEPIA', 'SANS-SERIF': 'SANS-SERIF', 'SERIF': 'SERIF', 'MONOSPACE': 'MONOSPACE',
+  ' · Auth': ' · Autentikasi', ' · Bypass: ': ' · Pengecualian: ',
+  // accessible names and messages
+  'MANAGE PASSWORDS': 'KELOLA KATA SANDI', 'MANAGE SITE PERMISSIONS': 'KELOLA IZIN SITUS', 'MANAGE EXTENSIONS': 'KELOLA EKSTENSI',
+  'Settings sections': 'Bagian pengaturan', 'Time range': 'Rentang waktu', 'Proxy type': 'Jenis proxy',
+  'Reset custom neon colors': 'Kembalikan warna neon kustom',
+  'COULD NOT SAVE': 'TIDAK BISA DISIMPAN', 'Could not load settings.': 'Pengaturan tidak bisa dimuat.',
+  'Could not load shortcuts.': 'Pintasan tidak bisa dimuat.',
+  // keybinding groups and names (src/commands.cpp)
+  'Tabs': 'Tab', 'Navigation': 'Navigasi', 'Pages': 'Halaman', 'Windows': 'Jendela', 'Window': 'Jendela',
+  'Features': 'Fitur', 'Tools': 'Alat', 'Zoom': 'Zoom',
+  'New tab': 'Tab baru', 'Close tab': 'Tutup tab', 'Reopen closed tab': 'Buka lagi tab yang ditutup',
+  'Next tab': 'Tab berikutnya', 'Previous tab': 'Tab sebelumnya', 'Search tabs': 'Cari tab',
+  'Pin / Unpin tab': 'Sematkan / Lepas sematan tab', 'Mute / Unmute tab': 'Bisukan / Suarakan tab',
+  'Toggle Split View': 'Aktif/nonaktifkan Split View', 'Swap Split View Panes': 'Tukar panel Split View',
+  'Rotate Split View Layout': 'Putar tata letak Split View', 'Focus left split pane': 'Fokus panel kiri',
+  'Focus right split pane': 'Fokus panel kanan', 'Toggle side tabs': 'Aktif/nonaktifkan tab samping',
+  'Collapse or expand the side tab strip': 'Ciutkan atau perluas bilah tab samping',
+  'Command palette': 'Command palette', 'Focus address bar': 'Fokus bilah alamat', 'Reload page': 'Muat ulang halaman',
+  'Back': 'Kembali', 'Forward': 'Maju', 'Home': 'Beranda', 'Find in page': 'Cari di halaman',
+  'Find next': 'Cari berikutnya', 'Find previous': 'Cari sebelumnya', 'Bookmark this page': 'Markah halaman ini',
+  'Bookmarks manager': 'Pengelola markah', 'Toggle bookmarks bar': 'Aktif/nonaktifkan bilah markah',
+  'History': 'Riwayat', 'Downloads': 'Unduhan', 'Extensions (Userscripts)': 'Ekstensi (Userscript)',
+  'Settings': 'Pengaturan', 'New incognito window': 'Jendela incognito baru',
+  'Toggle Proxy Tunnel': 'Aktif/nonaktifkan Terowongan Proxy', 'Toggle Reader Mode': 'Aktif/nonaktifkan Mode Baca',
+  'Toggle Social Dock': 'Aktif/nonaktifkan Dock Sosial', 'Toggle Force Dark Mode': 'Aktif/nonaktifkan Mode Gelap Paksa',
+  'Toggle Light / Dark UI': 'Aktif/nonaktifkan UI Terang / Gelap', 'Exclude Site from Force Dark': 'Kecualikan situs dari Mode Gelap Paksa',
+  'Toggle Ad Blocker': 'Aktif/nonaktifkan Pemblokir Iklan', 'Toggle Tracker Blocker': 'Aktif/nonaktifkan Pemblokir Pelacak',
+  'Copy clean page URL': 'Salin URL halaman bersih', 'Toggle Scanlines': 'Aktif/nonaktifkan Scanlines',
+  'Performance panel': 'Panel performa', 'Developer tools': 'Developer Tools', 'Print page': 'Cetak halaman',
+  'Caret browsing': 'Penjelajahan kursor (caret)', 'Toggle fullscreen': 'Aktif/nonaktifkan layar penuh',
+  'Zoom in': 'Perbesar', 'Zoom out': 'Perkecil', 'Reset zoom': 'Reset zoom', 'User guide': 'Panduan pengguna'
 }, () => {
   if(!clearing && !clrArm) $('#clrGo').textContent = tr('CLEAR');
   engineFormWords();
@@ -1068,7 +1110,12 @@ pageLanguage({
   load();
 });
 
-function flash(){ const s = $('#saved'); s.classList.add('show'); clearTimeout(flashTimer); flashTimer = setTimeout(() => s.classList.remove('show'), 1200); }
+// The notice at the bottom right: SAVED, or (bad) COULD NOT SAVE, which stays a little longer.
+function note(english, bad){
+  const s = $('#saved'); s.textContent = tr(english); s.classList.toggle('bad', !!bad); s.classList.add('show');
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => s.classList.remove('show'), bad ? 3000 : 1200);
+}
+function flash(){ note('SAVED'); }
 function setTog(id, on){ const b = $(id); b.classList.toggle('on', !!on); b.textContent = tr(on ? 'ON' : 'OFF'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 // Fills every plain control from cfg using its data-setting key. Selects marked data-fill="manual" build their own options and value.
 function fillSettings(cfg){
@@ -1113,7 +1160,8 @@ function renderResets(cfg){
 }
 
 async function load(){
-  try { cfg = await (await fetch('/api/settings', {cache:'no-store'})).json(); } catch(e){ return; }
+  try { cfg = await (await fetch('/api/settings', {cache:'no-store'})).json(); } catch(e){ $('#loadErr').textContent = tr('Could not load settings.'); $('#loadErr').hidden = false; return; }
+  $('#loadErr').hidden = true;
   fillSettings(cfg);
   const sel = $('#engine'); sel.innerHTML = '';
   for(const e of cfg.engines){ const o = document.createElement('option'); o.value = e.id; o.textContent = e.custom ? tr('{0} (Custom)', e.name) : e.name; sel.appendChild(o); }
@@ -1166,6 +1214,8 @@ async function load(){
       const c = document.createElement('span'); c.className = 'chip';
       const t = document.createElement('span'); t.className = 'ctag'; t.textContent = tag;
       const b = document.createElement('button'); b.textContent = '✕'; b.title = tr('Remove exception');
+      b.setAttribute('aria-label', tr('Remove exception') + ': ' + host);
+      b.setAttribute('aria-label', tr('Remove exception') + ': ' + h);
       b.onclick = async () => { if(await set(key, host)) load(); };
       c.append(t, document.createTextNode(host), b); sBox.appendChild(c);
     };
@@ -1197,6 +1247,7 @@ async function load(){
     darkEx.forEach(h => {
       const c = document.createElement('span'); c.className = 'chip';
       const b = document.createElement('button'); b.textContent = '✕'; b.title = tr('Re-enable Force Dark for {0}', h);
+      b.setAttribute('aria-label', tr('Re-enable Force Dark for {0}', h));
       b.onclick = async () => { if(await set('darkExemptDel', h)) load(); };
       c.append(document.createTextNode(h), b); dBox.appendChild(c);
     });
@@ -1327,17 +1378,18 @@ function renderKeybindings(){
   for(const it of kbItems){
     if(it.group !== lastGroup){
       lastGroup = it.group;
-      const g = document.createElement('div'); g.className = 'kb-group'; g.textContent = lastGroup;
+      const g = document.createElement('div'); g.className = 'kb-group'; g.textContent = tr(lastGroup);
       box.appendChild(g);
     }
     const isRec = kbRecId === it.id;
     const row = document.createElement('div'); row.className = 'kb-row' + (isRec ? ' rec' : '');
-    const nm = document.createElement('div'); nm.className = 'kb-name'; nm.textContent = it.label;
+    const nm = document.createElement('div'); nm.className = 'kb-name'; nm.textContent = tr(it.label);
     const key = document.createElement('div'); key.className = 'kb-key' + (!it.combo && !isRec ? ' empty' : '');
     key.textContent = isRec ? tr('PRESS KEYS...') : (it.combo || tr('UNBOUND'));
     const acts = document.createElement('div'); acts.className = 'pair';
     const recBtn = document.createElement('button'); recBtn.className = 'btn';
     recBtn.textContent = tr(isRec ? 'CANCEL' : 'REBIND');
+    recBtn.setAttribute('aria-label', recBtn.textContent + ': ' + tr(it.label));
     recBtn.disabled = kbIncog;
     recBtn.onclick = async () => {
       $('#kbErr').textContent = '';
@@ -1349,12 +1401,14 @@ function renderKeybindings(){
     acts.appendChild(recBtn);
     if(it.combo){
       const clrBtn = document.createElement('button'); clrBtn.className = 'tog'; clrBtn.textContent = tr('CLEAR');
+      clrBtn.setAttribute('aria-label', tr('CLEAR') + ': ' + tr(it.label));
       clrBtn.disabled = kbIncog;
       clrBtn.onclick = async () => { stopKbRecord(); if(await saveKeybind(it.id, '')) renderKeybindings(); };
       acts.appendChild(clrBtn);
     }
     if(it.combo !== it.def){
       const rstBtn = document.createElement('button'); rstBtn.className = 'tog'; rstBtn.textContent = tr('RESET');
+      rstBtn.setAttribute('aria-label', tr('RESET') + ': ' + tr(it.label));
       rstBtn.disabled = kbIncog;
       rstBtn.onclick = async () => {
         stopKbRecord();
@@ -1378,17 +1432,18 @@ async function loadKeybindings(){
     kbItems = j.items || [];
     if(kbIncog) $('#kbErr').textContent = tr('Incognito windows cannot modify saved keybindings.');
     renderKeybindings();
-  } catch(e){}
+  } catch(e){ $('#kbErr').textContent = tr('Could not load shortcuts.'); }
 }
-$('#kbResetAll').onclick = async () => {
+// Resetting every shortcut takes two clicks, as the CLEAR buttons do.
+twoStep($('#kbResetAll'), async () => {
   stopKbRecord();
   $('#kbErr').textContent = '';
   try {
     const j = await (await fetch('/api/keybindings/reset', {method:'POST', cache:'no-store'})).json();
     kbItems = j.items || kbItems;
     flash(); renderKeybindings();
-  } catch(e){}
-};
+  } catch(e){ $('#kbErr').textContent = tr('Could not reset shortcut.'); }
+});
 window.addEventListener('blur', stopKbRecord);
 document.addEventListener('visibilitychange', () => { if(document.hidden) stopKbRecord(); });
 document.addEventListener('keydown', async e => {
@@ -1438,7 +1493,7 @@ async function loadProxy(){
     const meta = document.createElement('div'); meta.className = 'px-meta';
     const b = document.createElement('b'); b.textContent = active ? tr(proxyCfg.enabled ? '{0} [ACTIVE]' : '{0} [SELECTED]', p.name) : p.name;
     const sp = document.createElement('span');
-    sp.textContent = p.scheme + '://' + p.host + ':' + p.port + (p.user || p.hasPass ? ' · Auth' : '') + (p.bypass ? ' · Bypass: ' + p.bypass : '');
+    sp.textContent = p.scheme + '://' + p.host + ':' + p.port + (p.user || p.hasPass ? tr(' · Auth') : '') + (p.bypass ? tr(' · Bypass: ') + p.bypass : '');
     meta.append(b, sp);
     const acts = document.createElement('div'); acts.className = 'pair';
     const testBtn = document.createElement('button'); testBtn.className = 'btn'; testBtn.textContent = tr('TEST');
@@ -1452,13 +1507,13 @@ async function loadProxy(){
     };
     const useBtn = document.createElement('button'); useBtn.className = 'tog' + (active ? ' on' : '');
     useBtn.textContent = tr(active ? 'SELECTED' : 'SELECT');
-    useBtn.onclick = async () => { await fetch('/api/proxy/select?id=' + p.id, {cache:'no-store'}); flash(); loadProxy(); };
+    useBtn.onclick = async () => { await saveUrl('/api/proxy/select?id=' + p.id); loadProxy(); };
     acts.append(testBtn, useBtn);
     if(!proxyCfg.incognito){
       const edBtn = document.createElement('button'); edBtn.className = 'btn'; edBtn.textContent = tr('EDIT');
       edBtn.onclick = () => openProxyForm(p);
       const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = tr('DEL');
-      twoStep(delBtn, async () => { await fetch('/api/proxy/delete?id=' + p.id, {cache:'no-store'}); flash(); loadProxy(); });
+      twoStep(delBtn, async () => { await saveUrl('/api/proxy/delete?id=' + p.id); loadProxy(); });
       acts.append(edBtn, delBtn);
     }
     item.append(meta, acts);
@@ -1529,21 +1584,25 @@ $('#pxSave').onclick = async () => {
 };
 $('#proxyEnabled').onclick = async () => {
   const next = !$('#proxyEnabled').classList.contains('on');
-  await fetch('/api/proxy/toggle?enabled=' + (next ? 1 : 0), {cache:'no-store'});
-  flash(); loadProxy();
+  await saveUrl('/api/proxy/toggle?enabled=' + (next ? 1 : 0));
+  loadProxy();
 };
 $('#proxyNoWebRtc').onclick = async () => {
   const next = !$('#proxyNoWebRtc').classList.contains('on');
-  await fetch('/api/proxy/webrtc?on=' + (next ? 1 : 0), {cache:'no-store'});
-  flash(); loadProxy();
+  await saveUrl('/api/proxy/webrtc?on=' + (next ? 1 : 0));
+  loadProxy();
 };
 
-async function set(key, value){
+// A request that saves something: SAVED when the app accepts it, COULD NOT SAVE when it does not.
+async function saveUrl(url){
   try {
-    const r = await fetch('/api/settings/set?key=' + encodeURIComponent(key) + '&value=' + encodeURIComponent(value), {cache:'no-store'});
-    if(!r.ok) return false;
-    flash(); return true;
-  } catch(e){ return false; }
+    const r = await fetch(url, {cache:'no-store'});
+    if(r.ok){ flash(); return true; }
+  } catch(e){}
+  note('COULD NOT SAVE', true); return false;
+}
+async function set(key, value){
+  return saveUrl('/api/settings/set?key=' + encodeURIComponent(key) + '&value=' + encodeURIComponent(value));
 }
 
 let engEdit = null, engEditId = '';
@@ -1573,8 +1632,8 @@ function renderCustomEngines(c){
     edBtn.onclick = () => openEngForm(e);
     const delBtn = document.createElement('button'); delBtn.className = 'tog danger'; delBtn.textContent = tr('DEL');
     twoStep(delBtn, async () => {
-      await fetch('/api/engines/delete?id=' + encodeURIComponent(e.id), {cache:'no-store'});
-      flash(); load();
+      await saveUrl('/api/engines/delete?id=' + encodeURIComponent(e.id));
+      load();
     });
     acts.append(useBtn, edBtn, delBtn);
     item.append(meta, acts);
@@ -1684,10 +1743,13 @@ async function saveHome(){
   else load();
 }
 // Clear browsing data: the app deletes in the background; this page polls until it is done.
-for(const id of ['#clrCookies', '#clrCache', '#clrHistory']) $(id).onclick = () => $(id).classList.toggle('on');
+// Each toggle also says whether it is on with aria-pressed, which a screen reader announces.
+const clrTog = id => $(id).setAttribute('aria-pressed', $(id).classList.contains('on') ? 'true' : 'false');
+for(const id of ['#clrCookies', '#clrCache', '#clrHistory']){ $(id).onclick = () => { $(id).classList.toggle('on'); clrTog(id); }; clrTog(id); }
 // Arriving from the history page (?clear=history): only the history is ticked, so cookies and the cache are not touched by mistake.
 if(new URLSearchParams(location.search).get('clear') === 'history'){
   $('#clrCookies').classList.remove('on'); $('#clrCache').classList.remove('on');
+  clrTog('#clrCookies'); clrTog('#clrCache');
 }
 let clearing = false, clrArm = 0;
 $('#clrGo').onclick = async () => {
