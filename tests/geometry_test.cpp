@@ -622,21 +622,23 @@ void SplitRatioHelpers() {
 void SplitDropHitTest() {
     using geometry::HitTestSplitDrop;
     using geometry::SplitDropSide;
-    const Rect content{ 100, 50, 1100, 650 };  // 1000x600 -> 15% X = 150 px, 15% Y = 90 px
+    const Rect content{ 100, 50, 1100, 650 };  // 1000x600 -> 40% X = 400 px, 25% Y = 150 px
     CHECK(HitTestSplitDrop(100, 300, content, 96) == SplitDropSide::Left);
-    CHECK(HitTestSplitDrop(249, 300, content, 96) == SplitDropSide::Left);
-    CHECK(HitTestSplitDrop(250, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(499, 300, content, 96) == SplitDropSide::Left);
+    CHECK(HitTestSplitDrop(500, 300, content, 96) == SplitDropSide::None);
     CHECK(HitTestSplitDrop(600, 300, content, 96) == SplitDropSide::None);
-    CHECK(HitTestSplitDrop(950, 300, content, 96) == SplitDropSide::None);
-    CHECK(HitTestSplitDrop(951, 300, content, 96) == SplitDropSide::Right);
+    CHECK(HitTestSplitDrop(700, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(701, 300, content, 96) == SplitDropSide::Right);
     CHECK(HitTestSplitDrop(1099, 300, content, 96) == SplitDropSide::Right);
-    // Top and bottom 15% zones (inside X interior): 50..139 is Top, 561..649 is Bottom.
+    // Top and bottom 25% zones (inside the middle): 50..199 is Top, 501..649 is Bottom. The side zones win in the corners.
     CHECK(HitTestSplitDrop(600, 50, content, 96) == SplitDropSide::Top);
-    CHECK(HitTestSplitDrop(600, 139, content, 96) == SplitDropSide::Top);
-    CHECK(HitTestSplitDrop(600, 140, content, 96) == SplitDropSide::None);
-    CHECK(HitTestSplitDrop(600, 560, content, 96) == SplitDropSide::None);
-    CHECK(HitTestSplitDrop(600, 561, content, 96) == SplitDropSide::Bottom);
+    CHECK(HitTestSplitDrop(600, 199, content, 96) == SplitDropSide::Top);
+    CHECK(HitTestSplitDrop(600, 200, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(600, 500, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(600, 501, content, 96) == SplitDropSide::Bottom);
     CHECK(HitTestSplitDrop(600, 649, content, 96) == SplitDropSide::Bottom);
+    CHECK(HitTestSplitDrop(150, 60, content, 96) == SplitDropSide::Left);
+    CHECK(HitTestSplitDrop(1050, 640, content, 96) == SplitDropSide::Right);
     // Outside content bounds (above, below, left, right, or empty rect) -> None.
     CHECK(HitTestSplitDrop(110, 49, content, 96) == SplitDropSide::None);
     CHECK(HitTestSplitDrop(110, 650, content, 96) == SplitDropSide::None);

@@ -174,10 +174,12 @@ SplitDropSide HitTestSplitDrop(int px, int py, const Rect& content, unsigned dpi
         if (contains(second)) return SplitDropSide::ReplaceRight;
         return SplitDropSide::None;
     }
-    const int zoneX = std::max(1, (int)std::lround(w * 0.15));
+    // Wide zones: a tab dropped a little short of the edge still counts. The middle stays free, so letting go
+    // there means "not a split".
+    const int zoneX = std::max(1, (int)std::lround(w * 0.40));
     if (px - content.left < zoneX) return SplitDropSide::Left;
     if (content.right - px < zoneX) return SplitDropSide::Right;
-    const int zoneY = std::max(1, (int)std::lround(h * 0.15));
+    const int zoneY = std::max(1, (int)std::lround(h * 0.25));
     if (py - content.top < zoneY) return SplitDropSide::Top;
     if (content.bottom - py < zoneY) return SplitDropSide::Bottom;
     return SplitDropSide::None;

@@ -97,7 +97,7 @@ inline double ResetSplitRatio() { return 0.5; }
 
 enum class SplitDropSide { None, Left, Right, Top, Bottom, ReplaceLeft, ReplaceRight };
 // Hit-test a pointer position (in client pixels) against `content`.
-// When `splitActive` is false, tests the 15% Left/Right/Top/Bottom edge zones.
+// When `splitActive` is false, tests the Left/Right (40% of the width) and Top/Bottom (25% of the height) edge zones; the middle is none.
 // When `splitActive` is true, tests whether the pointer is over the left/top pane (ReplaceLeft)
 // or right/bottom pane (ReplaceRight), ignoring edge zones.
 SplitDropSide HitTestSplitDrop(int px, int py, const Rect& content, unsigned dpi,

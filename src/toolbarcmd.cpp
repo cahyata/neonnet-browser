@@ -112,10 +112,18 @@ Request Parse(const std::wstring& msg) {
         r.n[0] = arg.empty() ? -1 : (arg == L"1" ? 1 : 0);
         break;
     case Kind::ProxyWebRtc:
-    case Kind::SplitDrag:
     case Kind::Scrim:
         r.flag = arg == L"1";
         break;
+    case Kind::SplitDrag: {
+        // 0 over, 1 inside the strip, 2 floating: the first line, then the tab and the grab offset.
+        auto at = [&f](size_t i) { return i < f.size() ? Int(f[i]) : 0; };
+        r.n[0] = std::clamp(at(0), 0, 2);
+        r.n[1] = at(1);
+        r.n[2] = at(2);
+        r.n[3] = at(3);
+        break;
+    }
     case Kind::ExtPopup: {
         const size_t p = arg.find(L'\n');
         r.valid = p != std::wstring::npos;

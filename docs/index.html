@@ -453,7 +453,7 @@ footer{
       <a href="#start" class="active"><span class="num">01</span>Getting Started</a>
       <a href="#shortcuts"><span class="num">02</span>Keyboard Shortcuts</a>
       <a href="#pages"><span class="num">03</span>Built-in Pages</a>
-      <a href="#extensions"><span class="num">04</span>Extensions (Userscripts)</a>
+      <a href="#extensions"><span class="num">04</span>Extensions</a>
       <a href="#perf"><span class="num">05</span>Performance &amp; Network</a>
       <a href="#privacy"><span class="num">06</span>Privacy, Ghost &amp; Blocker</a>
       <a href="#system"><span class="num">07</span>Updates &amp; Crash Logs</a>
@@ -472,13 +472,13 @@ footer{
       <div class="hero-hud"><b>&#9632;</b> NEON//NET.OS &nbsp; NODE 2099 // MANUAL</div>
       <h1>USER GUIDE</h1>
       <div class="sub">&gt; FAST DESKTOP BROWSER // CHROMIUM ENGINE + SYNTHWAVE SHELL</div>
-      <p>Everything you need to navigate NeonNet, control RAM/CPU/bandwidth in real time, block trackers, and run <code>.user.js</code> userscripts.</p>
+      <p>Everything you need to navigate NeonNet, control RAM/CPU/bandwidth in real time, block trackers, and run Chrome Web Store extensions or <code>.user.js</code> userscripts.</p>
       <div class="hero-chips">
         <span class="chip">F1 HELP</span>
-        <span class="chip p">USERSCRIPTS (.USER.JS)</span>
-        <span class="chip g">NETWORK LIMITER</span>
-        <span class="chip">AD &amp; TRACKER BLOCKER</span>
-        <span class="chip p">CRASH.LOG + AUTO UPDATE</span>
+        <span class="chip p">EXTENSIONS + USERSCRIPTS</span>
+        <span class="chip g">SIDE TABS</span>
+        <span class="chip">RAM &amp; NETWORK LIMITER</span>
+        <span class="chip p">AD &amp; TRACKER SHIELD</span>
       </div>
     </div>
 
@@ -491,35 +491,43 @@ footer{
       <div class="grid-2">
         <div class="mini-card">
           <b>Address Bar &amp; Suggestions</b>
-          <span>Press <kbd>Ctrl</kbd>+<kbd>L</kbd> or <kbd>F6</kbd>. Type a URL or search query; local matches rank bookmarks and history offline before anything leaves your PC.</span>
+          <span>Press <kbd>Ctrl</kbd>+<kbd>L</kbd> or <kbd>F6</kbd>, then press <kbd>Enter</kbd> (no GO button). Local matches rank bookmarks and history offline, with <code>SEARCH WITH</code> chips underneath to switch search engines.</span>
         </div>
         <div class="mini-card">
-          <b>Tabs, Pins &amp; Reopen</b>
-          <span>Drag tabs to reorder, middle-click or press <kbd>Ctrl</kbd>+<kbd>W</kbd> to close, right-click to pin, and restore closed tabs with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>.</span>
+          <b>Tabs, Icons, Pins &amp; Tab Search</b>
+          <span>Tabs display site icons (globe placeholder, or pink <code>N</code> on NeonNet pages) instead of numbers. Drag to reorder, middle-click or <kbd>Ctrl</kbd>+<kbd>W</kbd> to close, right-click to pin, reopen with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>, and filter open tabs via <code>&blacktriangledown;</code> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd>.</span>
+        </div>
+        <div class="mini-card">
+          <b>Side Tabs &amp; Merged Toolbar</b>
+          <span>Stand tabs vertically on the left (<code>240 DIP</code>, drag edge <code>160&ndash;400 DIP</code> or double-click to reset) with the toolbar moved into the title bar. Collapse to a <code>48 DIP</code> icon strip, use <b>Auto-collapse</b> (on by default, expands on hover), and choose <code>FULL</code> or <code>SHORT</code> address bar width in <b>Settings &rarr; Look &rarr; Toolbar</b> or by right-clicking the strip/address bar.</span>
         </div>
         <div class="mini-card">
           <b>Command Palette (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>)</b>
-          <span>Centered quick launcher: search open tabs across all workspaces (prefix <code>@</code>), run commands (prefix <code>&gt;</code>), or jump to bookmarks and history.</span>
+          <span>Quick launcher: search tabs across workspaces (<code>@</code>), run commands (<code>&gt;</code>), jump to bookmarks, history, settings sections, search engines, or proxy profiles, and find downloaded files (type 2+ letters to open or show in folder).</span>
         </div>
         <div class="mini-card">
           <b>Social Dock (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd>)</b>
-          <span>Click <code>DOCK</code> on the left of the toolbar for WhatsApp, Instagram, and Discord in a resizable side dock with unread badges, reload, and mute.</span>
+          <span>Click the sidebar icon on the left of the toolbar for WhatsApp, Instagram, and Discord in a resizable side dock with unread badges, reload, and mute.</span>
         </div>
         <div class="mini-card">
           <b>Split View &amp; Reader Mode</b>
-          <span>View 2 tabs side-by-side (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> or right-click tab) with a draggable divider, or click <code>READ</code> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>) for distraction-free reading.</span>
+          <span>View 2 tabs side-by-side (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> or right-click tab) with a draggable divider (stays when you switch tabs, stack the panes with the rotate button), or click <code>READ</code> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>) for distraction-free reading.</span>
         </div>
         <div class="mini-card">
           <b>Workspaces, Audio &amp; Scanlines</b>
-          <span>Organize tabs into colored workspaces, mute noisy tabs from the tab strip, and toggle CRT scanlines from <code>&equiv; &rarr; Scanlines</code>.</span>
+          <span>Organize tabs into colored workspaces (<kbd>Alt</kbd>+<kbd>1</kbd>&ndash;<kbd>9</kbd>), mute noisy tabs from the tab strip, and toggle CRT scanlines from <code>&equiv; &rarr; Scanlines</code>.</span>
+        </div>
+        <div class="mini-card">
+          <b>Media &amp; Turbo Downloads</b>
+          <span>Play H.264/AAC MP4 video and audio directly in NeonNet (with <b>Open in system player</b> fallback for AVI/WMV/FLV), and download with 4/8/16 parallel connections via the toolbar <code>&darr;</code> popover or <code>neonnet://downloads</code>.</span>
         </div>
         <div class="mini-card">
           <b>Theme &amp; Language</b>
-          <span>Switch between Dark Synthwave and Light Cyber Paper, pick a neon accent, and choose English or Bahasa Indonesia in <code>neonnet://settings</code>.</span>
+          <span>Switch between Dark Synthwave and Light Cyber Paper, pick a neon accent (shared by <code>SIGNAL LOST</code> and warning pages), and choose English or Bahasa Indonesia across all built-in pages, popovers, and dialogs in <code>neonnet://settings</code>.</span>
         </div>
         <div class="mini-card">
           <b>Accessibility</b>
-          <span>Screen reader support, reduced motion, a high contrast theme and a minimum font size for web pages, under <b>Settings &rarr; Accessibility</b>.</span>
+          <span>Screen reader / UI Automation support, reduced motion (disables scanlines, smooth scrolling, and slide/genie animations immediately), a high contrast theme, and a minimum font size for web pages, under <b>Settings &rarr; Accessibility</b>.</span>
         </div>
       </div>
     </section>
@@ -531,26 +539,29 @@ footer{
         <tbody>
           <tr><td><kbd>F1</kbd></td><td>User guide</td><td>Opens this documentation in a new tab</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd> / <kbd>Ctrl</kbd>+<kbd>W</kbd></td><td>New tab / Close tab</td><td><kbd>Ctrl</kbd>+<kbd>F4</kbd> also closes tab</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td>Reopen last closed tab</td><td>Remembers closed tab history</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>New Ghost (Incognito) window</td><td>Green neon accent; clears data on close</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Next / Previous tab</td><td>Also switches via <kbd>Ctrl</kbd>+<kbd>1</kbd>&ndash;<kbd>9</kbd></td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd></td><td>Reopen last closed tab</td><td>Remembers up to 25 closed tabs</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>New Ghost (Incognito) window</td><td>Green neon accent; opens a tab when already in incognito</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Next / Previous tab</td><td><kbd>Ctrl</kbd>+<kbd>1</kbd>&ndash;<kbd>9</kbd> switches tabs; <kbd>Alt</kbd>+<kbd>1</kbd>&ndash;<kbd>9</kbd> switches workspaces</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd></td><td>Tab search</td><td>Filter open tabs in current workspace by title or address</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd> / <kbd>F6</kbd></td><td>Focus address bar</td><td>Selects current URL for fast typing</td></tr>
           <tr><td><kbd>Alt</kbd>+<kbd>Left</kbd> / <kbd>Alt</kbd>+<kbd>Right</kbd></td><td>Back / Forward</td><td><kbd>Alt</kbd>+<kbd>Home</kbd> opens home page</td></tr>
           <tr><td><kbd>F5</kbd> / <kbd>Ctrl</kbd>+<kbd>R</kbd></td><td>Reload page</td><td>Reloads active tab</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd> / <kbd>F3</kbd></td><td>Find in page / Next match</td><td><kbd>Shift</kbd>+<kbd>F3</kbd> finds previous match</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Bookmark page / Bookmarks</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> toggles bookmarks bar</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>H</kbd> / <kbd>Ctrl</kbd>+<kbd>J</kbd></td><td>History / Downloads</td><td>Opens built-in management pages</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Extensions (Userscripts)</td><td>Manage &amp; edit <code>.user.js</code> scripts</td></tr>
-          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Command palette</td><td>Switch tabs across workspaces (<code>@</code>) or run commands (<code>&gt;</code>)</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd></td><td>Extensions</td><td>Manage Chrome Web Store extensions &amp; <code>.user.js</code> scripts</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td>Command palette</td><td>Tabs (<code>@</code>), commands (<code>&gt;</code>), search engines, proxy profiles &amp; downloads</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd></td><td>Toggle Split View</td><td>View 2 tabs side-by-side; also in tab right-click menu</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd></td><td>Toggle Reader Mode</td><td>Clean article overlay with Neon, Dark, Sepia &amp; Light themes</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>W</kbd></td><td>Toggle Social Dock</td><td>Opens WhatsApp, Instagram, and Discord side dock</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd></td><td>Performance &amp; Battery</td><td>Live sparklines, Battery Saver, RAM/CPU/Network limiters</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>Zoom in / out / reset</td><td>Per-domain zoom level</td></tr>
           <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd> / <kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Print / Settings</td><td>Opens NeonNet settings</td></tr>
+          <tr><td><kbd>F7</kbd></td><td>Caret browsing</td><td>Navigate page text with cursor keys</td></tr>
           <tr><td><kbd>F11</kbd> / <kbd>F12</kbd></td><td>Fullscreen / Developer tools</td><td><kbd>Esc</kbd> exits fullscreen</td></tr>
         </tbody>
       </table>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px">Customize shortcuts or assign keys to unmapped commands (such as <b>Toggle side tabs</b>, <b>Collapse or expand the side tab strip</b>, <b>Toggle Light / Dark UI</b>, <b>Toggle Proxy Tunnel</b>, and <b>Copy clean page URL</b>) under <b>Settings &rarr; Keybindings</b>.</p>
     </section>
 
     <section id="pages">
@@ -558,29 +569,29 @@ footer{
       <table>
         <thead><tr><th>Address</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>neonnet://newtab</code></td><td>Synthwave grid New Tab with live clock, search, pinned links, and idle CPU pause</td></tr>
-          <tr><td><code>neonnet://bookmarks</code></td><td>Search, edit titles/URLs, or delete saved bookmarks</td></tr>
-          <tr><td><code>neonnet://history</code></td><td>Browse visited pages chronologically and clear entries</td></tr>
-          <tr><td><code>neonnet://downloads</code></td><td>Turbo multi-connection download manager (up to 16 parallel streams) with auto-categorized folders (<code>NeonNet Download\Compressed, Programs, Video, Music, Documents, Images, General</code>)</td></tr>
-          <tr><td><code>neonnet://extensions</code></td><td>Install, drag-and-drop, toggle, or edit <code>.user.js</code> userscripts</td></tr>
+          <tr><td><code>neonnet://newtab</code></td><td>Synthwave grid New Tab with live clock, search, Speed Dial, scratchpad, Quick Start Tips, and idle CPU pause</td></tr>
+          <tr><td><code>neonnet://bookmarks</code></td><td>Organize folders, search, edit titles/URLs, delete, or import/export Netscape HTML bookmarks</td></tr>
+          <tr><td><code>neonnet://history</code></td><td>Browse visited pages chronologically (up to 90 days / 20,000 visits), remove single entries, or clear data</td></tr>
+          <tr><td><code>neonnet://downloads</code></td><td>Turbo multi-connection download manager (up to 16 parallel streams) with auto-categorized folders (<code>NeonNet Download\Compressed, Programs, Video, Music, Documents, Images, General</code>) and a matching toolbar <code>&darr;</code> popover</td></tr>
+          <tr><td><code>neonnet://extensions</code></td><td>Manage Chrome Web Store extensions (details, permissions, site access, options, on/off) and install, drag-and-drop, toggle, or edit <code>.user.js</code> userscripts</td></tr>
           <tr><td><code>neonnet://passwords</code></td><td>Manage Windows DPAPI-encrypted saved logins and never-save sites</td></tr>
-          <tr><td><code>neonnet://permissions</code></td><td>Manage per-site camera, mic, location, and notification permissions</td></tr>
-          <tr><td><code>neonnet://settings</code></td><td>Full customization: search, DoH, Proxy, Shield, Reader defaults, Battery Saver, Dock, Theme Accent &amp; Keybindings</td></tr>
+          <tr><td><code>neonnet://permissions</code></td><td>Manage per-site camera, mic, location, notifications, clipboard, and motion sensor permissions</td></tr>
+          <tr><td><code>neonnet://settings</code></td><td>Full customization: search, default browser, DoH, Proxy, Shield, Side tabs &amp; toolbar layout, Reader defaults, Battery Saver, Dock, Theme Accent, Language &amp; Keybindings</td></tr>
         </tbody>
       </table>
     </section>
 
     <section id="extensions">
       <h2>04 // EXTENSIONS <span class="tag">CTRL+SHIFT+E</span></h2>
-      <p>NeonNet runs <strong>userscripts (<code>.user.js</code>)</strong> and Chrome Web Store extensions from <code>neonnet://extensions</code> so you can customize websites without bloat.</p>
+      <p>NeonNet runs both <strong>Chrome Web Store extensions</strong> and <strong>userscripts (<code>.user.js</code>)</strong> from <code>neonnet://extensions</code> so you can customize websites cleanly.</p>
       <div class="info">
         <div class="info-title">CHROME WEB STORE EXTENSIONS</div>
-        Extensions from the Chrome Web Store can be installed and run. A puzzle button in the toolbar opens their popups as panels; the Extensions page lists them, opens their options and shows what each one can do, turns one on or off, and links to Chromium's own extensions page to remove it. Standard Tampermonkey / Violentmonkey-style <code>.user.js</code> scripts run cleanly on matching pages as well.
+        Install extensions directly from the Chrome Web Store (<b>Add to Chrome</b>); a status bar notice confirms when one is ready. Click the <b>puzzle button</b> in the toolbar to open an extension's popup as a panel over the page (closes on outside click, <kbd>Esc</kbd>, or tab switch), or choose <b>Manage extensions</b> at the bottom. On <code>neonnet://extensions</code>, inspect <b>Details</b> (permissions, site access, source, date added, and <b>Turn on / Turn off</b>), open <b>Options</b>, click <b>Manage</b> to remove one in Chromium, or click <b>Get extensions</b>. System-registered external extensions (such as IDM), Chromium's built-in Gemini component, and incognito windows stay excluded.
       </div>
       <ul>
-        <li><strong>Metadata headers:</strong> Supports <code>@name</code>, <code>@version</code>, <code>@description</code>, <code>@match</code>, <code>@include</code>, <code>@exclude</code>, and <code>@run-at</code> (<code>document-start</code>, <code>document-end</code>, <code>document-idle</code>).</li>
-        <li><strong>GM APIs included:</strong> <code>GM_getValue</code>, <code>GM_setValue</code>, <code>GM_deleteValue</code>, <code>GM_listValues</code>, <code>GM_addStyle</code>, and <code>GM_info</code>.</li>
-        <li><strong>Easy import:</strong> Drag and drop any <code>.user.js</code> file onto <code>neonnet://extensions</code>, click <b>+ NEW SCRIPT</b>, or edit files in <code>%LOCALAPPDATA%\NeonNet\userscripts\</code>.</li>
+        <li><strong>Metadata headers:</strong> Supports <code>@name</code>, <code>@namespace</code>, <code>@version</code>, <code>@author</code>, <code>@description</code>, <code>@match</code>, <code>@include</code>, <code>@exclude</code>, and <code>@run-at</code> (<code>document-start</code>, <code>document-end</code>, <code>document-idle</code>).</li>
+        <li><strong>GM APIs included:</strong> <code>GM_getValue</code>, <code>GM_setValue</code>, <code>GM_deleteValue</code>, <code>GM_listValues</code>, <code>GM_addStyle</code>, <code>GM_openInTab</code>, <code>GM_info</code>, <code>unsafeWindow</code>, and Promise-based <code>GM.*</code> equivalents.</li>
+        <li><strong>Easy import:</strong> Drag and drop any <code>.user.js</code> file onto <code>neonnet://extensions</code>, click <b>+ NEW</b>, or edit files in <code>%LOCALAPPDATA%\NeonNet\userscripts\</code>. Enabled scripts still run read-only in incognito windows.</li>
       </ul>
     </section>
 
@@ -603,10 +614,11 @@ footer{
       </div>
       <ul>
         <li><strong>Ad &amp; Tracker Shield:</strong> Click the NeonNet logo at the right end of the address bar to toggle <b>Block Ads</b> (including built-in YouTube ad skipping) and <b>Block Trackers</b> independently, configure per-site exceptions, and inspect the list of blocked trackers on the current page. Both are on by default.</li>
-        <li><strong>Tracking Protection:</strong> Removes tracking parameters (<code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>) from addresses, with <b>Copy clean link</b> on right-click; can block third-party cookies (with exceptions per host) and trim cross-site referrers.</li>
+        <li><strong>Tracking Protection:</strong> Removes tracking parameters (<code>utm_*</code>, <code>fbclid</code>, <code>gclid</code>, <code>igshid</code>) from addresses, with <b>Copy clean link</b> on right-click and <b>Copy clean page URL</b> in the Command Palette; can block third-party cookies (with exceptions per host) and trim cross-site referrers.</li>
         <li><strong>Force Dark Mode &amp; Exceptions:</strong> Automatically turns light websites dark while letting you exclude specific sites in one click via the <code>DARK</code> button in the address bar or the lock panel.</li>
-        <li><strong>DNS-over-HTTPS (DoH) &amp; Proxy Tunnel:</strong> Encrypt DNS lookups (Cloudflare, Google, Quad9, AdGuard, or custom) and route browser traffic through SOCKS5/HTTPS proxy profiles with WebRTC leak protection.</li>
-        <li><strong>Local Data Directory:</strong> Bookmarks, history, settings, and userscripts live locally under <code>%LOCALAPPDATA%\NeonNet\</code>. Clear browsing data anytime in <code>neonnet://settings</code>.</li>
+        <li><strong>DNS-over-HTTPS (DoH) &amp; Proxy Tunnel:</strong> Encrypt DNS lookups (Cloudflare, Google, Quad9, AdGuard, or custom) and route browser traffic through SOCKS5/HTTPS/HTTP proxy profiles (including IPv6 servers and DPAPI-encrypted HTTP/HTTPS proxy logins) with WebRTC leak protection.</li>
+        <li><strong>Media &amp; Download Safety:</strong> Fast downloads mark files with Windows internet-origin (<code>Zone.Identifier</code>) and refuse direct opening of programs or scripts; unsupported video links only open in your system player from a real user click.</li>
+        <li><strong>Local Data &amp; Recovery:</strong> Bookmarks, history, settings, and userscripts live locally under <code>%LOCALAPPDATA%\NeonNet\</code>. Files are flushed safely on save, unreadable files keep a <code>.bad</code> backup instead of being overwritten, and undecryptable credentials stay intact. Clear browsing data anytime in <code>neonnet://settings</code>.</li>
       </ul>
     </section>
 
@@ -617,6 +629,7 @@ footer{
         If NeonNet exits unexpectedly, it writes a stack trace, exception code, and timestamp to <code>%LOCALAPPDATA%\NeonNet\crash.log</code> (without needing a debugger or extra runtime DLLs). Attach this file when opening an issue on GitHub.
       </div>
       <ul>
+        <li><strong>Default Browser:</strong> Set NeonNet in <b>Settings &rarr; Default browser</b> to safely open external links and <code>.html</code> files as single tabs in the active window.</li>
         <li><strong>Verified Updates:</strong> Installed builds check GitHub Releases at most once per day (or manually via <code>&equiv; &rarr; Check for updates</code>) and verify the installer SHA-256 checksum before applying.</li>
         <li><strong>Source &amp; Releases:</strong> <a href="https://github.com/cahyata/neonnet-browser" target="_blank" rel="noopener">github.com/cahyata/neonnet-browser</a></li>
       </ul>
