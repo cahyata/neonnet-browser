@@ -174,6 +174,8 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 #zoomb:hover,#zoomb.on{border-color:var(--accent-primary);color:var(--accent-primary)}
 #zoomPop{position:absolute;z-index:23;display:none;width:220px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 26px var(--shadow);padding:10px 12px}
 #zoomPop.on{display:block}
+/* the popup itself takes focus when it opens; its label is read, no ring needed around the whole box */
+:is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus,:is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus-visible{outline:none}
 #zoomPop .zp-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
 #zoomPop .zp-btn{height:26px;min-width:32px;padding:0 8px;border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.5);color:var(--accent-secondary);font-weight:bold}
 #zoomPop .zp-btn:hover{background:var(--accent-secondary);color:var(--surface)}
@@ -1902,8 +1904,9 @@ function updateVpnBtn(){
   if(vpnOpen) renderVpn();
 }
 
-function closeVpn(){
+function closeVpn(restore){
   if(!vpnOpen) return;
+  popClosed(vpnBtn, vpnPop, restore);
   vpnOpen = false; vpnPop.classList.remove('on'); vpnPop.textContent = ''; popKeys.delete(vpnPop);
   if(vpnNeed){ vpnNeed = 0; dropDone(); }
 }
@@ -1919,7 +1922,7 @@ function renderVpn(){
 
   const hd = document.createElement('div'); hd.className = 'vh';
   const vt = document.createElement('span'); vt.className = 'vt'; vt.textContent = 'PROXY // TUNNEL';
-  const vx = document.createElement('button'); vx.className = 'vx'; vx.textContent = '\u2715'; vx.onclick = closeVpn;
+  const vx = document.createElement('button'); vx.className = 'vx'; vx.textContent = '\u2715'; vx.type = 'button'; vx.setAttribute('aria-label', popTxt('Close', 'Tutup')); vx.onclick = () => closeVpn(true);
   hd.append(vt, vx);
   vpnPop.appendChild(hd);
 
@@ -1992,8 +1995,9 @@ function renderVpn(){
 
 vpnBtn.onclick = () => {
   if(vpnOpen) closeVpn();
-  else { closeAllDrops('vpn'); vpnOpen = true; renderVpn(); }
+  else { closeAllDrops('vpn'); vpnOpen = true; renderVpn(); popOpened(vpnBtn, vpnPop, popTxt('Proxy tunnel', 'Terowongan proxy')); }
 };
+popA11y(vpnBtn, vpnPop, closeVpn);
 document.addEventListener('mousedown', e => { if(vpnOpen && !vpnPop.contains(e.target) && !vpnBtn.contains(e.target)) closeVpn(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && vpnOpen){ e.preventDefault(); closeVpn(); } });
 window.addEventListener('blur', closeVpn);
@@ -2013,8 +2017,9 @@ function updateShieldBtn(){
   shieldBtn.title = active ? ('NeonNet Shield active (' + tot + ' blocked on this page)') : 'NeonNet Shield disabled';
   if(shieldOpen) renderShield();
 }
-function closeShield(){
+function closeShield(restore){
   if(!shieldOpen) return;
+  popClosed(shieldBtn, shieldPop, restore);
   shieldOpen = false; shieldPop.classList.remove('on'); shieldPop.textContent = ''; popKeys.delete(shieldPop);
   shieldBtn.setAttribute('aria-expanded', 'false');
   if(shieldNeed){ shieldNeed = 0; dropDone(); }
@@ -2027,10 +2032,11 @@ function renderShield(){
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   shieldPop.textContent = '';
   const hd = mk('div', 'sh-hd');
+  const lblClose = popTxt('Close', 'Tutup'), lblGear = popTxt('Blocker settings', 'Pengaturan pemblokir');
   hd.appendChild(mk('span', 'sh-title', s.host ? ('SHIELD // ' + s.host.toUpperCase()) : 'SHIELD PROTECTION'));
   const acts = mk('div', 'sh-acts');
-  const gear = mk('button', '', '⚙'); gear.title = 'Blocker settings'; gear.onclick = () => { closeShield(); send('opentab', NN_BASE + 'settings.html#sec-ext'); };
-  const cls = mk('button', '', '✕'); cls.title = 'Close'; cls.onclick = closeShield;
+  const gear = mk('button', '', '⚙'); gear.type = 'button'; gear.title = lblGear; gear.setAttribute('aria-label', lblGear); gear.onclick = () => { closeShield(); send('opentab', NN_BASE + 'settings.html#sec-ext'); };
+  const cls = mk('button', '', '✕'); cls.type = 'button'; cls.title = lblClose; cls.setAttribute('aria-label', lblClose); cls.onclick = () => closeShield(true);
   acts.append(gear, cls); hd.appendChild(acts); shieldPop.appendChild(hd);
 
   const addSec = (title, gOn, gCmd, siteOff, sCmd, count, noun) => {
@@ -2089,8 +2095,9 @@ function renderShield(){
 }
 shieldBtn.onclick = () => {
   if(shieldOpen) closeShield();
-  else { closeAllDrops('shield'); shieldOpen = true; renderShield(); send('shield.refresh'); }
+  else { closeAllDrops('shield'); shieldOpen = true; renderShield(); popOpened(shieldBtn, shieldPop, 'NeonNet Shield'); send('shield.refresh'); }
 };
+popA11y(shieldBtn, shieldPop, closeShield);
 document.addEventListener('mousedown', e => { if(shieldOpen && !shieldPop.contains(e.target) && !shieldBtn.contains(e.target)) closeShield(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && shieldOpen){ e.preventDefault(); closeShield(); } });
 window.addEventListener('blur', closeShield);
@@ -2153,6 +2160,46 @@ function popRelease(){
 }
 document.addEventListener('mouseup', popRelease, true);
 window.addEventListener('blur', popRelease);
+
+// ---- popup keyboard and ARIA -------------------------------------------------------------
+// The dialog-style toolbar popups (proxy, shield, zoom, downloads, tab list) share one contract: the button
+// announces the popup (aria-haspopup, aria-expanded), the popup is a labelled dialog that takes focus when
+// it opens, Tab wraps inside it, Esc closes it, and focus goes back to the button when it closes.
+const popTxt = (en, id) => curChromeLang === 'id' ? id : en;
+const popFocusables = pop => [...pop.querySelectorAll('button:not([disabled]),input:not([disabled]),[tabindex]:not([tabindex="-1"])')];
+function popA11y(btn, pop, close){
+  btn.setAttribute('aria-haspopup', 'dialog');
+  btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-controls', pop.id);
+  pop.setAttribute('role', 'dialog');
+  pop.tabIndex = -1;
+  pop.addEventListener('keydown', e => {
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); close(true); return; }
+    if(e.key !== 'Tab') return;
+    const f = popFocusables(pop);
+    if(!f.length){ e.preventDefault(); return; }
+    const i = f.indexOf(document.activeElement);
+    if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length - 1].focus(); }
+    else if(!e.shiftKey && i === f.length - 1){ e.preventDefault(); f[0].focus(); }
+  });
+  btn.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown' && pop.classList.contains('on')){ e.preventDefault(); pop.focus({preventScroll: true}); }
+  });
+}
+// call when the popup is shown: names it and moves focus into it (the popup itself, so a screen reader
+// reads its label first and the first Tab lands on its first control)
+function popOpened(btn, pop, label){
+  pop.setAttribute('aria-label', label);
+  btn.setAttribute('aria-expanded', 'true');
+  pop.focus({preventScroll: true});
+}
+// call at the start of a close, before the popup is emptied: focus goes back to the button when the close
+// was asked for from the keyboard, or when focus was inside the popup (it is about to be removed)
+function popClosed(btn, pop, restore){
+  const had = pop.contains(document.activeElement);
+  btn.setAttribute('aria-expanded', 'false');
+  if(restore === true || had) btn.focus({preventScroll: true});
+}
 
 // ---- Tab Strip Scroll, Tab List & Hover Card -----------------------------------------
 const tabsBox = $('#tabs'), tabTip = $('#tabTip'), tabListBtn = $('#tabListBtn'), tabListPop = $('#tabListPop');
@@ -2232,8 +2279,9 @@ window.nnTipHooks = {
   }
 };
 
-function closeTabList(){
+function closeTabList(restore){
   if(!tabListOpen) return;
+  popClosed(tabListBtn, tabListPop, restore);
   tabListOpen = false; tabListBtn.classList.remove('on');
   tabListPop.classList.remove('on'); tabListPop.textContent = '';
   tabListQ = ''; tabListSel = 0; tabListIn = tabListRows = null;
@@ -2297,7 +2345,7 @@ function renderTabList(){
   tabListPop.style.width = w + 'px';
   tabListPop.classList.add('on');
   tabListBtn.classList.add('on');
-  if(first) tabListIn.focus();
+  if(first){ tabListPop.setAttribute('aria-label', popTxt('Tab list', 'Daftar tab')); tabListBtn.setAttribute('aria-expanded', 'true'); tabListIn.focus(); }
   const need = Math.ceil(tabListPop.getBoundingClientRect().bottom) + 8;
   if(need !== tabListNeed){ tabListNeed = need; syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
 }
@@ -2305,6 +2353,7 @@ tabListBtn.onclick = () => {
   if(tabListOpen) closeTabList();
   else { closeAllDrops('tl'); tabListOpen = true; renderTabList(); }
 };
+popA11y(tabListBtn, tabListPop, closeTabList);
 document.addEventListener('mousedown', e => { if(tabListOpen && !tabListPop.contains(e.target) && !tabListBtn.contains(e.target)) closeTabList(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && tabListOpen){ e.preventDefault(); closeTabList(); } });
 window.addEventListener('blur', closeTabList);
@@ -2320,8 +2369,10 @@ function updateZoomBtn(){
   zoomBtn.title = 'Page zoom: ' + z + '% (click for controls)';
   if(zoomOpen) renderZoom();
 }
-function closeZoom(){
+function closeZoom(restore){
   if(!zoomOpen) return;
+  zoomBtn.classList.add('show');   // the button may be hidden at 100%; it must be shown to take focus back
+  popClosed(zoomBtn, zoomPop, restore);
   zoomOpen = false; zoomBtn.classList.remove('on');
   zoomPop.classList.remove('on'); zoomPop.textContent = ''; popKeys.delete(zoomPop);
   zoomBtn.classList.toggle('show', (state.zoom || 100) !== 100);
@@ -2335,9 +2386,8 @@ function renderZoom(){
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   zoomPop.textContent = '';
   const row = mk('div', 'zp-row');
-  const minus = mk('button', 'zp-btn', '-'); minus.title = withKey('Zoom out', 'zoomout'); minus.onclick = () => send('exec', 'zoomout');
-  const val = mk('span', 'zp-val', z + '%');
-  const plus = mk('button', 'zp-btn', '+'); plus.title = withKey('Zoom in', 'zoomin'); plus.onclick = () => send('exec', 'zoomin');
+  const minus = mk('button', 'zp-btn', '-'); minus.type = 'button'; minus.title = withKey('Zoom out', 'zoomout'); minus.setAttribute('aria-label', popTxt('Zoom out', 'Perkecil')); minus.onclick = () => send('exec', 'zoomout');
+  const val = mk('span', 'zp-val', z + '%');  const plus = mk('button', 'zp-btn', '+'); plus.type = 'button'; plus.title = withKey('Zoom in', 'zoomin'); plus.setAttribute('aria-label', popTxt('Zoom in', 'Perbesar')); plus.onclick = () => send('exec', 'zoomin');
   row.append(minus, val, plus);
   const rst = mk('button', 'zp-rst', 'RESET TO 100%'); rst.onclick = () => { send('exec', 'zoomreset'); closeZoom(); };
   zoomPop.append(row, rst);
@@ -2353,15 +2403,16 @@ function renderZoom(){
 }
 zoomBtn.onclick = () => {
   if(zoomOpen) closeZoom();
-  else { closeAllDrops('zoom'); zoomOpen = true; renderZoom(); }
+  else { closeAllDrops('zoom'); zoomOpen = true; renderZoom(); popOpened(zoomBtn, zoomPop, popTxt('Page zoom', 'Zoom halaman')); }
 };
+popA11y(zoomBtn, zoomPop, closeZoom);
 document.addEventListener('mousedown', e => { if(zoomOpen && !zoomPop.contains(e.target) && !zoomBtn.contains(e.target)) closeZoom(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && zoomOpen){ e.preventDefault(); closeZoom(); } });
 window.addEventListener('blur', closeZoom);
 
 // ---- Toolbar Downloads Popover -------------------------------------------------------
 const dlBtn = $('#dlb'), dlPop = $('#dlPop'), dlPct = $('#dlPct'), dlProg = $('#dlProg');
-let dlOpen = false, dlNeed = 0, lastDlSeq = -1, dlBusy = false, dlListEl = null, dlSig = '', dlRows = new Map();
+let dlOpen = false, dlFocusPending = false, dlNeed = 0, lastDlSeq = -1, dlBusy = false, dlListEl = null, dlSig = '', dlRows = new Map();
 
 function updateDlBtn(){
   const act = !!state.dlActive;
@@ -2371,8 +2422,9 @@ function updateDlBtn(){
   dlProg.style.width = act ? (pct + '%') : '0%';
   if(dlOpen && state.dlSeq !== lastDlSeq){ lastDlSeq = state.dlSeq; renderDl(); }
 }
-function closeDl(){
+function closeDl(restore){
   if(!dlOpen) return;
+  popClosed(dlBtn, dlPop, restore);
   dlOpen = false; dlBtn.classList.remove('on');
   dlPop.classList.remove('on'); dlPop.textContent = '';
   dlListEl = null; dlSig = ''; dlRows.clear();
@@ -2384,7 +2436,7 @@ function ensureDlShell(){
   dlPop.textContent = '';
   const hd = mk('div', 'dl-hd');
   hd.appendChild(mk('span', 'dl-title', 'RECENT DOWNLOADS'));
-  const cls = mk('button', '', '✕'); cls.style.color = 'var(--text-muted)'; cls.onclick = closeDl;
+  const cls = mk('button', '', '✕'); cls.type = 'button'; cls.style.color = 'var(--text-muted)'; cls.setAttribute('aria-label', popTxt('Close', 'Tutup')); cls.onclick = () => closeDl(true);
   hd.appendChild(cls);
   dlPop.appendChild(hd);
   dlListEl = mk('div', 'dl-list');
@@ -2507,13 +2559,15 @@ async function renderDl(){
   dlPop.style.width = w + 'px';
   dlPop.classList.add('on');
   dlBtn.classList.add('on');
+  if(dlFocusPending){ dlFocusPending = false; popOpened(dlBtn, dlPop, popTxt('Recent downloads', 'Unduhan terbaru')); }
   const need = Math.ceil(dlPop.getBoundingClientRect().bottom) + 8;
   if(need !== dlNeed){ dlNeed = need; syncDrop(need, Math.floor(left), Math.ceil(left + w)); }
 }
 dlBtn.onclick = () => {
   if(dlOpen) closeDl();
-  else { closeAllDrops('dl'); dlOpen = true; lastDlSeq = state.dlSeq || 0; renderDl(); }
+  else { closeAllDrops('dl'); dlOpen = true; dlFocusPending = true; lastDlSeq = state.dlSeq || 0; renderDl(); }
 };
+popA11y(dlBtn, dlPop, closeDl);
 document.addEventListener('mousedown', e => { if(dlOpen && !dlPop.contains(e.target) && !dlBtn.contains(e.target)) closeDl(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && dlOpen){ e.preventDefault(); closeDl(); } });
 window.addEventListener('blur', closeDl);
