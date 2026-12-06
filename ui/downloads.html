@@ -12,32 +12,32 @@
 <style>
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-track{background:var(--surface-inset);border-left:1px solid rgba(138,111,192,.18)}
-::-webkit-scrollbar-thumb{background:rgba(138,111,192,.45);border:1px solid rgba(0,229,255,.35)}
+::-webkit-scrollbar-thumb{background:rgba(138,111,192,.45);border:1px solid color-mix(in srgb,var(--accent-secondary) 35%,transparent)}
 ::-webkit-scrollbar-thumb:hover{background:var(--accent-secondary);box-shadow:0 0 8px var(--accent-secondary)}
 ::-webkit-scrollbar-corner{background:var(--surface-inset)}
-main{max-width:1100px;margin:0 auto;padding:22px 18px 60px}
+main{max-width:1100px;margin:0 auto;padding:22px var(--space-6) 60px}
 .tools{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap}
 .sub{color:var(--highlight);letter-spacing:1.5px;font-size:12px}
 .search{flex:1;display:flex;align-items:center;height:36px;border:1px solid var(--accent-secondary);background:var(--surface-inset);
   clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,10px 100%,0 calc(100% - 10px))}
-.search span{color:var(--accent-primary);padding:0 6px 0 12px}
-.search input{flex:1;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:14px "Cascadia Mono","Consolas",monospace}
+.search span{color:var(--accent-primary);padding:0 var(--space-2) 0 var(--space-4)}
+.search input{flex:1;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);font:14px var(--font-mono)}
 .search input::placeholder{color:var(--text-muted)}
 button{font:inherit;cursor:pointer;border:0}
-.tool-btns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.btn-folder{height:36px;padding:0 14px;background:rgba(0,229,255,.08);border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;letter-spacing:.8px}
+.tool-btns{display:flex;gap:var(--space-3);align-items:center;flex-wrap:wrap}
+.btn-folder{height:36px;padding:0 14px;background:color-mix(in srgb,var(--accent-secondary) 8%,transparent);border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;letter-spacing:.8px}
 .btn-folder:hover{background:var(--accent-secondary);color:var(--surface)}
-.danger{height:36px;padding:0 16px;background:none;border:1px solid var(--danger);color:var(--danger);font-weight:bold}
+.danger{height:36px;padding:0 var(--space-5);background:none;border:1px solid var(--danger);color:var(--danger);font-weight:bold}
 .danger:hover,.danger.arm{background:var(--danger);color:var(--surface)}
-.cats{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(138,111,192,.25)}
-.cat-btn{height:28px;padding:0 10px;background:var(--surface-inset);border:1px solid rgba(138,111,192,.4);color:var(--text-muted);font:bold 11px "Cascadia Mono","Consolas",monospace;letter-spacing:.8px;display:inline-flex;align-items:center;gap:6px}
+.cats{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid rgba(138,111,192,.25)}
+.cat-btn{height:32px;padding:0 10px;background:var(--surface-inset);border:1px solid rgba(138,111,192,.4);color:var(--text-muted);font:bold 11px var(--font-mono);letter-spacing:.8px;display:inline-flex;align-items:center;gap:var(--space-2)}
 .cat-btn:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-.cat-btn.on{border-color:var(--accent-secondary);background:rgba(0,229,255,.14);color:var(--accent-secondary)}
+.cat-btn.on{border-color:var(--accent-secondary);background:color-mix(in srgb,var(--accent-secondary) 14%,transparent);color:var(--accent-secondary)}
 .cat-btn i{font-style:normal;font-size:11px;color:var(--highlight);opacity:.85}
-.row{display:flex;align-items:center;gap:12px;padding:10px 10px;border-bottom:1px solid rgba(138,111,192,.25)}
+.row{display:flex;align-items:center;gap:var(--space-4);padding:10px 10px;border-bottom:1px solid rgba(138,111,192,.25)}
 .row:hover,.row:focus-within{background:var(--surface-hover);box-shadow:inset 3px 0 0 var(--accent-secondary)}
 .info{flex:1;min-width:0}
-.name-row{display:flex;align-items:center;gap:8px;min-width:0}
+.name-row{display:flex;align-items:center;gap:var(--space-3);min-width:0}
 .name{color:var(--text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:bold}
 .badge-cat{flex:none;padding:1px 6px;border:1px solid rgba(138,111,192,.55);background:var(--surface-inset);color:var(--text-muted);font-size:11px;letter-spacing:.8px;text-transform:uppercase}
 .badge-turbo{flex:none;padding:1px 6px;border:1px solid var(--highlight);background:rgba(255,214,0,.1);color:var(--highlight);font-size:11px;font-weight:bold;letter-spacing:.8px}
@@ -45,23 +45,29 @@ button{font:inherit;cursor:pointer;border:0}
 .meta{color:var(--text-muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .meta b{font-weight:normal}
 .ok b{color:var(--success)} .bad b{color:var(--danger)} .run b{color:var(--highlight)}
-.bar{height:5px;background:var(--surface-inset);margin-top:6px;border:1px solid rgba(0,229,255,.35)}
+.bar{height:5px;background:var(--surface-inset);margin-top:var(--space-2);border:1px solid color-mix(in srgb,var(--accent-secondary) 35%,transparent)}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent-primary),var(--accent-secondary))}
-.segs{display:flex;gap:3px;margin-top:4px;height:4px}
+.segs{display:flex;gap:3px;margin-top:var(--space-1);height:4px}
 .seg{flex:1;background:var(--surface-inset);border:1px solid rgba(255,214,0,.3);overflow:hidden}
 .seg i{display:block;height:100%;width:0;background:var(--highlight)}
-.acts{display:flex;gap:6px;flex:none}
-.acts button{height:28px;padding:0 10px;background:none;border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;font-size:12px}
+.acts{display:flex;gap:var(--space-2);flex:none}
+.acts button{height:32px;padding:0 10px;background:none;border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-weight:bold;font-size:12px}
 .acts button:hover{background:var(--accent-secondary);color:var(--surface)}
 .acts button.retry{border-color:var(--highlight);color:var(--highlight)}
 .acts button.retry:hover{background:var(--highlight);color:var(--surface)}
 .acts button.stop{border-color:var(--danger);color:var(--danger)}
-.acts button.stop:hover{background:var(--danger);color:var(--surface)}
-.acts .x{width:28px;padding:0;border-color:transparent;color:var(--text-muted);opacity:0}
+.acts button.stop:hover,.acts button.arm{background:var(--danger);color:var(--surface)}
+.acts .x{width:32px;padding:0;border-color:transparent;color:var(--text-muted);opacity:0}
 .row:hover .acts .x,.row:focus-within .acts .x{opacity:1}
 .acts .x:hover{background:var(--danger);color:var(--surface)}
 .empty{color:var(--text-muted);margin-top:40px;text-align:center;letter-spacing:1px}
 .note{color:var(--text-muted);margin-top:22px;font-size:12px}
+#msg{color:var(--danger);margin-bottom:var(--space-4)}
+/* narrow: the buttons of a row go under its name, so the name keeps the room */
+@media (max-width:560px){
+  .row{flex-wrap:wrap}
+  .acts{width:100%;flex-wrap:wrap}
+}
 </style>
 </head>
 <body>
@@ -78,6 +84,7 @@ button{font:inherit;cursor:pointer;border:0}
   </div>
 </header>
 <main id="main" tabindex="-1">
+  <h1 class="sr-only">Downloads</h1>
   <div class="tools">
     <div class="sub">&gt; TURBO MULTI-CONNECTION DOWNLOAD MANAGER // AUTO-CATEGORIZED FOLDERS</div>
     <div class="tool-btns">
@@ -86,6 +93,7 @@ button{font:inherit;cursor:pointer;border:0}
     </div>
   </div>
   <div class="cats" id="cats"></div>
+  <div id="msg"></div>
   <div id="list"></div>
   <div class="note">Files are automatically sorted into <b>NeonNet Download\Compressed, Programs, Video, Music, Documents, Images, General</b>. Programs and scripts (.exe, .msi, .bat, .ps1 ...) cannot be launched directly; use FOLDER to inspect them first.</div>
 </main>
@@ -104,7 +112,13 @@ pageLanguage({
   'ALL': 'SEMUA',
   '{0} CONNECTIONS': '{0} KONEKSI',
   'No downloads in the {0} category.': 'Tidak ada unduhan di kategori {0}.',
-  'Nothing downloaded yet.': 'Belum ada unduhan.'
+  'Nothing downloaded yet.': 'Belum ada unduhan.',
+  'Downloads': 'Unduhan',
+  'COULD NOT LOAD DOWNLOADS': 'TIDAK DAPAT MEMUAT UNDUHAN',
+  'Cancel download: {0}': 'Batalkan unduhan: {0}',
+  'Open: {0}': 'Buka: {0}',
+  'Show in folder: {0}': 'Tampilkan di folder: {0}',
+  'Retry download: {0}': 'Ulangi unduhan: {0}'
 }, () => {
   if(!$('#clear').classList.contains('arm')) $('#clear').textContent = tr('CLEAR LIST');
   // the rows are built again, with their buttons in the new words
@@ -114,7 +128,8 @@ pageLanguage({
 const ST = NNDownload.ST;
 const CATS = ['ALL', 'Compressed', 'Programs', 'Video', 'Music', 'Documents', 'Images', 'General'];
 // sig: the ids of the rows in the list, null when it has to be built again
-let items = [], sig = null, activeCat = 'ALL', rows = new Map();
+// loadFailed: the last poll could not read the list
+let items = [], sig = null, activeCat = 'ALL', rows = new Map(), loadFailed = false;
 
 function when(t){
   const d = new Date(t), pad = n => String(n).padStart(2, '0');
@@ -126,26 +141,33 @@ function when(t){
 }
 const act = NNDownload.call;
 
+// The name of what a row's button does, for a screen reader: the button's own words say only the action.
+const NAMED = {cancel: 'Cancel download: {0}', open: 'Open: {0}', folder: 'Show in folder: {0}', retry: 'Retry download: {0}'};
+
 function renderCats(){
-  const box = $('#cats');
-  const counts = {ALL: items.length};
-  for(const c of CATS.slice(1)) counts[c] = 0;
-  for(const it of items){
-    const c = it.category || 'General';
-    counts[c] = (counts[c] || 0) + 1;
-  }
-  box.textContent = '';
-  for(const c of CATS){
-    const b = document.createElement('button');
-    b.className = 'cat-btn' + (activeCat === c ? ' on' : '');
-    // the categories are the names of the folders on disk, so only "all" is translated
-    b.textContent = (c === 'ALL' ? tr(c) : c.toUpperCase()) + ' ';
-    const cnt = document.createElement('i');
-    cnt.textContent = '(' + (counts[c] || 0) + ')';
-    b.appendChild(cnt);
-    b.onclick = () => { activeCat = c; sig = null; renderCats(); render(); };
-    box.appendChild(b);
-  }
+  // the focus stays on the category that had it, the buttons are built again
+  keepFocus($('#cats'), () => {
+    const box = $('#cats');
+    const counts = {ALL: items.length};
+    for(const c of CATS.slice(1)) counts[c] = 0;
+    for(const it of items){
+      const c = it.category || 'General';
+      counts[c] = (counts[c] || 0) + 1;
+    }
+    box.textContent = '';
+    for(const c of CATS){
+      const b = document.createElement('button');
+      b.className = 'cat-btn' + (activeCat === c ? ' on' : '');
+      b.setAttribute('aria-pressed', activeCat === c ? 'true' : 'false');
+      // the categories are the names of the folders on disk, so only "all" is translated
+      b.textContent = (c === 'ALL' ? tr(c) : c.toUpperCase()) + ' ';
+      const cnt = document.createElement('i');
+      cnt.textContent = '(' + (counts[c] || 0) + ')';
+      b.appendChild(cnt);
+      b.onclick = () => { activeCat = c; sig = null; renderCats(); render(); };
+      box.appendChild(b);
+    }
+  });
 }
 
 function build(it){
@@ -158,6 +180,7 @@ function build(it){
   nameRow.append(name, catBadge, turboBadge);
   const meta = document.createElement('div'); meta.className = 'meta';
   const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>';
+  bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100');
   const segs = document.createElement('div'); segs.className = 'segs';
   info.append(nameRow, meta, bar, segs);
   const acts = document.createElement('div'); acts.className = 'acts';
@@ -172,7 +195,7 @@ function fill(r, it){
   r.catBadge.textContent = (it.category || 'General').toUpperCase();
   if(it.connections && it.connections > 1){
     r.turboBadge.style.display = '';
-    r.turboBadge.textContent = '\u26A1 ' + tr('{0} CONNECTIONS', it.connections);
+    r.turboBadge.textContent = '⚡ ' + tr('{0} CONNECTIONS', it.connections);
   } else {
     r.turboBadge.style.display = 'none';
   }
@@ -184,6 +207,10 @@ function fill(r, it){
   r.meta.title = it.url;
   r.bar.style.display = it.state === ST.ACTIVE ? '' : 'none';
   r.bar.firstChild.style.width = pct + '%';
+  // the value is only known when the size is (an unknown size is an indeterminate bar)
+  r.bar.setAttribute('aria-label', it.name);
+  if(it.state === ST.ACTIVE && it.total > 0) r.bar.setAttribute('aria-valuenow', pct);
+  else r.bar.removeAttribute('aria-valuenow');
   if(it.state === ST.ACTIVE && Array.isArray(it.segs) && it.segs.length > 1){
     r.segs.style.display = 'flex';
     while(r.segs.children.length < it.segs.length){
@@ -206,39 +233,49 @@ function fill(r, it){
     const x = document.createElement('button');
     x.textContent = a.text; x.title = a.title;
     if(STYLE[a.kind]) x.className = STYLE[a.kind];
-    x.onclick = async () => { await act(a.kind, it.id); if(CHANGES.includes(a.kind)){ sig = null; poll(); } };
+    if(a.kind === 'remove'){ x.classList.add('reveal'); x.setAttribute('aria-label', a.title); }
+    else x.setAttribute('aria-label', tr(NAMED[a.kind], it.name));
+    // cancelling a running download takes two clicks: the first one asks for the second
+    if(a.kind === 'cancel') twoStep(x, () => act(a.kind, it.id));
+    else x.onclick = async () => { await act(a.kind, it.id); if(CHANGES.includes(a.kind)){ sig = null; poll(); } };
     r.acts.appendChild(x);
   }
 }
 
 function render(){
-  const q = $('#q').value.trim().toLowerCase();
-  const shown = items.filter(it => {
-    if(activeCat !== 'ALL' && (it.category || 'General') !== activeCat) return false;
-    return !q || it.name.toLowerCase().includes(q) || it.url.toLowerCase().includes(q);
-  });
-  const list = $('#list');
-  const ids = shown.map(i => i.id).join();
-  if(ids !== sig){
-    sig = ids; list.textContent = '';
-    if(!shown.length){
-      const e = document.createElement('div'); e.className = 'empty';
-      e.textContent = q ? tr('No matches for "{0}".', q) : (activeCat !== 'ALL' ? tr('No downloads in the {0} category.', activeCat) : tr('Nothing downloaded yet.'));
-      list.appendChild(e);
-    } else for(const it of shown){
-      let r = rows.get(it.id); if(!r){ r = build(it); rows.set(it.id, r); }
-      list.appendChild(r.row);
+  // a button that the rebuild takes away keeps the keyboard focus: the same place in the new list
+  keepFocus($('#list'), () => {
+    const q = $('#q').value.trim().toLowerCase();
+    const shown = items.filter(it => {
+      if(activeCat !== 'ALL' && (it.category || 'General') !== activeCat) return false;
+      return !q || it.name.toLowerCase().includes(q) || it.url.toLowerCase().includes(q);
+    });
+    const list = $('#list');
+    const ids = shown.map(i => i.id).join();
+    if(ids !== sig){
+      sig = ids; list.textContent = '';
+      if(!shown.length){
+        const e = document.createElement('div'); e.className = 'empty';
+        e.textContent = q ? tr('No matches for "{0}".', q) : (activeCat !== 'ALL' ? tr('No downloads in the {0} category.', activeCat) : tr('Nothing downloaded yet.'));
+        list.appendChild(e);
+      } else for(const it of shown){
+        let r = rows.get(it.id); if(!r){ r = build(it); rows.set(it.id, r); }
+        list.appendChild(r.row);
+      }
+      for(const k of [...rows.keys()]) if(!items.some(i => i.id === k)) rows.delete(k);
     }
-    for(const k of [...rows.keys()]) if(!items.some(i => i.id === k)) rows.delete(k);
-  }
-  for(const it of shown){ const r = rows.get(it.id); if(r) fill(r, it); }
+    for(const it of shown){ const r = rows.get(it.id); if(r) fill(r, it); }
+    const msg = $('#msg'), text = loadFailed ? tr('COULD NOT LOAD DOWNLOADS') : '';
+    if(msg.textContent !== text) msg.textContent = text;
+  });
 }
 
 let busy = false;
 async function poll(){
   if(busy) return; busy = true;
-  try { items = await (await fetch('/api/downloads', {cache:'no-store'})).json(); renderCats(); render(); } catch(e){}
-  busy = false;
+  try { items = await (await fetch('/api/downloads', {cache:'no-store'})).json(); loadFailed = false; }
+  catch(e){ loadFailed = true; }
+  try { renderCats(); render(); } finally { busy = false; }
 }
 $('#openRoot').onclick = () => act('folder', 0);
 searchBox(() => { sig = null; render(); });

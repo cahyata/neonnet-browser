@@ -80,6 +80,7 @@ function hudNav(){
   for(const [name, label] of HUD_PAGES){
     const a = document.createElement('a');
     a.className = 'hud-link' + (here === name + '.html' ? ' on' : '');
+    if(here === name + '.html') a.setAttribute('aria-current', 'page');
     a.href = location.origin + '/' + name + '.html';
     a.textContent = label;
     nav.appendChild(a);
@@ -96,6 +97,65 @@ function pageLanguage(words, redraw){
   const show = () => { document.documentElement.lang = inIndonesian() ? 'id' : 'en'; written(); };
   window.__nnSetLang = () => { show(); redraw(); };
   show();
+}
+
+// ---- focus
+
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const visibleFocusable = root => [...root.querySelectorAll(FOCUSABLE)].filter(el => el.getClientRects().length);
+
+// Runs `draw`, which rebuilds the list inside `root`, and gives the focus back if the rebuild took it
+// away: to the control that is now where the focused one was (the next row after a delete, the last
+// one when the list got shorter). Without it the focus falls to the page and a keyboard user starts again.
+// `draw` may be async; keepFocus then returns its promise.
+function keepFocus(root, draw){
+  const a = document.activeElement;
+  let path = null;
+  if(a && a !== root && root.contains(a)){
+    path = [];
+    for(let n = a; n !== root; n = n.parentElement) path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+  }
+  const restore = value => {
+    if(path && (!document.activeElement || document.activeElement === document.body)){
+      let n = root;
+      for(const i of path){ const c = n.children[i] || n.lastElementChild; if(!c) break; n = c; }
+      const to = n.matches(FOCUSABLE) ? n : visibleFocusable(n)[0] || visibleFocusable(root).pop();
+      if(to) to.focus({preventScroll: true});
+    }
+    return value;
+  };
+  const done = draw();
+  return done && typeof done.then === 'function' ? done.then(restore) : restore(done);
+}
+
+// Makes `dialog` (the box, or the backdrop that holds it) a modal for assistive technology: role, name,
+// Tab stays inside while it is shown, and the focus goes back to what opened it when it closes. It
+// notices the page showing or hiding it (its class, style or hidden attribute), so the page's own
+// open and close code stays as it is. `title` is the element that names it.
+function dialogA11y(dialog, title){
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'true');
+  if(title){ if(!title.id) title.id = dialog.id + 'Title'; dialog.setAttribute('aria-labelledby', title.id); }
+  const shown = () => !dialog.hidden && getComputedStyle(dialog).display !== 'none' && getComputedStyle(dialog).visibility !== 'hidden';
+  let was = shown(), opener = null;
+  new MutationObserver(() => {
+    const now = shown();
+    if(now && !was){ const a = document.activeElement; opener = a && a !== document.body && !dialog.contains(a) ? a : null; }
+    else if(!now && was){
+      const o = opener; opener = null;
+      if(o && o.isConnected && (!document.activeElement || document.activeElement === document.body || dialog.contains(document.activeElement))) o.focus();
+    }
+    was = now;
+  }).observe(dialog, {attributes: true, attributeFilter: ['class', 'style', 'hidden']});
+  dialog.addEventListener('keydown', e => {
+    if(e.key !== 'Tab' || !shown()) return;
+    const items = visibleFocusable(dialog);
+    if(!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if(!dialog.contains(document.activeElement)){ e.preventDefault(); first.focus(); }
+    else if(e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+  });
 }
 
 // ---- two clicks to act

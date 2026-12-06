@@ -24,6 +24,7 @@ const NNDownload = (() => {
     'OPEN': 'BUKA',
     'FOLDER': 'FOLDER',
     'RETRY': 'ULANGI',
+    'TURBO {0}x': 'TURBO {0}x',
     'Remove from the list (the file is kept)': 'Hapus dari daftar (berkasnya tetap ada)'
   };
   const word = (english, ...values) => {
@@ -31,12 +32,13 @@ const NNDownload = (() => {
     return text.replace(/\{(\d)\}/g, (mark, i) => i < values.length ? values[i] : mark);
   };
 
-  // 1536 -> "1.5 KB". Bytes and anything of 100 or more have no decimal.
+  // 1536 -> "1.5 KB" (or "1,5 KB" in Indonesian). Bytes and anything of 100 or more have no decimal.
   function size(n){
     if(!(n > 0)) return '0 B';
     const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
     while(n >= 1024 && i < u.length - 1){ n /= 1024; i++; }
-    return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
+    const num = String(n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1));
+    return num.replace('.', window.__nnLang === 'id' ? ',' : '.') + ' ' + u[i];
   }
 
   // What a row says about its item: cls is 'run', 'ok' or 'bad' (for the colour), label the bold
@@ -46,7 +48,7 @@ const NNDownload = (() => {
     if(it.state === ST.ACTIVE){
       const known = it.total > 0;
       const pct = known ? Math.min(100, Math.floor(it.received * 100 / it.total)) : 0;
-      const label = it.connections > 1 ? 'TURBO ' + it.connections + 'x' : word('DOWNLOADING');
+      const label = it.connections > 1 ? word('TURBO {0}x', it.connections) : word('DOWNLOADING');
       const extra = size(it.received) + (known ? ' / ' + size(it.total) + ' (' + pct + '%)' : '') +
         (it.speed > 0 ? ' - ' + size(it.speed) + '/s' : '');
       return {cls: 'run', label, extra, pct};

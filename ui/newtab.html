@@ -19,7 +19,7 @@ form:focus-within{box-shadow:inset 0 0 0 2px var(--accent-secondary),inset 0 0 1
 #q:focus-visible{outline:none;box-shadow:none}
 form button:focus-visible,.dial-link:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
 #note:focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px}
-html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:13px "Cascadia Mono","Consolas","Courier New",monospace}
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:13px var(--font-mono)}
 body{overflow-x:hidden;overflow-y:auto}
 #sky{position:fixed;inset:0 0 30% 0;background:linear-gradient(#12062c 0%,#2a0f55 55%,color-mix(in srgb,var(--accent-primary) 24%,#12062c) 100%);overflow:hidden;z-index:0}
 html.light #sky{background:linear-gradient(#f4f2fa 0%,#e7dff7 55%,color-mix(in srgb,var(--accent-primary) 16%,#f4f2fa) 100%);}
@@ -46,29 +46,29 @@ html.idle #grid{animation-play-state:paused}
 #floor::after{content:"";position:absolute;inset:0;background:linear-gradient(var(--surface-inset) 0%,rgba(10,4,32,.6) 18%,transparent 45%);pointer-events:none}
 @keyframes run{from{transform:rotateX(58deg) translate3d(0,0,0)}to{transform:rotateX(58deg) translate3d(0,48px,0)}}
 #scan{position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px);z-index:4}
-#hud{position:relative;display:flex;justify-content:space-between;padding:12px 18px 0;color:var(--text-muted);z-index:2}
+#hud{position:relative;display:flex;justify-content:space-between;padding:var(--space-4) var(--space-6) 0;color:var(--text-muted);z-index:2}
 #hud b{color:var(--highlight);font-weight:normal}
 #clock{color:var(--accent-secondary)}
-main{position:relative;display:flex;flex-direction:column;align-items:center;z-index:2;padding:20px 18px 28px}
-h1{margin:0;font:italic 900 clamp(28px,5.2vw,58px) Impact,"Arial Black",sans-serif;letter-spacing:4px;color:var(--accent-secondary);
+main{position:relative;display:flex;flex-direction:column;align-items:center;z-index:2;padding:20px var(--space-6) 28px}
+h1{margin:0;font:italic 900 clamp(28px,5.2vw,58px) var(--font-display);letter-spacing:4px;color:var(--accent-secondary);
   text-shadow:3px 3px 0 var(--accent-primary),0 0 18px color-mix(in srgb,var(--accent-secondary) 55%,transparent)}
-.sub{margin:6px 0 16px;color:var(--highlight);letter-spacing:3px}
+.sub{margin:var(--space-2) 0 var(--space-5);color:var(--highlight);letter-spacing:3px}
 form{width:min(640px,100%);display:flex;border:1px solid var(--accent-secondary);background:color-mix(in srgb,var(--surface-inset) 92%,transparent);
-  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
-form span{color:var(--accent-primary);padding:0 8px 0 14px;align-self:center}
-#q{flex:1;height:44px;background:none;border:0;outline:0;color:var(--accent-secondary);font:15px "Cascadia Mono","Consolas",monospace}
+  clip-path:polygon(0 0,calc(100% - var(--cut-md)) 0,100% var(--cut-md),100% 100%,var(--cut-md) 100%,0 calc(100% - var(--cut-md)))}
+form span{color:var(--accent-primary);padding:0 var(--space-3) 0 14px;align-self:center}
+#q{flex:1;height:44px;background:none;border:0;outline:0;color:var(--accent-secondary);font:15px var(--font-mono)}
 #q::placeholder{color:var(--text-muted);opacity:1}
-form button{border:0;background:var(--accent-primary);color:var(--surface);font:bold 14px "Cascadia Mono","Consolas",monospace;padding:0 22px;cursor:pointer}
+form button{border:0;background:var(--accent-primary);color:var(--surface);font:bold 14px var(--font-mono);padding:0 22px;cursor:pointer}
 form button:hover{background:var(--accent-secondary)}
 
-#board{width:min(940px,100%);display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:18px;align-items:stretch}
-.panel{background:color-mix(in srgb,var(--surface-inset) 90%,transparent);border:1px solid rgba(138,111,192,.45);border-top:2px solid var(--accent-secondary);padding:12px 14px;
+#board{width:min(940px,100%);display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin-top:var(--space-6);align-items:stretch}
+.panel{background:color-mix(in srgb,var(--surface-inset) 90%,transparent);border:1px solid rgba(138,111,192,.45);border-top:2px solid var(--accent-secondary);padding:var(--space-4) 14px;
   display:flex;flex-direction:column;min-width:0}
 .panel.pad-panel{border-top-color:var(--accent-primary)}
-.ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin-bottom:10px}
 .ptit{color:var(--highlight);font-size:11px;font-weight:bold;letter-spacing:1.5px;white-space:nowrap}
-.pacts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.pbtn{height:22px;padding:0 8px;border:1px solid rgba(138,111,192,.55);background:var(--surface-inset);color:var(--accent-secondary);font:inherit;font-size:11px;
+.pacts{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.pbtn{height:28px;padding:0 var(--space-3);border:1px solid rgba(138,111,192,.55);background:var(--surface-inset);color:var(--accent-secondary);font:inherit;font-size:11px;
   letter-spacing:.8px;cursor:pointer}
 .pbtn:hover{border-color:var(--accent-secondary);background:var(--accent-secondary);color:var(--surface)}
 .pbtn.on{border-color:var(--accent-primary);color:var(--surface);background:var(--accent-primary)}
@@ -76,42 +76,46 @@ form button:hover{background:var(--accent-secondary)}
 .pbtn.dim:hover{border-color:var(--accent-primary);background:var(--accent-primary);color:var(--surface)}
 .pstat{font-size:11px;color:var(--success);letter-spacing:.8px}
 
-#links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .dial-tile{position:relative;display:flex;flex-direction:column;border:1px solid var(--accent-secondary);background:color-mix(in srgb,var(--surface) 88%,transparent);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,0 100%)}
+  clip-path:polygon(0 0,calc(100% - var(--cut-sm)) 0,100% var(--cut-sm),100% 100%,0 100%)}
 .dial-link{display:block;padding:9px 10px;color:var(--accent-secondary);text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
 .dial-link span{color:var(--highlight);margin-right:7px}
 .dial-tile:hover{background:var(--accent-secondary)}
 .dial-tile:hover .dial-link,.dial-tile:hover .dial-link span{color:var(--surface)}
-.dial-ctl{display:none;gap:3px;padding:0 6px 6px;justify-content:flex-end}
+.dial-ctl{display:none;gap:3px;padding:0 var(--space-2) var(--space-2);justify-content:flex-end}
 body.editing .dial-ctl{display:flex}
 body.editing .dial-tile:hover{background:color-mix(in srgb,var(--surface) 96%,transparent)}
 body.editing .dial-tile:hover .dial-link{color:var(--accent-secondary)}
 body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
-.dial-ctl button{border:1px solid rgba(138,111,192,.6);background:var(--surface-inset);color:var(--text);font:inherit;font-size:11px;padding:1px 5px;cursor:pointer}
+.dial-ctl button{border:1px solid rgba(138,111,192,.6);background:var(--surface-inset);color:var(--text);font:inherit;font-size:11px;min-width:24px;min-height:24px;padding:1px 5px;cursor:pointer}
 .dial-ctl button:hover{border-color:var(--accent-primary);color:var(--accent-primary)}
-.dial-empty{grid-column:1 / -1;padding:18px;text-align:center;border:1px dashed var(--text-muted);color:var(--text-muted);font-size:12px}
+.dial-empty{grid-column:1 / -1;padding:var(--space-6);text-align:center;border:1px dashed var(--text-muted);color:var(--text-muted);font-size:12px}
+#dialMsg{min-height:16px;margin-top:var(--space-2);font-size:11px}
+#dialMsg button{background:none;border:0;padding:0 0 0 var(--space-3);color:var(--accent-secondary);font:inherit;font-size:11px;text-decoration:underline;cursor:pointer}
 
 #note{flex:1;min-height:142px;width:100%;resize:vertical;background:color-mix(in srgb,var(--surface) 80%,transparent);border:1px solid rgba(138,111,192,.45);
-  color:var(--text);padding:10px;font:12px/1.55 "Cascadia Mono","Consolas",monospace;outline:0}
+  color:var(--text);padding:10px;font:12px/1.55 var(--font-mono);outline:0}
 #note:focus{border-color:var(--accent-primary)}
 #note::placeholder{color:var(--text-muted)}
 
-#more{margin-top:16px;display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
-#more a{color:var(--text-muted);text-decoration:none;letter-spacing:1px}
-#more a:hover{color:var(--highlight)}
+#more{margin-top:var(--space-5);display:flex;gap:var(--space-6);flex-wrap:wrap;justify-content:center}
+#more a,#more button{color:var(--text-muted);text-decoration:none;letter-spacing:1px}
+#more button{background:none;border:0;padding:0;font:inherit;cursor:pointer}
+#more a:hover,#more button:hover{color:var(--highlight)}
 
 #dialModal{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(5,2,14,.72)}
 #dialModal.on{display:flex}
 .dbox{width:min(380px,calc(100vw - 32px));background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);
-  padding:16px;box-shadow:0 16px 40px rgba(0,0,0,.8)}
-.dbox h2{margin:0 0 12px;color:var(--highlight);font-size:13px;letter-spacing:1.5px}
-.dbox label{display:block;color:var(--text-muted);font-size:11px;margin:8px 0 4px}
+  padding:var(--space-5);box-shadow:0 16px 40px var(--shadow)}
+.dbox h2{margin:0 0 var(--space-4);color:var(--highlight);font-size:13px;letter-spacing:1.5px}
+.dbox label{display:block;color:var(--text-muted);font-size:11px;margin:var(--space-3) 0 var(--space-1)}
 .dbox input{width:100%;height:34px;padding:0 10px;background:var(--surface);border:1px solid rgba(138,111,192,.55);color:var(--accent-secondary);
-  font:inherit;outline:0}
+  font:inherit}
 .dbox input:focus{border-color:var(--accent-secondary)}
-.derr{min-height:16px;color:var(--danger);font-size:11px;margin-top:6px}
-.dacts{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.dbox input:focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px}
+.derr{min-height:16px;color:var(--danger);font-size:11px;margin-top:var(--space-2)}
+.dacts{display:flex;justify-content:flex-end;gap:var(--space-3);margin-top:var(--space-4)}
 .dacts button{height:30px;padding:0 14px;border:1px solid var(--accent-secondary);background:var(--surface);color:var(--accent-secondary);font:inherit;font-size:11px;font-weight:bold;cursor:pointer}
 .dacts button.prim{background:var(--accent-primary);border-color:var(--accent-primary);color:var(--surface)}
 .dacts button:hover{opacity:.9}
@@ -123,9 +127,9 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
 }
 #tipsCard{display:none;width:min(940px,100%);margin-top:14px;border-top:2px solid var(--highlight)}
 #tipsCard.show{display:flex}
-#tipsGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tip-item{border:1px solid rgba(138,111,192,.38);background:color-mix(in srgb,var(--surface) 82%,transparent);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
-.tip-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#tipsGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+.tip-item{border:1px solid rgba(138,111,192,.38);background:color-mix(in srgb,var(--surface) 82%,transparent);padding:var(--space-3) 10px;display:flex;flex-direction:column;gap:var(--space-1)}
+.tip-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .tip-key{color:var(--accent-primary);font-weight:bold;font-size:11px;letter-spacing:.8px}
 .tip-kbd{color:var(--highlight);font-size:11px;border:1px solid rgba(138,111,192,.45);padding:1px 5px}
 .tip-desc{color:var(--text);font-size:11px;line-height:1.45;opacity:.92}
@@ -150,19 +154,20 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
         <span class="ptit">// SPEED DIAL</span>
         <div class="pacts">
           <button class="pbtn" type="button" id="dialAdd">+ ADD</button>
-          <button class="pbtn" type="button" id="dialEdit">EDIT</button>
+          <button class="pbtn" type="button" id="dialEdit" aria-pressed="false">EDIT</button>
           <button class="pbtn dim" type="button" id="dialFromBm" style="display:none">FROM BOOKMARKS</button>
           <button class="pbtn dim" type="button" id="dialReset" style="display:none">RESET</button>
         </div>
       </div>
       <div id="links"></div>
+      <div class="pstat" id="dialMsg" role="status"></div>
     </div>
 
     <div class="panel pad-panel" id="padCard">
       <div class="ph">
         <span class="ptit">// QUICK NOTES</span>
         <div class="pacts">
-          <span class="pstat" id="noteStat">LOCAL</span>
+          <span class="pstat" id="noteStat" role="status">LOCAL</span>
           <button class="pbtn" type="button" id="noteCopy">COPY</button>
           <button class="pbtn dim" type="button" id="noteClear">CLEAR</button>
         </div>
@@ -183,20 +188,19 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
   </section>
 
   <div id="ghost">
-    <b>&gt; GHOST MODE</b><br>
-    NeonNet does not save your history, cookies or site data from this window, and forgets them when it closes.
-    Files you download and bookmarks stay where they are. Notes typed here stay in this incognito session only.<br>
-    Websites, your network and your internet provider can still see where you go.
+    <b id="ghostH">&gt; GHOST MODE</b><br>
+    <span id="ghostT">NeonNet does not save your history, cookies or site data from this window, and forgets them when it closes. Files you download and bookmarks stay where they are. Notes typed here stay in this incognito session only.</span><br>
+    <span id="ghostN">Websites, your network and your internet provider can still see where you go.</span>
   </div>
-  <div id="more"><a href="https://neonnet.ui/bookmarks.html">&#9733; BOOKMARKS</a><a href="https://neonnet.ui/history.html">&#9201; HISTORY</a><a href="https://neonnet.ui/downloads.html">&#11015; DOWNLOADS</a><a href="https://neonnet.ui/settings.html">&#9881; SETTINGS</a></div>
+  <div id="more"><a href="https://neonnet.ui/bookmarks.html">&#9733; BOOKMARKS</a><a href="https://neonnet.ui/history.html">&#9201; HISTORY</a><a href="https://neonnet.ui/downloads.html">&#11015; DOWNLOADS</a><a href="https://neonnet.ui/settings.html">&#9881; SETTINGS</a><button type="button" id="tipsShow" style="display:none">SHOW TIPS</button></div>
 </main>
 
 <div id="dialModal">
-  <div class="dbox">
+  <div class="dbox" role="dialog" aria-modal="true" aria-labelledby="dmTitle">
     <h2 id="dmTitle">ADD SPEED DIAL</h2>
-    <label for="dmName">TITLE</label>
+    <label for="dmName" id="lblName">TITLE</label>
     <input id="dmName" maxlength="60" placeholder="e.g. GitHub">
-    <label for="dmUrl">URL</label>
+    <label for="dmUrl" id="lblUrl">URL</label>
     <input id="dmUrl" spellcheck="false" autocomplete="off" placeholder="https://github.com">
     <div class="derr" id="dmErr"></div>
     <div class="dacts">
@@ -210,14 +214,25 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
 <script>
 const $ = s => document.querySelector(s);
 let searchBase = 'https://www.google.com/search?q=', curLang = 'en', curIncog = false, dials = [], editDials = false;
+let dialsReady = false, noteKey = 'local', dialOpener = null;
 const NT_I18N = {
   en: {
+    title: 'NEW TAB', incogTitle: 'INCOGNITO', h1: 'WELCOME TO 2099', ghostTitle: 'GHOST MODE',
+    ghostText: 'NeonNet does not save your history, cookies or site data from this window, and forgets them when it closes. Files you download and bookmarks stay where they are. Notes typed here stay in this incognito session only.',
+    ghostNet: 'Websites, your network and your internet provider can still see where you go.',
     sub: '> SEARCH THE GRID_', ph: 'search or enter address', go: 'GO',
-    dialTitle: '// SPEED DIAL', add: '+ ADD', edit: 'EDIT', done: 'DONE',
+    dialTitle: '// SPEED DIAL', add: '+ ADD', edit: 'EDIT', done: 'DONE', fromBm: 'FROM BOOKMARKS', reset: 'RESET',
+    dialEmpty: 'No speed dial shortcuts. Click + ADD above.',
+    moveL: 'Move left', moveR: 'Move right', tEdit: 'Edit', tRemove: 'Remove',
+    saveFail: 'Could not save dials.', noBm: 'No usable bookmarks found.', removed: 'REMOVED:', undo: 'UNDO', confirm: 'CONFIRM?',
+    dmAdd: 'ADD SPEED DIAL', dmEdit: 'EDIT SPEED DIAL', lblTitle: 'TITLE', lblUrl: 'URL', dmPh: 'e.g. GitHub',
+    cancel: 'CANCEL', save: 'SAVE', urlErr: 'Enter a valid http://, https://, or file:/// URL.', maxDial: 'Maximum 18 speed dial tiles reached.',
     noteTitle: '// QUICK NOTES', copy: 'COPY', clear: 'CLEAR',
     notePh: 'Paste temporary links, snippets, or quick notes here... (auto-saved locally)',
-    bm: '\u2605 BOOKMARKS', hist: '\u23F1 HISTORY', dl: '\u2B07 DOWNLOADS', set: '\u2699 SETTINGS',
-    tipsTitle: '// QUICK START TIPS', dismiss: '\u2715 DISMISS', langBtn: 'BAHASA ID',
+    st: { local: 'LOCAL', saving: 'SAVING...', saved: 'SAVED', error: 'ERROR', typing: 'TYPING...', session: 'SESSION', sessionStar: 'SESSION*', copied: 'COPIED' },
+    bm: '★ BOOKMARKS', hist: '⏱ HISTORY', dl: '⬇ DOWNLOADS', set: '⚙ SETTINGS',
+    tipsTitle: '// QUICK START TIPS', dismiss: '✕ DISMISS', dismissAria: 'Dismiss Quick Start Tips',
+    langBtn: 'BAHASA ID', langAria: 'Switch language: BAHASA ID', showTips: 'SHOW TIPS', tipsAria: 'Quick Start Tips',
     tips: [
       { k: 'DOCK', s: 'Ctrl+Alt+W', d: 'Pin WhatsApp, Instagram, or Discord in the side dock while browsing.' },
       { k: 'SHIELD', s: 'TOOLBAR', d: 'Built-in Ad & Tracker Blocker + automatic URL tracking stripper.' },
@@ -228,12 +243,22 @@ const NT_I18N = {
     ]
   },
   id: {
+    title: 'TAB BARU', incogTitle: 'SAMARAN', h1: 'SELAMAT DATANG DI 2099', ghostTitle: 'MODE SAMARAN',
+    ghostText: 'NeonNet tidak menyimpan riwayat, cookie, atau data situs dari jendela ini, dan melupakannya saat ditutup. Berkas yang Anda unduh dan markah tetap di tempatnya. Catatan yang diketik di sini hanya tersimpan selama sesi samaran ini.',
+    ghostNet: 'Situs web, jaringan Anda, dan penyedia internet Anda tetap dapat melihat ke mana Anda pergi.',
     sub: '> TELUSURI JARINGAN_', ph: 'cari atau masukkan alamat web', go: 'BUKA',
-    dialTitle: '// PINTASAN CEPAT', add: '+ TAMBAH', edit: 'UBAH', done: 'SELESAI',
+    dialTitle: '// PINTASAN CEPAT', add: '+ TAMBAH', edit: 'UBAH', done: 'SELESAI', fromBm: 'DARI MARKAH', reset: 'ATUR ULANG',
+    dialEmpty: 'Belum ada pintasan cepat. Klik + TAMBAH di atas.',
+    moveL: 'Geser ke kiri', moveR: 'Geser ke kanan', tEdit: 'Ubah', tRemove: 'Hapus',
+    saveFail: 'Pintasan cepat tidak dapat disimpan.', noBm: 'Tidak ada markah yang bisa dipakai.', removed: 'DIHAPUS:', undo: 'BATALKAN', confirm: 'KONFIRMASI?',
+    dmAdd: 'TAMBAH PINTASAN CEPAT', dmEdit: 'UBAH PINTASAN CEPAT', lblTitle: 'JUDUL', lblUrl: 'URL', dmPh: 'mis. GitHub',
+    cancel: 'BATAL', save: 'SIMPAN', urlErr: 'Masukkan URL http://, https://, atau file:/// yang valid.', maxDial: 'Maksimal 18 pintasan cepat sudah tercapai.',
     noteTitle: '// CATATAN CEPAT', copy: 'SALIN', clear: 'HAPUS',
     notePh: 'Tempel tautan sementara, cuplikan teks, atau catatan cepat di sini... (tersimpan lokal)',
-    bm: '\u2605 MARKAH', hist: '\u23F1 RIWAYAT', dl: '\u2B07 UNDUHAN', set: '\u2699 PENGATURAN',
-    tipsTitle: '// TIPS MULAI CEPAT', dismiss: '\u2715 TUTUP', langBtn: 'ENGLISH',
+    st: { local: 'LOKAL', saving: 'MENYIMPAN...', saved: 'TERSIMPAN', error: 'GAGAL', typing: 'MENGETIK...', session: 'SESI', sessionStar: 'SESI*', copied: 'DISALIN' },
+    bm: '★ MARKAH', hist: '⏱ RIWAYAT', dl: '⬇ UNDUHAN', set: '⚙ PENGATURAN',
+    tipsTitle: '// TIPS MULAI CEPAT', dismiss: '✕ TUTUP', dismissAria: 'Tutup Tips Mulai Cepat',
+    langBtn: 'ENGLISH', langAria: 'Ganti bahasa: ENGLISH', showTips: 'TAMPILKAN TIPS', tipsAria: 'Tips Mulai Cepat',
     tips: [
       { k: 'DOCK', s: 'Ctrl+Alt+W', d: 'Sematkan WhatsApp, Instagram, atau Discord di panel samping sambil browsing.' },
       { k: 'SHIELD', s: 'TOOLBAR', d: 'Pemblokir Iklan & Pelacak bawaan + pembersih parameter pelacak URL.' },
@@ -244,28 +269,26 @@ const NT_I18N = {
     ]
   }
 };
+const T = () => NT_I18N[curLang];
 function applyNtLang(l){
   curLang = (l === 'id') ? 'id' : 'en';
   const t = NT_I18N[curLang];
   document.documentElement.lang = curLang;
+  document.title = curIncog ? t.incogTitle : t.title;
+  $('h1').textContent = curIncog ? t.ghostTitle : t.h1;
   if(!curIncog){ $('.sub').textContent = t.sub; }
   $('#q').placeholder = t.ph;
   $('#f button').textContent = t.go;
-  $('#dialCard .ptit').textContent = t.dialTitle;
-  $('#dialAdd').textContent = t.add;
-  $('#dialEdit').textContent = editDials ? t.done : t.edit;
-  $('#padCard .ptit').textContent = t.noteTitle;
-  $('#noteCopy').textContent = t.copy;
-  $('#noteClear').textContent = t.clear;
-  $('#note').placeholder = t.notePh;
-  const moreLinks = document.querySelectorAll('#more a');
-  if(moreLinks.length >= 4){
-    moreLinks[0].textContent = t.bm; moreLinks[1].textContent = t.hist;
-    moreLinks[2].textContent = t.dl; moreLinks[3].textContent = t.set;
-  }
+  $('#ghostH').textContent = '> ' + t.ghostTitle;
+  $('#ghostT').textContent = t.ghostText;
+  $('#ghostN').textContent = t.ghostNet;
+  $('#tipsCard').setAttribute('aria-label', t.tipsAria);
   $('#tipsTitle').textContent = t.tipsTitle;
   $('#tipsClose').textContent = t.dismiss;
+  $('#tipsClose').setAttribute('aria-label', t.dismissAria);
   $('#tipsLangBtn').textContent = t.langBtn;
+  $('#tipsLangBtn').setAttribute('aria-label', t.langAria);
+  $('#tipsShow').textContent = t.showTips;
   const tg = $('#tipsGrid'); tg.textContent = '';
   for(const item of t.tips){
     const c = document.createElement('div'); c.className = 'tip-item';
@@ -275,28 +298,57 @@ function applyNtLang(l){
     c.querySelector('.tip-desc').textContent = item.d;
     tg.appendChild(c);
   }
+  $('#dialCard .ptit').textContent = t.dialTitle;
+  $('#dialAdd').textContent = t.add;
+  $('#dialEdit').textContent = editDials ? t.done : t.edit;
+  $('#dialEdit').setAttribute('aria-pressed', String(editDials));
+  $('#dialFromBm').textContent = t.fromBm;
+  $('#dialReset').textContent = t.reset;
+  $('#padCard .ptit').textContent = t.noteTitle;
+  $('#noteCopy').textContent = t.copy;
+  $('#noteClear').textContent = t.clear;
+  $('#noteStat').textContent = t.st[noteKey];
+  $('#note').placeholder = t.notePh;
+  const moreLinks = document.querySelectorAll('#more a');
+  if(moreLinks.length >= 4){
+    moreLinks[0].textContent = t.bm; moreLinks[1].textContent = t.hist;
+    moreLinks[2].textContent = t.dl; moreLinks[3].textContent = t.set;
+  }
+  $('#dmName').placeholder = t.dmPh;
+  $('#lblName').textContent = t.lblTitle;
+  $('#lblUrl').textContent = t.lblUrl;
+  $('#dmCancel').textContent = t.cancel;
+  $('#dmSave').textContent = t.save;
+  if(dialsReady) renderDials();
 }
 window.__nnSetLang = applyNtLang;
 applyNtLang('en');
 $('#tipsLangBtn').onclick = () => {
   const next = curLang === 'en' ? 'id' : 'en';
   applyNtLang(next);
+  tick();
   fetch('/api/settings/set?key=lang&value=' + encodeURIComponent(next), {cache:'no-store'}).catch(() => {});
 };
 $('#tipsClose').onclick = () => {
   $('#tipsCard').classList.remove('show');
+  $('#tipsShow').style.display = '';
+  $('#tipsShow').focus();
   fetch('/api/settings/set?key=welcomeDismissed&value=1', {cache:'no-store'}).catch(() => {});
+};
+$('#tipsShow').onclick = () => {
+  $('#tipsShow').style.display = 'none';
+  $('#tipsCard').classList.add('show');
+  $('#tipsClose').focus();
+  fetch('/api/settings/set?key=welcomeDismissed&value=0', {cache:'no-store'}).catch(() => {});
 };
 fetch('/api/settings', {cache:'no-store'}).then(r => r.json()).then(s => {
   if(/^https?:\/\//.test(s.searchUrl)) searchBase = s.searchUrl;
   curIncog = !!s.incognito;
   applyNtLang(s.lang || 'en');
-  $('#tipsCard').classList.toggle('show', !s.welcomeDismissed && !s.incognito);
-  if(s.incognito){
-    document.documentElement.classList.add('incog');
-    document.querySelector('h1').textContent = 'GHOST MODE';
-    document.title = 'INCOGNITO';
-  }
+  const tipsOn = !s.welcomeDismissed && !s.incognito;
+  $('#tipsCard').classList.toggle('show', tipsOn);
+  $('#tipsShow').style.display = (!tipsOn && !s.incognito) ? '' : 'none';
+  if(s.incognito) document.documentElement.classList.add('incog');
 }).catch(() => {});
 
 function toUrl(v){
@@ -320,9 +372,9 @@ $('#f').addEventListener('submit', e => {
 
 let lastClock = '';
 function tick(){
-  const d = new Date();
-  const s = d.toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short'}).toUpperCase() + '  ' +
-    d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const d = new Date(), loc = curLang === 'id' ? 'id-ID' : 'en-GB';
+  const s = d.toLocaleDateString(loc,{weekday:'short',day:'2-digit',month:'short'}).toUpperCase() + '  ' +
+    d.toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit'});
   if (s !== lastClock) { lastClock = s; $('#clock').textContent = s; }
 }
 let clockTimer = 0, idleTimer = 0, userIdle = false, lastAct = 0;
@@ -360,33 +412,57 @@ let editIdx = -1, isIncog = false;
 let noteDirty = false, noteTimer = 0, lastSavedNote = '';
 const noteEl = $('#note'), noteStat = $('#noteStat');
 
-function setNoteStatus(txt){ noteStat.textContent = txt; }
+function setNoteStatus(k){ noteKey = k; noteStat.textContent = T().st[k]; }
+
+// First click arms the button (text becomes CONFIRM? for 3 s), the second click runs it
+function twoStep(btn, key, run){
+  if(btn._armT){ clearTimeout(btn._armT); btn._armT = 0; btn.textContent = T()[key]; run(); return; }
+  btn.textContent = T().confirm;
+  btn._armT = setTimeout(() => { btn._armT = 0; btn.textContent = T()[key]; }, 3000);
+}
+
+let dialMsgTimer = 0;
+function dialMsg(txt, isErr, undo){
+  const m = $('#dialMsg');
+  clearTimeout(dialMsgTimer); dialMsgTimer = 0;
+  m.textContent = txt || '';
+  m.className = isErr ? 'derr' : 'pstat';
+  if(undo){
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = T().undo;
+    b.onclick = () => { clearTimeout(dialMsgTimer); dialMsgTimer = 0; undo(); };
+    m.appendChild(b);
+    dialMsgTimer = setTimeout(() => { m.textContent = ''; dialMsgTimer = 0; }, 5000);
+  }
+}
 
 function renderDials(){
+  const t = T();
   const box = $('#links'); box.textContent = '';
   if(!dials.length){
     const em = document.createElement('div'); em.className = 'dial-empty';
-    em.textContent = 'No speed dial shortcuts. Click + ADD above.';
+    em.textContent = t.dialEmpty;
     box.appendChild(em);
     return;
   }
   dials.forEach((d, i) => {
+    const name = d.title || d.url;
     const tile = document.createElement('div'); tile.className = 'dial-tile';
     const a = document.createElement('a'); a.className = 'dial-link'; a.href = d.url; a.title = d.title + '\n' + d.url;
     const n = document.createElement('span'); n.textContent = String(i + 1).padStart(2, '0');
-    a.append(n, document.createTextNode((d.title || d.url).toUpperCase()));
+    a.append(n, document.createTextNode(name.toUpperCase()));
     tile.appendChild(a);
 
     const ctl = document.createElement('div'); ctl.className = 'dial-ctl';
-    const mk = (txt, title, fn) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.title = title;
+    const mk = (txt, label, fn) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.title = label;
+      b.setAttribute('aria-label', label + ' ' + name);
       b.onclick = e => { e.preventDefault(); e.stopPropagation(); fn(); };
       return b;
     };
-    if(i > 0) ctl.appendChild(mk('\u25C0', 'Move left', () => moveDial(i, -1)));
-    if(i + 1 < dials.length) ctl.appendChild(mk('\u25B6', 'Move right', () => moveDial(i, 1)));
-    ctl.appendChild(mk('\u270E', 'Edit', () => openDialModal(i)));
-    ctl.appendChild(mk('\u2715', 'Remove', () => removeDial(i)));
+    if(i > 0) ctl.appendChild(mk('◀', t.moveL, () => moveDial(i, -1)));
+    if(i + 1 < dials.length) ctl.appendChild(mk('▶', t.moveR, () => moveDial(i, 1)));
+    ctl.appendChild(mk('✎', t.tEdit, () => openDialModal(i)));
+    ctl.appendChild(mk('✕', t.tRemove, () => removeDial(i)));
     tile.appendChild(ctl);
     box.appendChild(tile);
   });
@@ -395,12 +471,12 @@ function renderDials(){
 async function saveDials(next){
   try {
     const r = await fetch('/api/newtab/dials', { method:'POST', body: JSON.stringify({ dials: next }), cache:'no-store' });
-    const j = await r.json();
-    if(!r.ok) return j.error || 'Could not save dials.';
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok) return j.error || T().saveFail;
     dials = next;
     renderDials();
     return '';
-  } catch(e){ return 'Could not save dials.'; }
+  } catch(e){ return T().saveFail; }
 }
 
 function moveDial(i, dir){
@@ -408,26 +484,40 @@ function moveDial(i, dir){
   if(j < 0 || j >= dials.length) return;
   const next = dials.slice();
   const tmp = next[i]; next[i] = next[j]; next[j] = tmp;
-  saveDials(next);
+  saveDials(next).then(err => dialMsg(err, !!err));
 }
 
 function removeDial(i){
+  const removed = dials[i];
   const next = dials.slice();
   next.splice(i, 1);
-  saveDials(next);
+  saveDials(next).then(err => {
+    if(err){ dialMsg(err, true); return; }
+    dialMsg(T().removed + ' ' + (removed.title || removed.url).toUpperCase(), false, () => {
+      const back = dials.slice();
+      back.splice(Math.min(i, back.length), 0, removed);
+      saveDials(back).then(e2 => dialMsg(e2, !!e2));
+    });
+  });
 }
 
 function openDialModal(idx){
+  const t = T();
+  dialOpener = document.activeElement;
   editIdx = idx;
   const it = idx >= 0 ? dials[idx] : null;
-  $('#dmTitle').textContent = it ? 'EDIT SPEED DIAL' : 'ADD SPEED DIAL';
+  $('#dmTitle').textContent = it ? t.dmEdit : t.dmAdd;
   $('#dmName').value = it ? it.title : '';
   $('#dmUrl').value = it ? it.url : '';
   $('#dmErr').textContent = '';
   $('#dialModal').classList.add('on');
   $('#dmName').focus();
 }
-function closeDialModal(){ $('#dialModal').classList.remove('on'); }
+function closeDialModal(){
+  $('#dialModal').classList.remove('on');
+  const o = dialOpener; dialOpener = null;
+  (o && o.isConnected ? o : $('#dialAdd')).focus();
+}
 
 function normDialUrl(raw){
   let u = raw.trim();
@@ -439,14 +529,15 @@ function normDialUrl(raw){
 $('#dmCancel').onclick = closeDialModal;
 $('#dialModal').addEventListener('click', e => { if(e.target === $('#dialModal')) closeDialModal(); });
 $('#dmSave').onclick = async () => {
+  const t = T();
   const title = $('#dmName').value.trim();
   const url = normDialUrl($('#dmUrl').value);
-  if(!/^https?:\/\/|^file:\/\/\//i.test(url)){ $('#dmErr').textContent = 'Enter a valid http://, https://, or file:/// URL.'; return; }
+  if(!/^https?:\/\/|^file:\/\/\//i.test(url)){ $('#dmErr').textContent = t.urlErr; return; }
   const next = dials.slice();
   const entry = { title: title || url.replace(/^https?:\/\//i, '').split('/')[0], url };
   if(editIdx >= 0) next[editIdx] = entry;
   else {
-    if(next.length >= 18){ $('#dmErr').textContent = 'Maximum 18 speed dial tiles reached.'; return; }
+    if(next.length >= 18){ $('#dmErr').textContent = t.maxDial; return; }
     next.push(entry);
   }
   const err = await saveDials(next);
@@ -454,49 +545,66 @@ $('#dmSave').onclick = async () => {
   closeDialModal();
 };
 ['#dmName', '#dmUrl'].forEach(sel => $(sel).addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); $('#dmSave').click(); } }));
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && $('#dialModal').classList.contains('on')) closeDialModal(); });
+document.addEventListener('keydown', e => {
+  if(!$('#dialModal').classList.contains('on')) return;
+  if(e.key === 'Escape'){ closeDialModal(); return; }
+  if(e.key === 'Tab'){
+    const box = $('.dbox'), f = box.querySelectorAll('input,button'), first = f[0], last = f[f.length - 1];
+    const inside = box.contains(document.activeElement);
+    if(e.shiftKey && (!inside || document.activeElement === first)){ e.preventDefault(); last.focus(); }
+    else if(!e.shiftKey && (!inside || document.activeElement === last)){ e.preventDefault(); first.focus(); }
+  }
+});
 
 $('#dialAdd').onclick = () => openDialModal(-1);
 $('#dialEdit').onclick = () => {
   editDials = !editDials;
   document.body.classList.toggle('editing', editDials);
   $('#dialEdit').classList.toggle('on', editDials);
-  $('#dialEdit').textContent = editDials ? 'DONE' : 'EDIT';
+  $('#dialEdit').setAttribute('aria-pressed', String(editDials));
+  $('#dialEdit').textContent = editDials ? T().done : T().edit;
   $('#dialFromBm').style.display = editDials ? '' : 'none';
   $('#dialReset').style.display = editDials ? '' : 'none';
 };
-$('#dialReset').onclick = async () => {
+$('#dialReset').onclick = () => twoStep($('#dialReset'), 'reset', async () => {
   try {
-    const j = await (await fetch('/api/newtab/reset', {method:'POST', cache:'no-store'})).json();
+    const r = await fetch('/api/newtab/reset', {method:'POST', cache:'no-store'});
+    if(!r.ok) throw new Error('reset');
+    const j = await r.json();
     dials = j.dials || [];
     renderDials();
-  } catch(e){}
-};
-$('#dialFromBm').onclick = async () => {
+    dialMsg('', false);
+  } catch(e){ dialMsg(T().saveFail, true); }
+});
+$('#dialFromBm').onclick = () => twoStep($('#dialFromBm'), 'fromBm', async () => {
   try {
-    const list = await (await fetch('/api/bookmarks', {cache:'no-store'})).json();
+    const r = await fetch('/api/bookmarks', {cache:'no-store'});
+    if(!r.ok) throw new Error('bookmarks');
+    const list = await r.json();
     const items = list.filter(b => !b.folder && /^(https?:|file:)/i.test(b.url)).reverse().slice(0, 9)
       .map(b => ({ title: (b.title || b.url).slice(0, 60), url: b.url }));
-    if(items.length) await saveDials(items);
-  } catch(e){}
-};
+    if(!items.length){ dialMsg(T().noBm, true); return; }
+    const err = await saveDials(items);
+    dialMsg(err, !!err);
+  } catch(e){ dialMsg(T().saveFail, true); }
+});
 
 async function flushNote(){
   clearTimeout(noteTimer); noteTimer = 0;
   const val = noteEl.value;
   if(!noteDirty && val === lastSavedNote) return;
   noteDirty = false;
-  setNoteStatus(isIncog ? 'SESSION' : 'SAVING...');
+  setNoteStatus(isIncog ? 'session' : 'saving');
   try {
     const r = await fetch('/api/newtab/note', { method:'POST', body: JSON.stringify({ note: val }), cache:'no-store' });
-    if(r.ok){ lastSavedNote = val; setNoteStatus(isIncog ? 'SESSION' : 'SAVED'); }
-    else setNoteStatus('ERROR');
-  } catch(e){ setNoteStatus('ERROR'); }
+    if(r.ok){ lastSavedNote = val; setNoteStatus(isIncog ? 'session' : 'saved'); }
+    else setNoteStatus('error');
+  } catch(e){ setNoteStatus('error'); }
 }
 
 noteEl.addEventListener('input', () => {
   noteDirty = true;
-  setNoteStatus(isIncog ? 'SESSION*' : 'TYPING...');
+  setNoteStatus(isIncog ? 'sessionStar' : 'typing');
   clearTimeout(noteTimer);
   noteTimer = setTimeout(flushNote, 350);
 });
@@ -507,15 +615,17 @@ $('#noteCopy').onclick = async () => {
   if(!noteEl.value) return;
   try {
     await navigator.clipboard.writeText(noteEl.value);
-    setNoteStatus('COPIED');
-    setTimeout(() => setNoteStatus(isIncog ? 'SESSION' : 'SAVED'), 1200);
+    setNoteStatus('copied');
+    setTimeout(() => setNoteStatus(isIncog ? 'session' : 'saved'), 1200);
   } catch(e){}
 };
 $('#noteClear').onclick = () => {
   if(!noteEl.value) return;
-  noteEl.value = '';
-  noteDirty = true;
-  flushNote();
+  twoStep($('#noteClear'), 'clear', () => {
+    noteEl.value = '';
+    noteDirty = true;
+    flushNote();
+  });
 };
 
 async function loadNewTab(fromVis){
@@ -523,11 +633,12 @@ async function loadNewTab(fromVis){
     const j = await (await fetch('/api/newtab', {cache:'no-store'})).json();
     isIncog = !!j.incognito;
     dials = j.dials || [];
+    dialsReady = true;
     renderDials();
     if(!fromVis || (document.activeElement !== noteEl && !noteDirty)){
       noteEl.value = j.note || '';
       lastSavedNote = noteEl.value;
-      setNoteStatus(isIncog ? 'SESSION' : 'SAVED');
+      setNoteStatus(isIncog ? 'session' : 'saved');
     }
   } catch(e){}
 }

@@ -7,22 +7,21 @@
 <head>
 <meta charset="utf-8">
 <title>WARNING</title>
+<!--nn:common-->
 <style>
-html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px "Cascadia Mono",Consolas,monospace}
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px var(--font-mono)}
 body{display:flex;align-items:center;justify-content:center}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}
-html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)}
 .b{border:1px solid var(--danger);padding:28px 34px;max-width:660px;background:var(--surface-inset);
   clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
-h1{margin:0 0 8px;font:italic 900 38px Impact,"Arial Black",sans-serif;letter-spacing:3px;color:var(--danger);text-shadow:3px 3px 0 #5c1c5e}
+h1{margin:0 0 8px;font:italic 900 38px var(--font-display);letter-spacing:3px;color:var(--danger);text-shadow:3px 3px 0 #5c1c5e}
 .y{color:var(--highlight);margin:0 0 14px}
 .u{color:var(--accent-secondary);word-break:break-all;margin:0 0 14px}
 p{margin:0 0 14px;line-height:1.55;color:var(--text)}
 .m{color:var(--text-muted)}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:20px}
-button{font:bold 14px "Cascadia Mono",Consolas,monospace;border:0;padding:10px 22px;cursor:pointer}
+button{font:bold 14px var(--font-mono);border:0;padding:10px 22px;cursor:pointer}
 #back{background:var(--accent-primary);color:var(--surface)}
-#back:hover,#back:focus{background:var(--accent-secondary);outline:0}
+#back:hover,#back:focus{background:var(--accent-secondary)}
 #adv{background:none;color:var(--text-muted);padding:10px 4px;font-weight:normal}
 #adv:hover{color:var(--accent-secondary)}
 #go{background:none;color:var(--danger);border:1px solid var(--danger)}
@@ -37,7 +36,7 @@ button{font:bold 14px "Cascadia Mono",Consolas,monospace;border:0;padding:10px 2
   <div class="y" id="sub"></div>
   <div class="u" id="u"></div>
   <p id="why"></p>
-  <div class="row"><button id="back" autofocus>GO BACK TO SAFETY</button><button id="adv">ADVANCED</button></div>
+  <div class="row"><button id="back" autofocus>GO BACK TO SAFETY</button><button id="adv" aria-expanded="false" aria-controls="more">ADVANCED</button></div>
   <div id="more">
     <p class="m" id="detail"></p>
     <button id="go"></button>
@@ -50,9 +49,9 @@ const code = parseInt(q.get('code') || '0', 10);
 let target = q.get('url') || '';
 // The address comes from the page's own address, which anyone can write: only a web address may be opened.
 if (!/^https?:\/\//i.test(target)) target = '';
-let host = target;
-try { host = new URL(target).host; } catch (e) {}
-const $ = s => document.querySelector(s);
+let siteHost = target;
+try { siteHost = new URL(target).host; } catch (e) {}
+// The certificate errors by the code the app reports. The English is the key of the list below.
 const CERT = {
   '-200': 'The certificate is for a different site name than the one you asked for.',
   '-201': 'The certificate has expired, or your computer\'s clock is wrong.',
@@ -65,25 +64,65 @@ const CERT = {
   '-211': 'The certificate uses a key that is too weak.',
   '-213': 'The certificate is valid for longer than is allowed.'
 };
-if (kind === 'cert') {
-  document.title = 'CONNECTION NOT PRIVATE';
-  $('#h').textContent = 'NOT PRIVATE';
-  $('#sub').textContent = '> THE CERTIFICATE OF THIS SITE CANNOT BE TRUSTED';
-  $('#u').textContent = target;
-  $('#why').textContent = 'Someone may be pretending to be ' + host + ' to steal what you type there, such as passwords or card numbers. Nothing has been sent to the site.';
-  $('#detail').textContent = (CERT[String(code)] || 'The certificate failed the safety checks (code ' + code + ').') + ' If you continue, the site is opened without protection against impersonation, until NeonNet is closed.';
-  $('#go').textContent = 'PROCEED TO ' + host.toUpperCase() + ' (UNSAFE)';
-} else {
-  document.title = 'NO SECURE CONNECTION';
-  $('#h').textContent = 'NOT SECURE';
-  $('#sub').textContent = '> THIS SITE DOES NOT OFFER A SECURE (HTTPS) CONNECTION';
-  $('#u').textContent = target;
-  $('#why').textContent = 'HTTPS-only mode is on, so NeonNet tried the secure address first and it did not work. Over plain HTTP, anyone on the network can read or change what you send and receive.';
-  $('#detail').textContent = 'If you continue, ' + host + ' is opened over plain HTTP until NeonNet is closed. Do not type passwords or personal data there.';
-  $('#go').textContent = 'CONTINUE TO ' + host.toUpperCase() + ' OVER HTTP (UNSAFE)';
+
+pageLanguage({
+  'WARNING': 'PERINGATAN',
+  'GO BACK TO SAFETY': 'KEMBALI KE TEMPAT AMAN',
+  'ADVANCED': 'LANJUTAN',
+  'CONNECTION NOT PRIVATE': 'KONEKSI TIDAK PRIBADI',
+  'NOT PRIVATE': 'TIDAK PRIBADI',
+  'THE CERTIFICATE OF THIS SITE CANNOT BE TRUSTED': 'SERTIFIKAT SITUS INI TIDAK DAPAT DIPERCAYA',
+  'Someone may be pretending to be {0} to steal what you type there, such as passwords or card numbers. Nothing has been sent to the site.': 'Seseorang mungkin berpura-pura menjadi {0} untuk mencuri apa yang Anda ketik di sana, seperti kata sandi atau nomor kartu. Belum ada data yang dikirim ke situs ini.',
+  'The certificate is for a different site name than the one you asked for.': 'Sertifikat ini untuk nama situs yang berbeda dari yang Anda minta.',
+  'The certificate has expired, or your computer\'s clock is wrong.': 'Sertifikat sudah kedaluwarsa, atau jam komputer Anda salah.',
+  'The certificate was not issued by an authority this computer trusts.': 'Sertifikat tidak diterbitkan oleh otoritas yang dipercaya komputer ini.',
+  'The certificate has errors.': 'Sertifikat memiliki kesalahan.',
+  'The certificate has been revoked by the authority that issued it.': 'Sertifikat telah dicabut oleh otoritas yang menerbitkannya.',
+  'The certificate is not valid.': 'Sertifikat tidak valid.',
+  'The certificate is signed with an algorithm that is no longer safe.': 'Sertifikat ditandatangani dengan algoritma yang tidak lagi aman.',
+  'The certificate uses a name that cannot be checked.': 'Sertifikat memakai nama yang tidak dapat diperiksa.',
+  'The certificate uses a key that is too weak.': 'Sertifikat memakai kunci yang terlalu lemah.',
+  'The certificate is valid for longer than is allowed.': 'Sertifikat berlaku lebih lama dari yang diizinkan.',
+  'The certificate failed the safety checks (code {0}).': 'Sertifikat gagal dalam pemeriksaan keamanan (kode {0}).',
+  'If you continue, the site is opened without protection against impersonation, until NeonNet is closed.': 'Jika Anda melanjutkan, situs dibuka tanpa perlindungan terhadap penyamaran sampai NeonNet ditutup.',
+  'PROCEED TO {0} (UNSAFE)': 'LANJUT KE {0} (TIDAK AMAN)',
+  'NO SECURE CONNECTION': 'KONEKSI TIDAK AMAN',
+  'NOT SECURE': 'TIDAK AMAN',
+  'THIS SITE DOES NOT OFFER A SECURE (HTTPS) CONNECTION': 'SITUS INI TIDAK MENAWARKAN KONEKSI AMAN (HTTPS)',
+  'HTTPS-only mode is on, so NeonNet tried the secure address first and it did not work. Over plain HTTP, anyone on the network can read or change what you send and receive.': 'Mode hanya-HTTPS aktif, jadi NeonNet mencoba alamat aman terlebih dahulu dan gagal. Lewat HTTP biasa, siapa pun di jaringan dapat membaca atau mengubah data yang Anda kirim dan terima.',
+  'If you continue, {0} is opened over plain HTTP until NeonNet is closed. Do not type passwords or personal data there.': 'Jika Anda melanjutkan, {0} dibuka lewat HTTP biasa sampai NeonNet ditutup. Jangan ketik kata sandi atau data pribadi di sana.',
+  'CONTINUE TO {0} OVER HTTP (UNSAFE)': 'LANJUT KE {0} LEWAT HTTP (TIDAK AMAN)'
+}, render);
+
+// What the script writes. It runs now and again whenever the user changes the language.
+function render() {
+  const upper = siteHost.toUpperCase();
+  if (kind === 'cert') {
+    document.title = tr('CONNECTION NOT PRIVATE');
+    $('#h').textContent = tr('NOT PRIVATE');
+    $('#sub').textContent = '> ' + tr('THE CERTIFICATE OF THIS SITE CANNOT BE TRUSTED');
+    $('#u').textContent = target;
+    $('#why').textContent = tr('Someone may be pretending to be {0} to steal what you type there, such as passwords or card numbers. Nothing has been sent to the site.', siteHost);
+    $('#detail').textContent = tr(CERT[String(code)] || 'The certificate failed the safety checks (code {0}).', code) + ' ' +
+      tr('If you continue, the site is opened without protection against impersonation, until NeonNet is closed.');
+    $('#go').textContent = tr('PROCEED TO {0} (UNSAFE)', upper);
+  } else {
+    document.title = tr('NO SECURE CONNECTION');
+    $('#h').textContent = tr('NOT SECURE');
+    $('#sub').textContent = '> ' + tr('THIS SITE DOES NOT OFFER A SECURE (HTTPS) CONNECTION');
+    $('#u').textContent = target;
+    $('#why').textContent = tr('HTTPS-only mode is on, so NeonNet tried the secure address first and it did not work. Over plain HTTP, anyone on the network can read or change what you send and receive.');
+    $('#detail').textContent = tr('If you continue, {0} is opened over plain HTTP until NeonNet is closed. Do not type passwords or personal data there.', siteHost);
+    $('#go').textContent = tr('CONTINUE TO {0} OVER HTTP (UNSAFE)', upper);
+  }
 }
+render();
+
 $('#back').onclick = () => { if (history.length > 1) history.back(); else location.href = 'https://neonnet.ui/newtab.html'; };
-$('#adv').onclick = () => { $('#more').classList.toggle('on'); };
+$('#adv').onclick = () => {
+  const open = $('#more').classList.toggle('on');
+  $('#adv').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
 if (!target) $('#adv').hidden = true;
 $('#go').onclick = async () => {
   if (!target) return;

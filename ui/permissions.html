@@ -19,12 +19,13 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 60px}
 .perm{display:flex;align-items:center;gap:14px;padding:4px 0 4px 14px}
 .perm .l{flex:1;color:var(--text)}
 .seg{display:inline-flex}
-button{font:bold 12px "Cascadia Mono",Consolas,monospace;background:none;border:1px solid var(--text-muted);color:var(--text-muted);padding:6px 12px;cursor:pointer}
+button{font:bold 12px var(--font-mono);background:none;border:1px solid var(--text-muted);color:var(--text-muted);padding:6px 12px;cursor:pointer}
 button:hover{border-color:var(--accent-primary);color:var(--accent-primary)}
-.seg button{padding:4px 10px;margin-left:-1px}
+.seg button{min-height:32px;padding:4px 10px;margin-left:-1px}
 .seg button.on{background:var(--accent-secondary);border-color:var(--accent-secondary);color:var(--surface)}
 .seg button.on.block{background:var(--danger);border-color:var(--danger)}
 .empty{color:var(--text-muted);padding:14px 12px}
+.err{color:var(--danger)}
 #clear{margin-top:18px;border-color:var(--danger);color:var(--danger)}
 #clear:hover{background:var(--danger);color:var(--surface)}
 a{color:var(--highlight);text-decoration:none}a:hover{text-decoration:underline}
@@ -44,6 +45,7 @@ a{color:var(--highlight);text-decoration:none}a:hover{text-decoration:underline}
   </div>
 </header>
 <main id="main" tabindex="-1">
+  <h1 class="sr-only">SITE PERMISSIONS</h1>
   <p class="sub">&gt; WHAT EACH SITE MAY USE: CAMERA, MICROPHONE, LOCATION AND MORE</p>
   <p class="note">When a site asks to use your camera, location or another feature, NeonNet asks you once and remembers the answer for that site. Sites listed here have an answer. <b>ALLOW</b> lets the site use it, <b>BLOCK</b> refuses it, <b>ASK</b> removes the answer so you are asked again. You can also change them for the page you are on with the lock icon in the address bar. A change reaches a page that is already open when you reload it. Incognito windows keep answers in memory only.</p>
   <div id="sites"></div>
@@ -66,6 +68,9 @@ pageLanguage({
     'menghapus jawaban itu sehingga Anda ditanya lagi. Untuk halaman yang sedang dibuka, jawaban juga bisa diubah lewat ikon gembok di bilah alamat. Perubahan berlaku pada halaman yang sudah terbuka setelah dimuat ulang. Jendela incognito hanya menyimpan jawaban di memori.',
   'FORGET ALL SITE PERMISSIONS': 'LUPAKAN SEMUA IZIN SITUS',
   'FORGET SITE': 'LUPAKAN SITUS',
+  'Forget site {0}': 'Lupakan situs {0}',
+  'LOADING...': 'MEMUAT...',
+  'Could not load site permissions.': 'Izin situs tidak bisa dimuat.',
   'No matching sites.': 'Tidak ada situs yang cocok.',
   'No site has an answer yet.': 'Belum ada situs yang punya jawaban.',
   'Forget the permissions of every site?': 'Lupakan izin semua situs?',
@@ -82,10 +87,16 @@ pageLanguage({
 const q = encodeURIComponent;
 function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; }
 let cached = { sites: [] };
+let loadState = 'loading'; // 'loading', 'ready' or 'error'
 function render(){
   const f = $('#q').value.trim().toLowerCase();
   $('#qClear').classList.toggle('show', f.length > 0);
   const box = $('#sites'); box.textContent = '';
+  if(loadState !== 'ready'){
+    box.appendChild(el('div', loadState === 'error' ? 'empty err' : 'empty', tr(loadState === 'error' ? 'Could not load site permissions.' : 'LOADING...')));
+    $('#clear').style.display = 'none';
+    return;
+  }
   const list = cached.sites.filter(s => !f || s.origin.toLowerCase().includes(f) || s.perms.some(p => tr(p.l).toLowerCase().includes(f)));
   if(!list.length) box.appendChild(el('div', 'empty', tr(f ? 'No matching sites.' : 'No site has an answer yet.')));
   list.forEach(s => {
@@ -93,15 +104,20 @@ function render(){
     const head = el('div', 'head');
     head.append(el('span', 'origin', s.origin));
     const forget = el('button', '', tr('FORGET SITE'));
-    forget.onclick = apiThen('siteperms/reset?origin=' + q(s.origin), load);
+    forget.setAttribute('aria-label', tr('Forget site {0}', s.origin));
+    twoStep(forget, apiThen('siteperms/reset?origin=' + q(s.origin), load)); // one click arms it, the second forgets
     head.appendChild(forget);
     site.appendChild(head);
     s.perms.forEach(p => {
       const row = el('div', 'perm');
       row.appendChild(el('span', 'l', tr(p.l)));
       const seg = el('span', 'seg');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', tr(p.l));
       [['ASK', 0, ''], ['ALLOW', 1, ''], ['BLOCK', 2, 'block']].forEach(([name, v, cls]) => {
         const b = el('button', (p.v === v ? 'on ' : '') + cls, tr(name));
+        b.setAttribute('aria-pressed', p.v === v ? 'true' : 'false');
+        b.setAttribute('aria-label', tr('{0}: {1}', tr(p.l), tr(name)));
         b.onclick = apiThen('siteperms/set?origin=' + q(s.origin) + '&key=' + q(p.k) + '&value=' + v, load);
         seg.appendChild(b);
       });
@@ -113,7 +129,12 @@ function render(){
   $('#clear').style.display = cached.sites.length ? '' : 'none';
 }
 async function load(){
-  cached = await api('siteperms');
+  try {
+    const data = await api('siteperms');
+    if(!data || !Array.isArray(data.sites)) throw new Error('no site list');
+    cached = data;
+    loadState = 'ready';
+  } catch(e){ loadState = 'error'; }
   render();
 }
 searchBox(render);

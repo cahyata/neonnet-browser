@@ -16,8 +16,8 @@
     el.removeAttribute('title');
     if(!t.trim()){ el.removeAttribute(ATTR); return; }
     el.setAttribute(ATTR, t);
-    // an icon button with no other name keeps this one
-    if(!el.hasAttribute('aria-label') && !el.textContent.trim() && el.matches('button,a,[role=button]')) el.setAttribute('aria-label', t);
+    // an icon button with no other name keeps this one; a button that holds only a symbol (✕ ◀ ▶ ✎) has none either
+    if(!el.hasAttribute('aria-label') && !/[\p{L}\p{N}]/u.test(el.textContent) && el.matches('button,a,[role=button]')) el.setAttribute('aria-label', t);
     if(el === owner) fill();
   };
   const sweep = root => {
