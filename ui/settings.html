@@ -51,7 +51,7 @@ aside{
   justify-content:space-between;
 }
 .toc-title span{color:var(--text-muted)}
-nav a{
+#toc a{
   display:flex;
   align-items:center;
   gap:8px;
@@ -63,15 +63,15 @@ nav a{
   text-decoration:none;
   transition:all .12s;
 }
-nav a .num{color:var(--highlight);font-size:11px;opacity:.85}
-nav a:hover{
+#toc a .num{color:var(--highlight);font-size:11px;opacity:.85}
+#toc a:hover{
   color:var(--accent-secondary);
   background:rgba(0,229,255,.06);
   border-color:rgba(0,229,255,.3);
   text-decoration:none;
 }
-nav a{position:relative;z-index:1}
-nav a.active,nav a.active:hover{color:var(--accent-primary-soft);background:none;border-color:transparent}
+#toc a{position:relative;z-index:1}
+#toc a.active,#toc a.active:hover{color:var(--accent-primary-soft);background:none;border-color:transparent}
 /* The active section's frame is one box that slides from link to link (see moveTocBar). */
 #toc{position:relative}
 #tocBar{
@@ -85,7 +85,7 @@ nav a.active,nav a.active:hover{color:var(--accent-primary-soft);background:none
 #tocBar.on{opacity:1}
 #tocBar.still{transition:none}
 @media (prefers-reduced-motion:reduce){#tocBar{transition:none}}
-nav a.dim{opacity:.38}
+#toc a.dim{opacity:.38}
 .aside-stats{
   margin-top:14px;
   padding-top:12px;
