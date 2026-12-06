@@ -10,7 +10,6 @@
 <!--nn:common-->
 <style>
 html,body{line-height:1.6}
-body::after{z-index:80}
 a{color:var(--accent-secondary);text-decoration:none}
 a:hover{color:var(--highlight);text-decoration:underline}
 
@@ -18,7 +17,7 @@ a:hover{color:var(--highlight);text-decoration:underline}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 button,.btn{
-  font:bold 12px "Cascadia Mono",Consolas,monospace;
+  font:bold 12px var(--font-mono);
   cursor:pointer;
   background:transparent;
   border:1px solid var(--divider);
@@ -33,7 +32,7 @@ button,.btn{
 button:hover:not(:disabled),.btn:hover{border-color:var(--accent-secondary);color:var(--accent-secondary);text-decoration:none}
 button.primary{background:var(--accent-primary);border-color:var(--accent-primary);color:var(--surface)}
 button.primary:hover:not(:disabled){background:var(--accent-secondary);border-color:var(--accent-secondary);color:var(--surface)}
-button.cyan{border-color:rgba(0,229,255,.5);color:var(--accent-secondary)}
+button.cyan{border-color:color-mix(in srgb,var(--accent-secondary) 50%,transparent);color:var(--accent-secondary)}
 button.cyan:hover:not(:disabled){background:var(--accent-secondary);border-color:var(--accent-secondary);color:var(--surface)}
 button.ghost{border-color:transparent;color:var(--text-muted);padding:6px 10px}
 button.ghost:hover:not(:disabled){border-color:var(--divider);color:var(--text)}
@@ -43,8 +42,8 @@ button:disabled{opacity:.4;cursor:default}
 main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
 
 .banner{
-  background:rgba(255,214,0,.08);
-  border:1px solid rgba(255,214,0,.45);
+  background:color-mix(in srgb,var(--highlight) 8%,transparent);
+  border:1px solid color-mix(in srgb,var(--highlight) 45%,transparent);
   color:var(--highlight);
   padding:10px 14px;
   margin-bottom:18px;
@@ -70,7 +69,8 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
 .about-head b{color:var(--accent-secondary);letter-spacing:1px}
 .about ul{margin:6px 0 10px 18px;padding:0}
 .about li{margin:4px 0}
-.about code{color:var(--success);background:rgba(53,255,160,.08);padding:1px 5px}
+.about code{color:var(--success);background:color-mix(in srgb,var(--success) 8%,transparent);padding:1px 5px}
+.about li a,.xd dd a{text-decoration:underline}
 .about-foot{display:flex;gap:16px;flex-wrap:wrap;color:var(--text-muted);font-size:12px;margin-top:6px}
 
 .ext-sec{margin-bottom:28px}
@@ -104,13 +104,14 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
 }
 .pills{display:flex;gap:6px}
 .pill{
+  min-height:32px;
   padding:5px 12px;
   font-size:12px;
   border:1px solid var(--divider);
   color:var(--text-muted);
   background:transparent;
 }
-.pill.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:rgba(0,229,255,.08)}
+.pill.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:color-mix(in srgb,var(--accent-secondary) 8%,transparent)}
 .hint-inline{font-size:12px;color:var(--text-muted)}
 
 /* Cards grid */
@@ -126,7 +127,7 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
   gap:10px;
   transition:border-color .15s,background .15s,opacity .15s;
 }
-.card:hover,.card:focus-within{border-color:rgba(0,229,255,.45);background:var(--surface-raised-hover)}
+.card:hover,.card:focus-within{border-color:color-mix(in srgb,var(--accent-secondary) 45%,transparent);background:var(--surface-raised-hover)}
 .card.off{opacity:.64}
 
 .card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -140,8 +141,8 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
   gap:8px;
   flex-wrap:wrap;
 }
-.ver{font-size:11px;font-weight:normal;color:var(--highlight);background:rgba(255,214,0,.09);padding:1px 6px}
-.warn{font-size:11px;font-weight:normal;color:var(--danger);background:rgba(255,77,109,.12);padding:1px 6px}
+.ver{font-size:11px;font-weight:normal;color:var(--highlight);background:color-mix(in srgb,var(--highlight) 9%,transparent);padding:1px 6px}
+.warn{font-size:11px;font-weight:normal;color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent);padding:1px 6px}
 
 .desc{
   color:var(--text);
@@ -179,21 +180,23 @@ main{max-width:1100px;margin:0 auto;padding:22px 18px 72px}
   background:var(--text-muted);
   transition:transform .15s,background .15s;
 }
-.switch.on{background:rgba(53,255,160,.15);border-color:var(--success)}
+.switch.on{background:color-mix(in srgb,var(--success) 15%,transparent);border-color:var(--success)}
 .switch.on::after{transform:translateX(20px);background:var(--success)}
 .switch:hover:not(:disabled){border-color:var(--accent-secondary)}
+/* a 24px-tall hit area around the 22px track */
+.switch::before{content:"";position:absolute;inset:-1px -4px}
 
 .card-foot{
   margin-top:auto;
   padding-top:8px;
-  border-top:1px solid rgba(58,26,94,.6);
+  border-top:1px solid var(--divider);
   display:flex;
   align-items:center;
   justify-content:space-between;
   gap:8px;
 }
 .card-btns{display:flex;gap:4px}
-.card-btns button{padding:4px 9px;font-size:11.5px}
+.card-btns button{min-height:32px;padding:4px 9px;font-size:11.5px}
 
 .details-box{
   display:none;
@@ -261,6 +264,7 @@ body.drag .drop-overlay{display:flex}
 .modal{
   width:min(820px,100%);
   max-height:90vh;
+  overflow:auto;
   display:flex;
   flex-direction:column;
   background:var(--surface-inset);
@@ -273,13 +277,13 @@ body.drag .drop-overlay{display:flex}
 .ed-meta{font-size:12px;color:var(--highlight)}
 textarea#code{
   width:100%;
-  min-height:360px;
+  min-height:min(360px,40vh);
   flex:1;
   background:var(--surface-code,#070217);
   color:var(--text);
   border:1px solid var(--divider);
   padding:12px;
-  font:13px/1.55 "Cascadia Mono",Consolas,monospace;
+  font:13px/1.55 var(--font-mono);
   resize:vertical;
   outline:0;
   tab-size:2;
@@ -300,7 +304,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 .xd h3{margin:14px 0 6px;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent-secondary)}
 .xd ul{margin:0;padding-left:18px;font-size:12.5px}
 .xd li{margin:2px 0}
-.xd code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--text-muted)}
+.xd code{font:12px var(--font-mono);color:var(--text-muted)}
 .xd-foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
 .ed-foot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:10px;flex-wrap:wrap}
 .err{color:var(--danger);font-size:12px;min-height:16px}
@@ -338,6 +342,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 </header>
 
 <main id="main" tabindex="-1">
+  <h1 class="sr-only">EXTENSIONS</h1>
   <section class="ext-sec" id="ceSec" aria-labelledby="ceTitle">
     <div class="sec-head">
       <div>
@@ -385,7 +390,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
       </div>
       <div class="top-actions">
         <span class="hint-inline">Drop <code>.user.js</code> anywhere</span>
-        <button class="ghost" id="aboutBtn">? GUIDE</button>
+        <button class="ghost" id="aboutBtn" aria-controls="aboutBox" aria-expanded="false">? GUIDE</button>
         <button class="cyan" id="importBtn">IMPORT</button>
         <button class="primary" id="newBtn">+ NEW</button>
         <input type="file" id="fileIn" accept=".user.js,.js,text/javascript" hidden>
@@ -404,9 +409,9 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
       <b id="edTitle">NEW USERSCRIPT</b>
       <span class="ed-meta" id="edPreview"></span>
     </div>
-    <textarea id="code" spellcheck="false"></textarea>
+    <textarea id="code" spellcheck="false" aria-labelledby="edTitle"></textarea>
     <div class="ed-foot">
-      <div class="err" id="edErr"></div>
+      <div class="err" id="edErr" role="alert"></div>
       <div style="display:flex;gap:8px">
         <button id="cancelBtn">CANCEL</button>
         <button class="primary" id="saveBtn">SAVE (Ctrl+S)</button>
@@ -523,7 +528,10 @@ pageLanguage({
   'Edit': 'Ubah', 'Export': 'Ekspor', 'Delete': 'Hapus',
   'Delete userscript "{0}"?': 'Hapus userscript "{0}"?',
   'Could not save script': 'Skrip tidak bisa disimpan',
-  'Script code cannot be empty.': 'Kode skrip tidak boleh kosong.'
+  'Script code cannot be empty.': 'Kode skrip tidak boleh kosong.',
+  'Folder:': 'Map:', '0 ACTIVE': '0 AKTIF',
+  'FAILED': 'GAGAL', 'Edit {0}': 'Ubah {0}', 'Export {0}': 'Ekspor {0}', 'Delete {0}': 'Hapus {0}',
+  'Loading userscripts...': 'Memuat userscript...', 'Could not load userscripts.': 'Userscript tidak bisa dimuat.'
 }, () => {
   if($('#editor').classList.contains('open')){ editorHeading(); previewMeta($('#code').value); }
   renderAll();
@@ -551,6 +559,8 @@ let filterMode = 'all';
 let editingId = 0;
 let editorTitle = ['NEW USERSCRIPT'];
 let toastTimer = 0;
+let edOpener = null; // what had the focus before the editor opened, for closeEditor
+let usStatus = 'loading'; // the userscript list: 'loading', 'ready' or 'error'
 let ceStatus = 'loading';
 let ceItems = [];
 let ceError = '';
@@ -816,7 +826,6 @@ function renderChromeExt(){
     const card = document.createElement('div');
     card.className = 'card' + (ext.enabled ? '' : ' off');
     card.setAttribute('role', 'listitem');
-    card.tabIndex = 0;
 
     const head = document.createElement('div');
     head.className = 'card-head';
@@ -908,7 +917,7 @@ async function loadChromeExt(showLoading){
     ceError = err && err.fromServer ? err.message : '';
   }
   updateSummary();
-  renderChromeExt();
+  keepFocus($('#ceList'), renderChromeExt);
 }
 
 function previewMeta(code){
@@ -930,14 +939,17 @@ function openEditor(id, code, ...title){
   $('#code').value = code;
   $('#edErr').textContent = '';
   previewMeta(code);
+  edOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   $('#editor').classList.add('open');
   $('#code').focus();
 }
 
 function closeEditor(){
   editingId = 0;
+  const o = edOpener; edOpener = null;
   $('#editor').classList.remove('open');
   $('#edErr').textContent = '';
+  if(o && o.isConnected) o.focus();
 }
 
 function hostSummary(s){
@@ -969,6 +981,29 @@ function render(){
   const query = $('#q').value.trim().toLowerCase();
   const list = $('#list');
   list.textContent = '';
+
+  if(usStatus !== 'ready'){
+    const d = document.createElement('div');
+    d.className = 'empty';
+    if(usStatus === 'loading'){
+      d.textContent = tr('Loading userscripts...');
+    } else {
+      const msg = document.createElement('div');
+      msg.className = 'err';
+      msg.textContent = tr('Could not load userscripts.');
+      const act = document.createElement('div');
+      act.className = 'empty-act';
+      const retry = document.createElement('button');
+      retry.className = 'cyan';
+      retry.id = 'usRetryBtn';
+      retry.textContent = tr('Retry');
+      retry.onclick = () => { usStatus = 'loading'; render(); load(); };
+      act.appendChild(retry);
+      d.append(msg, act);
+    }
+    list.appendChild(d);
+    return;
+  }
 
   const items = state.scripts.filter(s => {
     if(filterMode === 'on' && !s.enabled) return false;
@@ -1003,10 +1038,12 @@ function render(){
 
   const grid = document.createElement('div');
   grid.className = 'grid';
+  grid.setAttribute('role', 'list');
 
   for(const s of items){
     const card = document.createElement('div');
     card.className = 'card' + (s.enabled ? '' : ' off');
+    card.setAttribute('role', 'listitem');
 
     const head = document.createElement('div');
     head.className = 'card-head';
@@ -1035,11 +1072,16 @@ function render(){
     const tog = document.createElement('button');
     tog.className = 'switch' + (s.enabled ? ' on' : '');
     tog.title = tr(s.enabled ? 'Disable' : 'Enable');
-    tog.setAttribute('aria-label', tr(s.enabled ? 'Disable {0}' : 'Enable {0}', s.name));
+    tog.setAttribute('role', 'switch');
+    tog.setAttribute('aria-checked', s.enabled ? 'true' : 'false');
+    tog.setAttribute('aria-label', s.name);
     tog.disabled = state.incognito;
     tog.onclick = async () => {
-      await fetch('/api/userscripts/toggle?id=' + s.id + '&enabled=' + (s.enabled ? '0' : '1'), { cache: 'no-store' });
-      toast(tr(s.enabled ? 'DISABLED' : 'ENABLED'));
+      try {
+        const r = await fetch('/api/userscripts/toggle?id=' + s.id + '&enabled=' + (s.enabled ? '0' : '1'), { cache: 'no-store' });
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        toast(tr(s.enabled ? 'DISABLED' : 'ENABLED'));
+      } catch(e){ toast(tr('FAILED'), true); }
       load();
     };
 
@@ -1061,6 +1103,7 @@ function render(){
 
     const details = document.createElement('div');
     details.className = 'details-box';
+    details.id = 'usd' + s.id;
     const metaParts = [tr('Run: {0}', s.runAt)];
     if(s.author) metaParts.push(tr('Author: {0}', s.author));
     const metaLine = document.createElement('div');
@@ -1079,9 +1122,12 @@ function render(){
     const detBtn = document.createElement('button');
     detBtn.className = 'ghost';
     detBtn.textContent = tr('Details ▾');
+    detBtn.setAttribute('aria-controls', details.id);
+    detBtn.setAttribute('aria-expanded', 'false');
     detBtn.onclick = () => {
       const open = details.classList.toggle('open');
       detBtn.textContent = tr(open ? 'Details ▴' : 'Details ▾');
+      detBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
 
     const btns = document.createElement('div');
@@ -1090,12 +1136,14 @@ function render(){
     const ed = document.createElement('button');
     ed.className = 'ghost';
     ed.textContent = tr('Edit');
+    ed.setAttribute('aria-label', tr('Edit {0}', s.name));
     ed.disabled = state.incognito;
     ed.onclick = () => openEditor(s.id, s.code, 'EDIT: {0}', s.name);
 
     const exp = document.createElement('button');
     exp.className = 'ghost';
     exp.textContent = tr('Export');
+    exp.setAttribute('aria-label', tr('Export {0}', s.name));
     exp.onclick = () => {
       const safe = (s.name || 'script').replace(/[^a-z0-9._-]+/gi, '_') + '.user.js';
       const a = document.createElement('a');
@@ -1108,12 +1156,16 @@ function render(){
     const del = document.createElement('button');
     del.className = 'ghost danger';
     del.textContent = tr('Delete');
+    del.setAttribute('aria-label', tr('Delete {0}', s.name));
     del.disabled = state.incognito;
     del.onclick = async () => {
       if(!confirm(tr('Delete userscript "{0}"?', s.name))) return;
-      await fetch('/api/userscripts/delete?id=' + s.id, { cache: 'no-store' });
-      if(editingId === s.id) closeEditor();
-      toast(tr('DELETED'));
+      try {
+        const r = await fetch('/api/userscripts/delete?id=' + s.id, { cache: 'no-store' });
+        if(!r.ok) throw new Error('HTTP ' + r.status);
+        if(editingId === s.id) closeEditor();
+        toast(tr('DELETED'));
+      } catch(e){ toast(tr('FAILED'), true); }
       load();
     };
 
@@ -1127,12 +1179,15 @@ function render(){
 
 async function load(){
   try {
-    state = await (await fetch('/api/userscripts', { cache: 'no-store' })).json();
+    const r = await fetch('/api/userscripts', { cache: 'no-store' });
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    state = await r.json();
+    usStatus = 'ready';
     $('#incogBanner').classList.toggle('show', !!state.incognito);
     $('#newBtn').disabled = !!state.incognito;
     $('#importBtn').disabled = !!state.incognito;
-    render();
-  } catch(e){}
+  } catch(e){ usStatus = 'error'; }
+  keepFocus($('#list'), render); // a rebuild must not drop the keyboard focus
 }
 
 async function saveScript(id, enabled, code){
@@ -1149,6 +1204,7 @@ async function saveScript(id, enabled, code){
 $('#aboutBtn').onclick = () => {
   const open = $('#aboutBox').classList.toggle('open');
   $('#aboutBtn').classList.toggle('cyan', open);
+  $('#aboutBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
 };
 
 $('#filters').addEventListener('click', e => {
@@ -1239,7 +1295,10 @@ searchBox(renderAll);
 document.addEventListener('visibilitychange', () => {
   if(document.visibilityState === 'visible'){ loadChromeExt(false); load(); }
 });
+dialogA11y($('#editor'), $('#edTitle'));
+dialogA11y($('#extDetail'), $('#xdName'));
 loadChromeExt(true);
+render(); // shows the loading line until the userscripts arrive
 load();
 </script>
 </body>
