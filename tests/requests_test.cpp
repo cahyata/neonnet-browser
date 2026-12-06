@@ -94,6 +94,33 @@ void WhoMayAsk() {
     CHECK(Check(L"api/bookmarks/add", WEB_TAB, true, true).status == 403);
 }
 
+void OwnPages() {
+    const wchar_t* toolbarPage = L"https://chrome.neonnet.ui/chrome.html";
+    const wchar_t* panelPage = L"https://chrome.neonnet.ui/performance.html";
+    CHECK(ShowsOwnPage(Browser::Toolbar, toolbarPage));
+    CHECK(ShowsOwnPage(Browser::Panel, panelPage));
+    CHECK(ShowsOwnPage(Browser::Toolbar, L"https://chrome.neonnet.ui/chrome.html?theme=dark"));
+    CHECK(ShowsOwnPage(Browser::Toolbar, L"https://chrome.neonnet.ui/chrome.html#top"));
+    CHECK(ShowsOwnPage(Browser::Panel, L"https://chrome.neonnet.ui/performance.html?a=1#b"));
+    // each browser has its own page only
+    CHECK(!ShowsOwnPage(Browser::Toolbar, panelPage));
+    CHECK(!ShowsOwnPage(Browser::Panel, toolbarPage));
+    CHECK(!ShowsOwnPage(Browser::Tab, toolbarPage));
+    CHECK(!ShowsOwnPage(Browser::Other, toolbarPage));
+    CHECK(!ShowsOwnPage(Browser::Other, panelPage));
+    // look-alikes
+    for (const wchar_t* url : { L"", L"https://evil.example/", L"https://chrome.neonnet.ui/", L"https://chrome.neonnet.ui/chrome.htm",
+                                L"https://chrome.neonnet.ui/chrome.html.evil", L"https://chrome.neonnet.ui/chrome.html/",
+                                L"https://chrome.neonnet.ui/chrome.htmlx?a", L"https://chrome.neonnet.ui/other.html",
+                                L"https://chrome.neonnet.ui.evil.example/chrome.html", L"https://chrome.neonnet.ui@evil.example/chrome.html",
+                                L"https://evil.example/https://chrome.neonnet.ui/chrome.html", L"http://chrome.neonnet.ui/chrome.html",
+                                L"https://neonnet.ui/chrome.html", L"HTTPS://chrome.neonnet.ui/chrome.html", L" https://chrome.neonnet.ui/chrome.html" })
+        CHECK(!ShowsOwnPage(Browser::Toolbar, url));
+    for (const wchar_t* url : { L"", L"https://chrome.neonnet.ui/performance.htmlx", L"https://chrome.neonnet.ui/performance.html.evil",
+                                L"https://chrome.neonnet.ui/performance.html/x", L"http://chrome.neonnet.ui/performance.html" })
+        CHECK(!ShowsOwnPage(Browser::Panel, url));
+}
+
 void Toolbar() {
     CHECK(MayCommand(TOOLBAR, L"newtab"));
     CHECK(MayCommand(TOOLBAR, L"perf"));
@@ -104,6 +131,23 @@ void Toolbar() {
     CHECK(!MayCommand(PAGE, L"newtab"));
     CHECK(!MayCommand(WEB_TAB, L"newtab"));
     CHECK(!MayCommand(Sender{}, L"newtab"));
+    // a UI browser that shows anything but its own page is a stranger
+    const Sender evilToolbar = From(Browser::Toolbar, true, L"https://evil.example/");
+    const Sender evilPanel = From(Browser::Panel, true, L"https://evil.example/");
+    const Sender toolbarFrame = From(Browser::Toolbar, false, L"https://chrome.neonnet.ui/chrome.html");
+    const Sender panelFrame = From(Browser::Panel, false, L"https://chrome.neonnet.ui/performance.html");
+    for (const wchar_t* command : { L"newtab", L"perf.clean", L"exec", L"" }) {
+        CHECK(!MayCommand(evilToolbar, command));
+        CHECK(!MayCommand(evilPanel, command));
+        CHECK(!MayCommand(toolbarFrame, command));
+        CHECK(!MayCommand(panelFrame, command));
+    }
+    CHECK(!MayCommand(From(Browser::Toolbar, true, L"https://chrome.neonnet.ui/chrome.html.evil"), L"newtab"));
+    CHECK(!MayCommand(From(Browser::Toolbar, true, L""), L"newtab"));
+    CHECK(MayCommand(From(Browser::Toolbar, true, L"https://chrome.neonnet.ui/chrome.html?x=1#y"), L"newtab"));
+    CHECK(!MayReadToolbarData(evilToolbar));
+    CHECK(!MayReadToolbarData(toolbarFrame));
+    CHECK(!MayReadToolbarData(From(Browser::Toolbar, true, L"")));
     CHECK(MayReadToolbarData(TOOLBAR));
     CHECK(!MayReadToolbarData(PANEL));
     CHECK(!MayReadToolbarData(PAGE));
@@ -141,6 +185,7 @@ void HelperScripts() {
 void RequestsTests() {
     Addresses();
     WhoMayAsk();
+    OwnPages();
     Toolbar();
     HelperScripts();
 }

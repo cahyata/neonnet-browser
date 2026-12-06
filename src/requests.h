@@ -16,6 +16,9 @@ namespace requests {
 // The two hosts NeonNet serves its own pages from.
 inline constexpr wchar_t PAGES_ADDRESS[] = L"https://neonnet.ui/";
 inline constexpr wchar_t TOOLBAR_ADDRESS[] = L"https://chrome.neonnet.ui/";
+// The one page each of the two UI browsers shows. Neither may show anything else.
+inline constexpr wchar_t TOOLBAR_PAGE[] = L"https://chrome.neonnet.ui/chrome.html";
+inline constexpr wchar_t PANEL_PAGE[] = L"https://chrome.neonnet.ui/performance.html";
 
 // Which browser sent the message. A caller that cannot tell a tab from other browsers says Other.
 enum class Browser { Other, Toolbar, Panel, Tab };
@@ -63,10 +66,15 @@ Decision Check(std::wstring_view path, const Sender& from, bool keyMatches, bool
 
 // ---- the toolbar and the performance panel: /cmd, /suggest, /bookmarks
 
-// The toolbar may send every command, the panel only its own ("perf.…"). `command` is the name alone
-// ("newtab"), without its arguments.
+// Does this browser show its own page at `url`? The toolbar shows TOOLBAR_PAGE, the panel PANEL_PAGE; a
+// "?query" or "#fragment" after the path is fine, any other address (or any other browser) is not. A
+// web page that got into one of these browsers fails this, so it is neither trusted nor told anything.
+bool ShowsOwnPage(Browser browser, std::wstring_view url);
+
+// The toolbar may send every command, the panel only its own ("perf.…"), and both only from their main
+// frame while it shows their own page. `command` is the name alone ("newtab"), without its arguments.
 bool MayCommand(const Sender& from, std::wstring_view command);
-// Address suggestions and the bookmarks bar.
+// Address suggestions and the bookmarks bar: the toolbar's main frame, showing the toolbar's page.
 bool MayReadToolbarData(const Sender& from);
 
 // ---- the helper scripts in web pages

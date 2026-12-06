@@ -104,11 +104,24 @@ Decision Check(std::wstring_view path, const Sender& from, bool keyMatches, bool
     return { 404, "not found" };
 }
 
-bool MayCommand(const Sender& from, std::wstring_view command) {
-    return from.browser == Browser::Toolbar || (from.browser == Browser::Panel && StartsWith(command, L"perf."));
+bool ShowsOwnPage(Browser browser, std::wstring_view url) {
+    std::wstring_view page;
+    if (browser == Browser::Toolbar) page = TOOLBAR_PAGE;
+    else if (browser == Browser::Panel) page = PANEL_PAGE;
+    else return false;
+    if (!StartsWith(url, page)) return false;
+    url.remove_prefix(page.size());
+    return url.empty() || url[0] == L'?' || url[0] == L'#';
 }
 
-bool MayReadToolbarData(const Sender& from) { return from.browser == Browser::Toolbar; }
+bool MayCommand(const Sender& from, std::wstring_view command) {
+    if (!from.mainFrame || !ShowsOwnPage(from.browser, from.url)) return false;
+    return from.browser == Browser::Toolbar || StartsWith(command, L"perf.");
+}
+
+bool MayReadToolbarData(const Sender& from) {
+    return from.browser == Browser::Toolbar && from.mainFrame && ShowsOwnPage(from.browser, from.url);
+}
 
 bool MayUsePasswords(const Sender& from, bool incognito) {
     return !incognito && from.browser == Browser::Tab && from.mainFrame &&

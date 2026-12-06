@@ -129,10 +129,10 @@ static const wchar_t* NEWTAB = L"https://neonnet.ui/newtab.html";
 // The toolbar lives on its own host: Chromium keeps zoom per host, so on neonnet.ui it would
 // shrink or grow whenever the user zooms the new tab, history or downloads page.
 static const wchar_t* CHROME_UI_HOST = requests::TOOLBAR_ADDRESS;
-static const wchar_t* CHROME_UI = L"https://chrome.neonnet.ui/chrome.html";
+static const wchar_t* CHROME_UI = requests::TOOLBAR_PAGE;
 // The performance panel: a second UI browser docked to the right of the page. Like the toolbar it
 // lives on the chrome.neonnet.ui host (own zoom, and allowed to send commands).
-static const wchar_t* PANEL_UI = L"https://chrome.neonnet.ui/performance.html";
+static const wchar_t* PANEL_UI = requests::PANEL_PAGE;
 struct DockAppDef { const wchar_t* label; const wchar_t* url; };
 static const DockAppDef DOCK_APPS[3] = {
     { L"WA", L"https://web.whatsapp.com/" },
@@ -879,7 +879,10 @@ static void InvalidateStatus() { RECT s = StatusRect(); InvalidateRect(g.hwnd, &
 static std::wstring DisplayUrl(Tab* t) { return t->errorUrl.empty() ? t->url : t->errorUrl; }
 
 static void RunInChrome(const std::wstring& js) {
-    if (g.chrome) g.chrome->GetMainFrame()->ExecuteJavaScript(js, CHROME_UI, 0);
+    if (!g.chrome) return;
+    CefRefPtr<CefFrame> frame = g.chrome->GetMainFrame();
+    // the toolbar's state is for the toolbar's page only, never for whatever else it may show
+    if (frame && requests::ShowsOwnPage(requests::Browser::Toolbar, frame->GetURL().ToWString())) frame->ExecuteJavaScript(js, CHROME_UI, 0);
 }
 
 static std::wstring SiteJson(const std::wstring& url);   // the site panel's data, below with the site permissions
@@ -2750,9 +2753,15 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         return nullptr;
     }
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
-        if (!frame->IsMain() || IsUiBrowser(browser)) return false;
-        Tab* t = TabOf(browser);
         std::wstring url = request->GetURL().ToWString();
+        if (IsUiBrowser(browser)) {
+            // The toolbar and the panel stay on their own page: a link dropped on them, or a page
+            // that got in, cannot take them anywhere. They have no frames of their own.
+            if (frame->IsMain()) return !requests::ShowsOwnPage(IsChrome(browser) ? requests::Browser::Toolbar : requests::Browser::Panel, url);
+            return !(url.empty() || url == L"about:blank");
+        }
+        if (!frame->IsMain()) return false;
+        Tab* t = TabOf(browser);
         // A web page may not take a window to NeonNet's own pages. What NeonNet loads itself, and
         // going back or forward, may.
         popups::Browse browse;
@@ -3862,7 +3871,9 @@ static void PushPerf() {
     bool firstKeep = true;
     for (const auto& h : sites::Entries(sites::List::KeepAwake)) { if (!firstKeep) j += L","; firstKeep = false; j += JsonStr(h); }
     j += L"]}";
-    g.panel->GetMainFrame()->ExecuteJavaScript(L"window.nnPerf&&window.nnPerf(" + j + L")", PANEL_UI, 0);
+    CefRefPtr<CefFrame> panelFrame = g.panel->GetMainFrame();
+    if (panelFrame && requests::ShowsOwnPage(requests::Browser::Panel, panelFrame->GetURL().ToWString()))
+        panelFrame->ExecuteJavaScript(L"window.nnPerf&&window.nnPerf(" + j + L")", PANEL_UI, 0);
 }
 
 // What the sleep policy (sleep.h) needs to know about every tab, in strip order.

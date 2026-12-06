@@ -94,7 +94,7 @@ The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a 
 
 The state JSON is built by `src/chromestate.h` / `chromestate.cpp` (`chromestate::Build()`), which has no CEF and no window code: `main.cpp` gathers a `chromestate::View` from the window, the tab strip, the store, the settings, the engines, the proxy and the download list, and the module writes the keys in their order and quotes them. It keeps the small rules the toolbar would otherwise hold: forward is off on an error page, a tab's icon is sent only while favicons are on, zoom is a percent, the bookmarks bar is `[]` while it is off, and the window caption falls back to "New tab" (`chromestate::WindowTitle()`). `tests/chromestate_test.cpp` pins the exact text, its escaping (it keeps `<` as it is and escapes U+2028 and U+2029, unlike `listtext::Json()`) and those rules.
 
-**Channel security:** `https://neonnet.ui/` is served by the app's own scheme handler, so these requests never reach the network. `/cmd` is accepted from the toolbar and, for its own `perf.*` commands, from the performance panel (checked by browser id). Web pages in tabs cannot send commands.
+**Channel security:** `https://neonnet.ui/` is served by the app's own scheme handler, so these requests never reach the network. `/cmd` is accepted from the toolbar and, for its own `perf.*` commands, from the performance panel, but only from a main frame that shows that browser's own page (`chrome.html` or `performance.html`): the browser id alone is not enough. A UI browser cannot be navigated away from its page either: `OnBeforeBrowse` refuses any other main-frame address (a link dropped on the toolbar, say) and any frame inside it, and `RunInChrome()` and the panel update run no script while the page is not its own, so the tab list never reaches a website. Web pages in tabs cannot send commands.
 
 **API security:** `/api/...` changes settings and data, so three things must hold.
 
@@ -111,8 +111,9 @@ NeonNet is told things in three ways: its pages ask `https://neonnet.ui/api/...`
 | Function | Rule |
 |---|---|
 | `Check()` (`/api`) | The key of this run, from a main frame that shows a NeonNet page. Some addresses refuse an incognito window |
-| `MayCommand()` | The toolbar: every command. The performance panel: `perf.*` only |
-| `MayReadToolbarData()` | The toolbar |
+| `ShowsOwnPage()` | The toolbar shows exactly `chrome.html`, the panel exactly `performance.html` (a `?query` or `#fragment` is fine). Used by the rules below, by `OnBeforeBrowse` (a UI browser may only load its own page) and before the app runs script in either browser |
+| `MayCommand()` | A main frame that shows the browser's own page, and then: the toolbar every command, the performance panel `perf.*` only |
+| `MayReadToolbarData()` | The toolbar's main frame, while it shows the toolbar's page |
 | `MayUsePasswords()` | The main frame of an http or https page in a tab, never in an incognito window |
 | `MayReportMedia()` | A tab. Sound and typed text from any tab, the rest only from the shown one |
 
