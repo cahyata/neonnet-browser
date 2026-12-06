@@ -27,7 +27,7 @@ Popup ForPopup(const Facts& f) {
         return p;
     }
     if (f.offTheRecord) {
-        if (!f.targetUrl.empty()) {
+        if (!f.targetUrl.empty() && IsWebAddress(f.targetUrl)) {
             p.decision = f.thisWindowIncognito ? Decision::OpenTab : Decision::LaunchIncognito;
             p.url = f.targetUrl;
         }

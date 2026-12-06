@@ -112,6 +112,25 @@ void TheWhatsAppPanelOpensAWebAddressAsATab() {
     CHECK(popups::ForPopup(f).decision == Decision::OpenTab);
 }
 
+void AnOffTheRecordWindowOpensOnlyWebAddresses() {
+    popups::Facts f = Asked();
+    f.offTheRecord = true;
+    f.targetUrl = L"file:///C:/secret.txt";
+    CHECK(popups::ForPopup(f).decision == Decision::Refuse);
+
+    f.targetUrl = L"javascript:alert(1)";
+    popups::Popup p = popups::ForPopup(f);
+    CHECK(p.decision == Decision::Refuse && p.url.empty());
+
+    f.targetUrl = L"https://example.com/";
+    p = popups::ForPopup(f);
+    CHECK(p.decision == Decision::LaunchIncognito && p.url == L"https://example.com/");
+
+    f.thisWindowIncognito = true;
+    p = popups::ForPopup(f);
+    CHECK(p.decision == Decision::OpenTab && p.url == L"https://example.com/");
+}
+
 void AnOffTheRecordWindowOpensIncognito() {
     popups::Facts f = Asked();
     f.offTheRecord = true;
@@ -220,6 +239,7 @@ void PopupsTests() {
     AWebPageCannotOpenAnOwnPage();
     TheWhatsAppPanelOpensAWebAddressAsATab();
     AnOffTheRecordWindowOpensIncognito();
+    AnOffTheRecordWindowOpensOnlyWebAddresses();
     APopupBlockedOriginIsRefusedWithANotice();
     OtherwiseThePopupIsHostedAsATab();
     BrowseRefusesOwnPagesForTheWeb();
