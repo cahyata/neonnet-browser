@@ -76,6 +76,10 @@ bool ShowsOwnPage(Browser browser, std::wstring_view url);
 bool MayCommand(const Sender& from, std::wstring_view command);
 // Address suggestions and the bookmarks bar: the toolbar's main frame, showing the toolbar's page.
 bool MayReadToolbarData(const Sender& from);
+// The "navigate" command loads what the toolbar sends, but never a script address. True for a
+// "javascript:" address however it is written: in any case, and with the spaces, tabs, newlines and
+// other control characters that Chromium drops from an address before it reads its scheme.
+bool IsScriptAddress(std::wstring_view url);
 
 // ---- the helper scripts in web pages
 

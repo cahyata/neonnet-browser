@@ -4974,8 +4974,7 @@ static void OnChromeCommand(const std::wstring& msg) {
     Tab* a = Active();
     if (cmd == L"ready") { g.lastStateJson.clear(); SendState(); }
     else if (cmd == L"navigate") {
-        std::wstring low = arg; for (auto& ch : low) ch = towlower(ch);
-        if (a && a->browser && !arg.empty() && low.rfind(L"javascript:", 0) != 0) {
+        if (a && a->browser && !arg.empty() && !requests::IsScriptAddress(arg)) {
             a->browser->GetMainFrame()->LoadURL(arg);
             FocusPage();
         }

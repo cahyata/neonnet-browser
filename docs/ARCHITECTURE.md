@@ -77,7 +77,7 @@ The tab strip and address bar are an ordinary HTML page (`ui/chrome.html`) in a 
 | Command | Arguments | Action |
 |---|---|---|
 | `ready` | | The UI has loaded; send the state |
-| `navigate` | URL | Load the URL in the active tab (`javascript:` URLs are rejected) |
+| `navigate` | URL | Load the URL in the active tab (`javascript:` URLs are rejected, also with the spaces, tabs or control characters Chromium ignores: `requests::IsScriptAddress()`) |
 | `back`, `fwd`, `reload`, `stop` | | Navigation |
 | `newtab` | | New tab |
 | `select`, `close` | tab id | Select or close a tab |

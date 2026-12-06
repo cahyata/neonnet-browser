@@ -180,12 +180,30 @@ void HelperScripts() {
     CHECK(!MayReportMedia(WEB_TAB, L"", true));
 }
 
+void ScriptAddresses() {
+    CHECK(IsScriptAddress(L"javascript:alert(1)"));
+    CHECK(IsScriptAddress(L"JavaScript:alert(1)"));
+    CHECK(IsScriptAddress(L" javascript:alert(1)"));          // Chromium trims the front
+    CHECK(IsScriptAddress(L"\x01\x1f javascript:alert(1)"));  // control characters too
+    CHECK(IsScriptAddress(L"java\tscript:alert(1)"));         // and drops tabs and newlines anywhere
+    CHECK(IsScriptAddress(L"jav\r\nascript:alert(1)"));
+    CHECK(IsScriptAddress(L"javascript:"));
+
+    CHECK(!IsScriptAddress(L""));
+    CHECK(!IsScriptAddress(L"javascript"));
+    CHECK(!IsScriptAddress(L"https://example.com/javascript:"));
+    CHECK(!IsScriptAddress(L"example.com"));
+    CHECK(!IsScriptAddress(L"javascript tutorial"));          // a search, not an address
+    CHECK(!IsScriptAddress(L"vbscript:x"));
+}
+
 }  // namespace
 
 void RequestsTests() {
     Addresses();
     WhoMayAsk();
     OwnPages();
+    ScriptAddresses();
     Toolbar();
     HelperScripts();
 }

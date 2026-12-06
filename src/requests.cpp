@@ -123,6 +123,20 @@ bool MayReadToolbarData(const Sender& from) {
     return from.browser == Browser::Toolbar && from.mainFrame && ShowsOwnPage(from.browser, from.url);
 }
 
+bool IsScriptAddress(std::wstring_view url) {
+    // Chromium trims spaces and control characters from both ends and drops tabs and newlines
+    // anywhere. Dropping every one of them is stricter, and no other scheme reads as this one.
+    constexpr std::wstring_view SCHEME = L"javascript:";
+    size_t matched = 0;
+    for (wchar_t c : url) {
+        if (c <= L' ') continue;
+        if (c >= L'A' && c <= L'Z') c = (wchar_t)(c - L'A' + L'a');
+        if (c != SCHEME[matched]) return false;
+        if (++matched == SCHEME.size()) return true;
+    }
+    return false;
+}
+
 bool MayUsePasswords(const Sender& from, bool incognito) {
     return !incognito && from.browser == Browser::Tab && from.mainFrame &&
            (StartsWith(from.url, L"http://") || StartsWith(from.url, L"https://"));
