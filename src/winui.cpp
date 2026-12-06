@@ -6,6 +6,8 @@
 
 #include "winui.h"
 
+#include "menuacc.h"
+
 #include <windowsx.h>
 
 #include <algorithm>
@@ -32,7 +34,7 @@ bool Closing(const Env& e) { return e.closing && *e.closing; }
 // recolored or given clipped corners). RunMenu() runs its own message loop, like
 // TrackPopupMenu, and returns the chosen command or 0.
 
-struct MenuState {
+struct MenuState : MenuAccSource {
     const Env* env = nullptr;
     std::vector<MenuItem> items;
     std::vector<RECT> rows;            // unscrolled content coordinates: rows[0].top is the header height
@@ -45,6 +47,32 @@ struct MenuState {
     int headerH = 0, itemBottom = 0;   // window coordinates of the item area
     int scroll = 0, maxScroll = 0;     // scroll is in pixels, 0 while the whole menu fits
     int wheelAcc = 0;                  // partial mouse-wheel delta, carried to the next notch
+
+    // Screen readers: the window, what it tells them, and the highlight they were last told about.
+    HWND hwnd = nullptr;
+    std::shared_ptr<MenuAccLink> acc;
+    int notifiedHot = -1;
+
+    std::wstring AccTitle() const override { return title; }
+    int AccRowCount() const override { return (int)items.size(); }
+    AccRow AccGetRow(int i) const override {
+        AccRow r;
+        const MenuItem& it = items[i];
+        r.separator = !it.cmd;
+        r.name = it.text;
+        r.keys = it.keys;
+        r.disabled = it.disabled;
+        r.checked = it.checked;
+        r.hot = i == hot;
+        // where the row is drawn now, and whether any of it is inside the item area
+        r.rect = { rows[i].left, rows[i].top - scroll, rows[i].right, rows[i].bottom - scroll };
+        r.visible = r.rect.bottom > headerH && r.rect.top < itemBottom;
+        return r;
+    }
+    void AccSelect(int i) override;
+    void AccInvoke(int i) override {
+        if (i >= 0 && i < (int)items.size() && items[i].cmd && !items[i].disabled) { result = items[i].cmd; done = true; }
+    }
 };
 
 bool Selectable(const MenuState& st, int i) {
@@ -68,6 +96,13 @@ void EnsureVisible(MenuState& st, int i) {
     if (st.rows[i].top - st.scroll < st.headerH) st.scroll = st.rows[i].top - st.headerH;
     else if (st.rows[i].bottom - st.scroll > st.itemBottom) st.scroll = st.rows[i].bottom - st.itemBottom;
     st.scroll = std::clamp(st.scroll, 0, st.maxScroll);
+}
+
+void MenuState::AccSelect(int i) {
+    if (i < 0 || i >= (int)items.size() || !items[i].cmd || items[i].disabled) return;
+    hot = i;
+    EnsureVisible(*this, i);
+    if (hwnd) InvalidateRect(hwnd, nullptr, FALSE);
 }
 
 // How many rows fit in the item area now: the step for Page Up / Page Down.
@@ -248,7 +283,7 @@ void MenuMoveHot(HWND hwnd, MenuState& st, int dir, int steps = 1) {
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 
-LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+LRESULT CALLBACK MenuProcInner(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = (MenuState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
     switch (msg) {
     case WM_NCCREATE:
@@ -336,6 +371,25 @@ LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEACTIVATE: return MA_ACTIVATE;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+// The menu's window procedure: answers screen readers (WM_GETOBJECT) and tells them when the
+// highlight moves, whichever of the many places moved it.
+LRESULT CALLBACK MenuProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_GETOBJECT) {
+        auto* st = (MenuState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+        if (st && st->acc) {
+            LRESULT r = AnswerMenuGetObject(st->acc, wp, lp);
+            if (r) return r;
+        }
+    }
+    const LRESULT r = MenuProcInner(hwnd, msg, wp, lp);
+    auto* st = (MenuState*)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    if (st && st->acc && st->hot != st->notifiedHot) {
+        st->notifiedHot = st->hot;
+        if (st->hot >= 0) NotifyWinEvent(EVENT_OBJECT_FOCUS, hwnd, OBJID_CLIENT, st->hot + 1);
+    }
+    return r;
 }
 
 // ---------------------------------------------------------------------------
@@ -618,9 +672,14 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
         SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
         SetWindowPos(hwnd, nullptr, x, top - slide, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
+    st.hwnd = hwnd;
+    st.acc = MakeMenuAccLink(hwnd, &st);
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
     SetFocus(hwnd);
+    // tell screen readers a menu opened (the same events a native menu sends)
+    NotifyWinEvent(EVENT_SYSTEM_MENUSTART, hwnd, OBJID_CLIENT, CHILDID_SELF);
+    NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPSTART, hwnd, OBJID_CLIENT, CHILDID_SELF);
     if (anim) { animStart = GetTickCount64(); SetTimer(hwnd, ANIM_TIMER, 15, nullptr); }
 
     MSG m;
@@ -648,6 +707,9 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+    NotifyWinEvent(EVENT_SYSTEM_MENUPOPUPEND, hwnd, OBJID_CLIENT, CHILDID_SELF);
+    NotifyWinEvent(EVENT_SYSTEM_MENUEND, hwnd, OBJID_CLIENT, CHILDID_SELF);
+    st.acc->Detach();   // objects a screen reader still holds must not read this stack frame
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
     DestroyWindow(hwnd);
     DeleteObject(st.font);
