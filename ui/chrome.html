@@ -170,11 +170,13 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 #dlb .dl-pct{font-size:11px}
 #dlb .dl-pct:empty{display:none}
 #dlb .dl-prog{position:absolute;left:0;bottom:0;height:2px;background:var(--highlight);width:0;transition:width .2s}
-#dlPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 14px 32px var(--shadow);padding:10px 12px;font-size:12px}
+#dlPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 28px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
+/* One thin scrollbar for every toolbar popup, so a long list doesn't show the default wide one. */
+:is(#dlPop .dl-list,#extPop .ext-list,#vpnPop .vlist,#shieldPop .sh-list,#tabListPop .tl-rows){scrollbar-width:thin;scrollbar-color:var(--text-muted) transparent}
 #dlPop.on{display:block}
-#dlPop .dl-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+#dlPop .dl-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 #dlPop .dl-title{color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:1.1px}
-#dlPop .dl-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
+#dlPop .dl-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-gutter:stable}
 #dlPop .dl-item{padding:7px 8px;background:var(--surface);border:1px solid rgba(138,111,192,.28)}
 #dlPop .dl-name-row{display:flex;align-items:center;gap:6px;min-width:0}
 #dlPop .dl-name{flex:1;color:var(--text-strong);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -191,7 +193,7 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 #dlPop .dl-acts button:hover{background:var(--accent-secondary);color:var(--surface)}
 #dlPop .dl-acts button.can{border-color:var(--accent-primary);color:var(--accent-primary)}
 #dlPop .dl-acts button.can:hover{background:var(--accent-primary);color:var(--surface)}
-#dlPop .dl-ft{margin-top:8px;padding-top:8px;border-top:1px solid rgba(138,111,192,.25);display:flex;justify-content:space-between;gap:6px}
+#dlPop .dl-ft{margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25);display:flex;justify-content:space-between;gap:6px}
 #dlPop .dl-ft button{height:24px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:11px;font-weight:bold}
 #dlPop .dl-ft button:hover{background:var(--accent-primary);color:var(--surface)}
 #dlPop .dl-ft button.dir{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -369,8 +371,10 @@ body.find #find{display:flex}
   box-shadow:0 12px 28px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
 #vpnPop.on{display:block}
 #vpnPop .vh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-#vpnPop .vt{color:var(--highlight);font-weight:bold;letter-spacing:1px}
+#vpnPop .vt{color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:1.1px}
 #vpnPop .vx{color:var(--text-muted);padding:0 4px;font-size:13px}
+#dlPop .dl-hd button,#extPop .ext-hd button{color:var(--text-muted);padding:0 4px;font-size:13px}
+#dlPop .dl-hd button:hover,#extPop .ext-hd button:hover{color:var(--accent-primary)}
 #vpnPop .vx:hover{color:var(--accent-primary)}
 #vpnPop .vswitch{width:100%;height:34px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;letter-spacing:1px;background:var(--surface);margin-bottom:8px}
 #vpnPop .vswitch:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -389,8 +393,8 @@ body.find #find{display:flex}
 #vpnPop .vwtog{height:24px;min-width:48px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;font-size:11px}
 #vpnPop .vwtog.on{border-color:var(--success);color:var(--success)}
 #vpnPop .vnote{color:var(--text-muted);font-size:11px;line-height:1.45;margin-top:8px}
-#vpnPop .vft{display:flex;justify-content:flex-end;margin-top:10px}
-#vpnPop .vft button{height:26px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-weight:bold;font-size:11px}
+#vpnPop .vft{display:flex;justify-content:flex-end;margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25)}
+#vpnPop .vft button{height:24px;padding:0 10px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-weight:bold;font-size:11px}
 #vpnPop .vft button:hover{background:var(--accent-primary);color:var(--surface)}
 #shieldb{position:relative;height:22px;width:26px;padding:0;margin-right:2px;border:0;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none}
 #shieldb img{display:block;pointer-events:none;filter:grayscale(1) opacity(.55);transition:filter .15s}
@@ -398,11 +402,11 @@ body.find #find{display:flex}
 #shieldb:hover,#shieldb[aria-expanded="true"]{color:var(--accent-secondary)}
 #addr #shieldb .scnt{position:absolute;top:-4px;right:-5px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--accent-secondary);color:var(--surface);font-size:9px;font-weight:bold;line-height:14px;text-align:center}
 #shieldb .scnt:empty{display:none}
-#shieldPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-primary);border-top:2px solid var(--accent-secondary);
-  box-shadow:0 14px 32px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
+#shieldPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);
+  box-shadow:0 12px 28px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
 #shieldPop.on{display:block}
 #shieldPop .sh-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-#shieldPop .sh-title{color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:1.2px}
+#shieldPop .sh-title{color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:1.1px}
 #shieldPop .sh-acts{display:flex;gap:6px}
 #shieldPop .sh-acts button{color:var(--text-muted);width:24px;height:24px;display:flex;align-items:center;justify-content:center}
 #shieldPop .sh-acts button:hover{color:var(--accent-primary)}
@@ -427,17 +431,22 @@ body.find #find{display:flex}
 #extb{display:none;position:relative;height:28px;padding:0 8px;border:1px solid var(--text-muted);color:var(--text-muted);align-items:center;justify-content:center;font-weight:bold;flex:none}
 #extb.show{display:inline-flex}
 #extb:hover,#extb.on{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-#extPop{position:absolute;z-index:23;display:none;width:260px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 28px var(--shadow);padding:6px 0;max-height:360px;overflow-y:auto}
+#extPop{position:absolute;z-index:23;display:none;width:336px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 28px var(--shadow);padding:12px 14px;font-size:12px;color:var(--text)}
 #extPop.on{display:block}
-#extPop .ext-row{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;text-align:left;color:var(--text);font-size:12px;border-left:2px solid transparent}
-#extPop .ext-row:not(.dis):hover,#extPop .ext-row:not(.dis):focus-visible{background:rgba(var(--accent-secondary-rgb,0,229,255),.12);border-left-color:var(--accent-secondary);outline:none;box-shadow:none}
+#extPop .ext-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#extPop .ext-title{color:var(--accent-secondary);font-weight:bold;font-size:11px;letter-spacing:1.1px}
+#extPop .ext-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-gutter:stable}
+#extPop .ext-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;box-sizing:border-box;text-align:left;color:var(--text);font-size:11.5px;background:var(--surface);border:1px solid rgba(138,111,192,.28)}
+#extPop .ext-row:not(.dis):hover,#extPop .ext-row:not(.dis):focus-visible{border-color:var(--accent-secondary);color:var(--accent-secondary);outline:none;box-shadow:none}
 #extPop .ext-row.dis{color:var(--text-disabled);opacity:.55;cursor:default}
 #extPop .ext-row.dis:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--text-muted)}
 #extPop .ext-ico{width:16px;height:16px;flex:none;object-fit:contain}
 #extPop .ext-fb{width:16px;height:16px;flex:none;border-radius:3px;border:1px solid var(--text-muted);color:var(--accent-secondary);font-size:11px;font-weight:bold;display:inline-flex;align-items:center;justify-content:center;line-height:1}
 #extPop .ext-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#extPop .ext-manage{margin-top:4px;border-top:1px solid var(--text-muted);padding-top:8px;color:var(--text-muted)}
-#extPop .ext-empty{padding:8px 12px;color:var(--text-muted);font-size:11px}
+#extPop .ext-ft{margin-top:10px;padding-top:10px;border-top:1px solid rgba(138,111,192,.25);display:flex;justify-content:flex-end}
+#extPop .ext-row.ext-manage{width:auto;height:24px;padding:0 10px;background:none;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:11px;font-weight:bold}
+#extPop .ext-row.ext-manage:hover,#extPop .ext-row.ext-manage:focus-visible{background:var(--accent-primary);color:var(--surface);border-color:var(--accent-primary)}
+#extPop .ext-empty{padding:4px 0;color:var(--text-muted);font-size:11px}
 
 /* ---- Side tab panel (tabLayout "side") --------------------------------------------------
    The side panel owns the same tab elements as the top strip; applyLayout() moves them. Its
@@ -2209,11 +2218,28 @@ function closeExt(restoreFocus){
 function renderExt(){
   if(!extOpen) return;
   extPop.textContent = '';
+  const hd = document.createElement('div');
+  hd.className = 'ext-hd';
+  hd.setAttribute('role', 'presentation');
+  const ttl = document.createElement('span');
+  ttl.className = 'ext-title';
+  ttl.textContent = curChromeLang === 'id' ? 'EKSTENSI' : 'EXTENSIONS';
+  const cls = document.createElement('button');
+  cls.type = 'button';
+  cls.textContent = '✕';
+  cls.setAttribute('aria-label', curChromeLang === 'id' ? 'Tutup' : 'Close');
+  cls.style.color = 'var(--text-muted)';
+  cls.onclick = () => closeExt(true);
+  hd.append(ttl, cls);
+  extPop.appendChild(hd);
+  const list = document.createElement('div');
+  list.className = 'ext-list';
+  extPop.appendChild(list);
   if(!extItems.length){
     const em = document.createElement('div');
     em.className = 'ext-empty';
     em.textContent = curChromeLang === 'id' ? 'Tidak ada ekstensi' : 'No extensions';
-    extPop.appendChild(em);
+    list.appendChild(em);
   } else {
     for(const item of extItems){
       const row = document.createElement('button');
@@ -2251,18 +2277,21 @@ function renderExt(){
           send('extpopup', String(item.id || ''), x);
         };
       }
-      extPop.appendChild(row);
+      list.appendChild(row);
     }
   }
   const mgr = document.createElement('button');
   mgr.type = 'button';
   mgr.className = 'ext-row ext-manage';
+  const ft = document.createElement('div');
+  ft.className = 'ext-ft';
   mgr.setAttribute('role', 'menuitem');
-  mgr.textContent = curChromeLang === 'id' ? 'Kelola ekstensi' : 'Manage extensions';
+  mgr.textContent = curChromeLang === 'id' ? 'KELOLA EKSTENSI' : 'MANAGE EXTENSIONS';
   mgr.onclick = () => { closeExt(); send('opentab', NN_BASE + 'extensions.html'); };
-  extPop.appendChild(mgr);
+  ft.appendChild(mgr);
+  extPop.appendChild(ft);
   const r = extBtn.getBoundingClientRect();
-  const w = Math.min(260, Math.max(200, window.innerWidth - 16));
+  const w = Math.min(336, Math.max(200, window.innerWidth - 16));
   const left = Math.max(8, Math.min(window.innerWidth - w - 8, Math.round(r.right - w)));
   extPop.style.left = left + 'px';
   extPop.style.top = (Math.ceil(r.bottom) + 6) + 'px';
