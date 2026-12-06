@@ -374,6 +374,7 @@ void SessionFilesTests();   // sessionfiles_test.cpp
 void PopupsTests();    // popups_test.cpp
 void UserRulesTests();   // usrules_test.cpp
 void ChromeStateTests(); // chromestate_test.cpp
+void ChromeMessageTests(); // chromestate_test.cpp
 void GeometryTests();    // geometry_test.cpp
 void SettingsPageTests(); // settingspage_test.cpp
 void DockTests();        // dock_test.cpp
@@ -440,6 +441,7 @@ int main() {
     PopupsTests();
     UserRulesTests();
     ChromeStateTests();
+    ChromeMessageTests();
     GeometryTests();
     SettingsPageTests();
     DockTests();

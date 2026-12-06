@@ -1009,15 +1009,14 @@ static void FocusChrome() {
 static void FocusUrl() {
     if (!g.chrome) return;
     FocusChrome();
-    RunInChrome(L"window.__nn&&window.__nn({type:'focusUrl'})");
+    RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Plain(L"focusUrl") + L")");
 }
 
 // ---------------------------------------------------------------------------
 // Find in page: the find bar is a third row of the chrome UI, shown while g.findOpen.
 
 static void FindResult(int count, int active) {
-    RunInChrome(L"window.__nn&&window.__nn({type:'findResult',count:" + std::to_wstring(count) +
-                L",active:" + std::to_wstring(active) + L"})");
+    RunInChrome(L"window.__nn&&window.__nn(" + chromestate::FindResult(count, active) + L")");
 }
 
 static void DoFind(bool forward) {
@@ -1037,7 +1036,7 @@ static void OpenFind() {
     if (!was) { Layout(); SendState(); }
     if (g.chrome) {
         FocusChrome();
-        RunInChrome(L"window.__nn&&window.__nn({type:'focusFind'})");
+        RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Plain(L"focusFind") + L")");
     }
     if (!was && !g.findText.empty()) DoFind(true);
 }
@@ -1115,7 +1114,7 @@ static winui::Env UiEnv() {
     e.contentRect = ContentRect;
     e.scanlines = [] { return pageeffects::ScanlinesOn(PageEffectsNow()); };
     e.reducedMotion = [] { return On(Setting::ReducedMotion); };
-    e.modal = [](bool open) { RunInChrome(open ? L"window.__nn&&window.__nn({type:'modal',on:true})" : L"window.__nn&&window.__nn({type:'modal',on:false})"); };
+    e.modal = [](bool open) { RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Modal(open) + L")"); };
     e.face = L"Consolas";
     e.theme.bg = BgCol;
     e.theme.menuBg = MenuBgCol;
@@ -1416,10 +1415,14 @@ static std::wstring ThemeStateJson() {
                  cy = settings::Text(Setting::AccentCyan), norm;
     COLORREF pc = C_PINK;
     ParseHexColor(pk, pc, norm);
-    return L"{\"preset\":" + JsonStr(pr) + L",\"pink\":" + JsonStr(pk) +
-           L",\"pink2\":" + JsonStr(LightenHex(pc)) + L",\"cyan\":" + JsonStr(cy) +
-           L",\"light\":" + (On(Setting::LightMode) ? L"true" : L"false") +
-           L",\"lang\":" + JsonStr(Indonesian() ? L"id" : L"en") + L"}";
+    chromestate::ThemeView t;
+    t.preset = pr;
+    t.pink = pk;
+    t.pink2 = LightenHex(pc);
+    t.cyan = cy;
+    t.light = On(Setting::LightMode);
+    t.lang = Indonesian() ? L"id" : L"en";
+    return chromestate::ThemeJson(t);
 }
 static void BroadcastThemeAccent();
 
@@ -1503,18 +1506,19 @@ static void OnSiteAnswer(const std::wstring& origin, const std::wstring& key, in
 static std::wstring SiteJson(const std::wstring& url) {
     std::wstring sc, h; int p;
     SplitUrl(url, sc, h, p);
-    if (h.empty() || (sc != L"https" && sc != L"http")) return L"null";
-    bool internal = h == L"neonnet.ui";
-    std::wstring origin = OriginOf(url);
-    std::wstring j = L"{\"origin\":" + JsonStr(origin) + L",\"host\":" + JsonStr(h) + L",\"kind\":" +
-                     JsonStr(internal ? L"internal" : sc == L"https" ? L"secure" : L"insecure") +
-                     L",\"warn\":" + (!internal && sc == L"https" && g.certAllow.count(HostPortKey(url)) ? L"true" : L"false");
-    if (!internal) {
-        j += L",\"perms\":" + Wide(permissions::SiteJson(origin));
-        j += L",\"darkHost\":" + JsonStr(Wide(sites::EntryFor(sites::List::ForceDark, WebHost(url))));
-        j += L",\"darkExempt\":" + std::wstring(sites::Excepted(sites::List::ForceDark, WebHost(url)) ? L"true" : L"false");
+    chromestate::SiteView v;
+    v.shown = !h.empty() && (sc == L"https" || sc == L"http");
+    v.internal = h == L"neonnet.ui";
+    v.https = sc == L"https";
+    v.host = h;
+    v.origin = OriginOf(url);
+    v.warn = g.certAllow.count(HostPortKey(url)) != 0;
+    if (v.shown && !v.internal) {
+        v.perms = Wide(permissions::SiteJson(v.origin));
+        v.darkHost = Wide(sites::EntryFor(sites::List::ForceDark, WebHost(url)));
+        v.darkExempt = sites::Excepted(sites::List::ForceDark, WebHost(url));
     }
-    return j + L"}";
+    return chromestate::SiteJson(v);
 }
 
 // Smooth scrolling is done by SMOOTH_JS in the page; the browser process tells it whether it is on and how
@@ -2102,18 +2106,16 @@ static std::wstring ShieldJsonForTab(Tab* a) {
             }
         }
     }
-    std::wstring j = L"{\"adsOn\":" + std::wstring(On(Setting::BlockAds) ? L"true" : L"false") +
-                     L",\"trackersOn\":" + std::wstring(On(Setting::BlockTrackers) ? L"true" : L"false") +
-                     L",\"host\":" + JsonStr(Wide(site)) +
-                     L",\"siteAdsOff\":" + std::wstring(adsEx ? L"true" : L"false") +
-                     L",\"siteTrackersOff\":" + std::wstring(trkEx ? L"true" : L"false") +
-                     L",\"ads\":" + std::to_wstring(ads) +
-                     L",\"trackers\":" + std::to_wstring(trk) + L",\"trackerList\":[";
-    for (size_t i = 0; i < trkList.size(); i++) {
-        if (i) j += L",";
-        j += JsonStr(Wide(trkList[i]));
-    }
-    return j + L"]}";
+    chromestate::ShieldView v;
+    v.adsOn = On(Setting::BlockAds);
+    v.trackersOn = On(Setting::BlockTrackers);
+    v.host = Wide(site);
+    v.siteAdsOff = adsEx;
+    v.siteTrackersOff = trkEx;
+    v.ads = ads;
+    v.trackers = trk;
+    for (const std::string& host : trkList) v.trackerList.push_back(Wide(host));
+    return chromestate::ShieldJson(v);
 }
 
 class BlockHandler : public CefResourceRequestHandler {
@@ -2340,7 +2342,7 @@ public:
         if (!IsChrome(browser) && g.chromeOverlay.DropdownOpen()) {
             g.chromeOverlay.ClearDropdown();
             UpdateChromeRegion();
-            RunInChrome(L"window.__nn&&window.__nn({type:'closeDrops'})");
+            RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Plain(L"closeDrops") + L")");
         }
         if (!IsUiBrowser(browser)) {
             if (Tab* t = TabOf(browser)) {
@@ -4229,60 +4231,58 @@ static void OpenPalette() {
     bool canStar = !g.incognito && a && store::Recordable(curUrl);
     bool starred = canStar && store::FindBookmark(curUrl);
 
-    std::wstring j = L"{\"type\":\"togglePalette\",\"data\":{\"tabs\":[";
+    chromestate::PaletteView p;
     const std::vector<Tab*> all = AllTabs();
     const tabs::Panes split = g.strip.SplitView();
-    for (size_t i = 0; i < all.size(); i++) {
-        Tab* t = all[i];
+    for (Tab* t : all) {
         const tabs::Workspace* w = g.strip.FindWorkspace(t->workspace());
-        if (i) j += L",";
-        j += L"{\"id\":" + std::to_wstring(t->id()) +
-             L",\"title\":" + JsonStr(t->title.empty() ? std::wstring(L"New tab") : t->title) +
-             L",\"url\":" + JsonStr(DisplayUrl(t)) +
-             L",\"wsId\":" + std::to_wstring(t->workspace()) +
-             L",\"wsName\":" + JsonStr(w ? w->name : L"") +
-             L",\"wsColor\":" + JsonStr(w ? w->color : L"#00e5ff") +
-             L",\"pinned\":" + (t->pinned() ? L"true" : L"false") +
-             L",\"muted\":" + (t->muted ? L"true" : L"false") +
-             L",\"audible\":" + (t->audible ? L"true" : L"false") +
-             L",\"discarded\":" + (t->discarded ? L"true" : L"false") +
-             L",\"split\":" + JsonStr(!split.Has(t->id()) ? L"" : (t->id() == split.left ? L"L" : L"R")) +
-             L",\"active\":" + (t->id() == g.strip.Active() ? L"true" : L"false") + L"}";
+        chromestate::PaletteTab pt;
+        pt.id = t->id();
+        pt.title = t->title;
+        pt.url = DisplayUrl(t);
+        pt.workspace = t->workspace();
+        pt.hasWorkspace = w != nullptr;
+        if (w) { pt.wsName = w->name; pt.wsColor = w->color; }
+        pt.pinned = t->pinned();
+        pt.muted = t->muted;
+        pt.audible = t->audible;
+        pt.discarded = t->discarded;
+        pt.inSplit = split.Has(t->id());
+        pt.splitLeft = t->id() == split.left;
+        pt.active = t->id() == g.strip.Active();
+        p.tabs.push_back(std::move(pt));
     }
-    bool proxyOn = false; std::wstring proxyName;
     {
         const proxyconn::State s = Proxy().Snapshot();
-        proxyOn = s.enabled;
+        p.proxyOn = s.enabled;
         proxies::Profile used;
-        if (proxies::Find(s.activeId, used)) proxyName = used.name;
+        if (proxies::Find(s.activeId, used)) p.proxyName = used.name;
     }
-    j += L"],\"activePinned\":" + std::wstring(a && a->pinned() ? L"true" : L"false") +
-         L",\"activeMuted\":" + std::wstring(a && a->muted ? L"true" : L"false") +
-         L",\"hasActive\":" + std::wstring(a ? L"true" : L"false") +
-         L",\"canReopen\":" + std::wstring(!g.closed.empty() ? L"true" : L"false") +
-         L",\"canStar\":" + std::wstring(canStar ? L"true" : L"false") +
-         L",\"starred\":" + std::wstring(starred ? L"true" : L"false") +
-         L",\"forceDark\":" + std::wstring(On(Setting::ForceDark) ? L"true" : L"false") +
-         L",\"darkHost\":" + JsonStr(Wide(sites::EntryFor(sites::List::ForceDark, WebHost(curUrl)))) +
-         L",\"darkExempt\":" + std::wstring(sites::Excepted(sites::List::ForceDark, WebHost(curUrl)) ? L"true" : L"false") +
-         L",\"blockAds\":" + std::wstring(On(Setting::BlockAds) ? L"true" : L"false") +
-         L",\"blockTrackers\":" + std::wstring(On(Setting::BlockTrackers) ? L"true" : L"false") +
-         L",\"proxyOn\":" + std::wstring(proxyOn ? L"true" : L"false") +
-         L",\"proxyName\":" + JsonStr(proxyName) +
-         L",\"scan\":" + std::wstring(On(Setting::Scanlines) ? L"true" : L"false") +
-         L",\"bookmarksBar\":" + std::wstring(On(Setting::BookmarksBar) ? L"true" : L"false") +
-         L",\"perf\":" + std::wstring(g.panelOpen ? L"true" : L"false") +
-         L",\"waOpen\":" + std::wstring(g.dockState.open ? L"true" : L"false") +
-         L",\"waUnread\":" + std::to_wstring(dock::TotalUnread(g.dockState)) +
-         L",\"splitActive\":" + std::wstring(split ? L"true" : L"false") +
-         L",\"canReader\":" + std::wstring(a && CanReaderUrl(curUrl) ? L"true" : L"false") +
-         L",\"readerMode\":" + std::wstring(a && a->readerMode ? L"true" : L"false") +
-         L",\"incognito\":" + std::wstring(g.incognito ? L"true" : L"false") +
-         L",\"keys\":" + commands::KeysJson() +     // the badges show the user's own shortcuts
-         L",\"theme\":" + ThemeStateJson() + L"}}";
+    p.activePinned = a && a->pinned();
+    p.activeMuted = a && a->muted;
+    p.hasActive = a != nullptr;
+    p.canReopen = !g.closed.empty();
+    p.canStar = canStar;
+    p.starred = starred;
+    p.forceDark = On(Setting::ForceDark);
+    p.darkHost = Wide(sites::EntryFor(sites::List::ForceDark, WebHost(curUrl)));
+    p.darkExempt = sites::Excepted(sites::List::ForceDark, WebHost(curUrl));
+    p.blockAds = On(Setting::BlockAds);
+    p.blockTrackers = On(Setting::BlockTrackers);
+    p.scanlines = On(Setting::Scanlines);
+    p.bookmarksBar = On(Setting::BookmarksBar);
+    p.perfPanel = g.panelOpen;
+    p.waOpen = g.dockState.open;
+    p.waUnread = dock::TotalUnread(g.dockState);
+    p.splitActive = static_cast<bool>(split);
+    p.canReader = a && CanReaderUrl(curUrl);
+    p.readerMode = a && a->readerMode;
+    p.incognito = g.incognito;
+    p.keysJson = commands::KeysJson();     // the badges show the user's own shortcuts
+    p.themeJson = ThemeStateJson();
 
     FocusChrome();
-    RunInChrome(L"window.__nn&&window.__nn(" + j + L")");
+    RunInChrome(L"window.__nn&&window.__nn(" + chromestate::BuildPalette(p) + L")");
 }
 
 static void ToggleCaretBrowsing();
@@ -4299,7 +4299,7 @@ static void ExecCmd(Cmd cmd) {
         if (!g.chrome) break;
         if (g.fullscreen) { g.fsUser = false; g.fsElement = false; UpdateFullscreen(); }
         FocusChrome();
-        RunInChrome(L"window.__nn&&window.__nn({type:'toggleTabList'})");
+        RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Plain(L"toggleTabList") + L")");
         break;
     case Cmd::PinTab: if (a) SetPinned(a->id(), !a->pinned()); break;
     case Cmd::MuteTab: if (a) ToggleMute(a->id()); break;
@@ -4411,7 +4411,7 @@ static bool HandleShortcutKey(bool ctrl, bool shift, bool alt, bool repeat, int 
         HWND f = GetFocus();
         HWND cw = g.chrome ? g.chrome->GetHost()->GetWindowHandle() : nullptr;
         if (cw && (f == cw || IsChild(cw, f))) {
-            RunInChrome(std::wstring(L"window.__nn&&window.__nn({type:'cycleFocus',shift:") + (shift ? L"true" : L"false") + L"})");
+            RunInChrome(L"window.__nn&&window.__nn(" + chromestate::CycleFocus(shift) + L")");
         } else {
             FocusUrl();
         }
@@ -4712,11 +4712,11 @@ static void ShowWsMenu(int wsId, int cssX, int cssY, double ratio) {
     case W_SWITCH: SwitchWorkspace(wsId); break;
     case W_EDIT:
         FocusChrome();
-        RunInChrome(L"window.__nn&&window.__nn({type:'wsEdit',id:" + std::to_wstring(wsId) + L"})");
+        RunInChrome(L"window.__nn&&window.__nn(" + chromestate::WsEdit(wsId) + L")");
         break;
     case W_NEW:
         FocusChrome();
-        RunInChrome(L"window.__nn&&window.__nn({type:'wsEdit',id:0})");
+        RunInChrome(L"window.__nn&&window.__nn(" + chromestate::WsEdit(0) + L")");
         break;
     case W_DEL: DeleteWorkspace(wsId); break;
     }

@@ -4,6 +4,7 @@
 // Tests of the toolbar state JSON (chromestate.h): the exact text of a default view and of one that
 // uses every field, the escaping, and the small rules the module keeps. Run with: build.ps1 -Test
 #include "chromestate.h"
+#include "listtext.h"
 #include "test.h"
 #include <cctype>
 #include <cstring>
@@ -307,7 +308,157 @@ void OutputIsJson() {
     CHECK(ValidJson(Build(v)));
 }
 
+// --- the palette, the pieces of the state and the small messages ---------------------------------
+// The golden text is what main.cpp at HEAD wrote for the same values: its own expressions, run on
+// these inputs. The small messages are JSON now (they were JavaScript literals with single quotes),
+// so they are checked as JSON.
+
+std::string Narrow(const std::wstring& w) { return listtext::Utf8(w); }
+
+PaletteView RichPalette() {
+    PaletteView p;
+    p.tabs = {
+        { 1, L"Docs \"v2\"", L"https://example.com/a?b=1&c=<x>", 1, true, L"Kerja", L"#ff00aa", true, false, true, false, true, true, true },
+        { 2, L"", L"https://x.test/\x2028\t", 2, false, L"", L"", false, true, false, true, true, false, false },
+        { 3, L"Riset\\n", L"about:blank", 2, true, L"Riset", L"#00e5ff", false, false, false, false, false, false, false },
+    };
+    p.activePinned = true;
+    p.hasActive = true;
+    p.canReopen = true;
+    p.canStar = true;
+    p.forceDark = true;
+    p.darkHost = L"example.com";
+    p.darkExempt = true;
+    p.blockAds = true;
+    p.proxyOn = true;
+    p.proxyName = L"Kantor A";
+    p.bookmarksBar = true;
+    p.waOpen = true;
+    p.waUnread = 3;
+    p.splitActive = true;
+    p.readerMode = true;
+    p.keysJson = L"{\"newTab\":\"Ctrl+T\"}";
+    p.themeJson = L"{\"preset\":\"plasma\"}";
+    return p;
+}
+
+void PaletteGolden() {
+    Is(Narrow(BuildPalette(RichPalette())),
+       "{\"type\":\"togglePalette\",\"data\":{\"tabs\":[{\"id\":1,\"title\":\"Docs \\\"v2\\\"\",\"url\":\"https://example.com/a?b=1&c=<x>\",\"wsId\":1,\"wsName\":\"Kerja\",\"wsColor\":\"#ff00aa\",\"pinned\":true,\"muted\":false,\"audible\":true,\"discarded\":false,\"split\":\"L\",\"active\":true},"
+       "{\"id\":2,\"title\":\"New tab\",\"url\":\"https://x.test/\\u2028\\t\",\"wsId\":2,\"wsName\":\"\",\"wsColor\":\"#00e5ff\",\"pinned\":false,\"muted\":true,\"audible\":false,\"discarded\":true,\"split\":\"R\",\"active\":false},"
+       "{\"id\":3,\"title\":\"Riset\\\\n\",\"url\":\"about:blank\",\"wsId\":2,\"wsName\":\"Riset\",\"wsColor\":\"#00e5ff\",\"pinned\":false,\"muted\":false,\"audible\":false,\"discarded\":false,\"split\":\"\",\"active\":false}],"
+       "\"activePinned\":true,\"activeMuted\":false,\"hasActive\":true,\"canReopen\":true,\"canStar\":true,\"starred\":false,\"forceDark\":true,\"darkHost\":\"example.com\",\"darkExempt\":true,"
+       "\"blockAds\":true,\"blockTrackers\":false,\"proxyOn\":true,\"proxyName\":\"Kantor A\",\"scan\":false,\"bookmarksBar\":true,\"perf\":false,\"waOpen\":true,\"waUnread\":3,"
+       "\"splitActive\":true,\"canReader\":false,\"readerMode\":true,\"incognito\":false,\"keys\":{\"newTab\":\"Ctrl+T\"},\"theme\":{\"preset\":\"plasma\"}}}");
+}
+
+void PaletteEmpty() {
+    Is(Narrow(BuildPalette(PaletteView())),
+       "{\"type\":\"togglePalette\",\"data\":{\"tabs\":[],\"activePinned\":false,\"activeMuted\":false,\"hasActive\":false,\"canReopen\":false,\"canStar\":false,\"starred\":false,"
+       "\"forceDark\":false,\"darkHost\":\"\",\"darkExempt\":false,\"blockAds\":false,\"blockTrackers\":false,\"proxyOn\":false,\"proxyName\":\"\",\"scan\":false,"
+       "\"bookmarksBar\":false,\"perf\":false,\"waOpen\":false,\"waUnread\":0,\"splitActive\":false,\"canReader\":false,\"readerMode\":false,\"incognito\":false,"
+       "\"keys\":{},\"theme\":{}}}");
+}
+
+void SiteGolden() {
+    SiteView s;
+    s.shown = true;
+    s.https = true;
+    s.origin = L"https://example.com";
+    s.host = L"example.com";
+    s.perms = L"{\"camera\":\"ask\"}";
+    s.darkHost = L"example.com";
+    Is(Narrow(SiteJson(s)),
+       "{\"origin\":\"https://example.com\",\"host\":\"example.com\",\"kind\":\"secure\",\"warn\":false,\"perms\":{\"camera\":\"ask\"},\"darkHost\":\"example.com\",\"darkExempt\":false}");
+
+    SiteView w = s;
+    w.warn = true;
+    w.origin = L"https://bad.test";
+    w.host = L"bad.test";
+    w.perms = L"{}";
+    w.darkHost = L"";
+    Is(Narrow(SiteJson(w)),
+       "{\"origin\":\"https://bad.test\",\"host\":\"bad.test\",\"kind\":\"secure\",\"warn\":true,\"perms\":{},\"darkHost\":\"\",\"darkExempt\":false}");
+
+    SiteView i;
+    i.shown = true;
+    i.origin = L"http://plain.test";
+    i.host = L"plain.test";
+    i.darkHost = L"plain.test";
+    i.darkExempt = true;
+    Is(Narrow(SiteJson(i)),
+       "{\"origin\":\"http://plain.test\",\"host\":\"plain.test\",\"kind\":\"insecure\",\"warn\":false,\"perms\":{},\"darkHost\":\"plain.test\",\"darkExempt\":true}");
+
+    SiteView n;
+    n.shown = true;
+    n.internal = true;
+    n.https = true;
+    n.warn = true;   // ignored: NeonNet's own pages have no warning and no permissions
+    n.origin = L"https://neonnet.ui";
+    n.host = L"neonnet.ui";
+    n.perms = L"{\"camera\":\"ask\"}";
+    n.darkHost = L"neonnet.ui";
+    Is(Narrow(SiteJson(n)),
+       "{\"origin\":\"https://neonnet.ui\",\"host\":\"neonnet.ui\",\"kind\":\"internal\",\"warn\":false}");
+
+    SiteView none;
+    Is(Narrow(SiteJson(none)), "null");
+}
+
+void ShieldGolden() {
+    ShieldView s;
+    s.adsOn = true;
+    s.host = L"example.com";
+    s.siteTrackersOff = true;
+    s.ads = 4;
+    s.trackers = 7;
+    s.trackerList = { L"ads.example", L"t\"rk.test" };
+    Is(Narrow(ShieldJson(s)),
+       "{\"adsOn\":true,\"trackersOn\":false,\"host\":\"example.com\",\"siteAdsOff\":false,\"siteTrackersOff\":true,\"ads\":4,\"trackers\":7,\"trackerList\":[\"ads.example\",\"t\\\"rk.test\"]}");
+    Is(Narrow(ShieldJson(ShieldView())),
+       "{\"adsOn\":false,\"trackersOn\":false,\"host\":\"\",\"siteAdsOff\":false,\"siteTrackersOff\":false,\"ads\":0,\"trackers\":0,\"trackerList\":[]}");
+}
+
+void ThemeGolden() {
+    ThemeView t;
+    t.preset = L"plasma";
+    t.pink = L"#ff00aa";
+    t.pink2 = L"#ff66cc";
+    t.cyan = L"#00e5ff";
+    t.light = true;
+    t.lang = L"id";
+    Is(Narrow(ThemeJson(t)),
+       "{\"preset\":\"plasma\",\"pink\":\"#ff00aa\",\"pink2\":\"#ff66cc\",\"cyan\":\"#00e5ff\",\"light\":true,\"lang\":\"id\"}");
+    Is(Narrow(ThemeJson(ThemeView())),
+       "{\"preset\":\"\",\"pink\":\"\",\"pink2\":\"\",\"cyan\":\"\",\"light\":false,\"lang\":\"en\"}");
+}
+
+void SmallMessages() {
+    Is(Narrow(FindResult(3, 1)), "{\"type\":\"findResult\",\"count\":3,\"active\":1}");
+    Is(Narrow(Modal(true)), "{\"type\":\"modal\",\"on\":true}");
+    Is(Narrow(Modal(false)), "{\"type\":\"modal\",\"on\":false}");
+    Is(Narrow(WsEdit(7)), "{\"type\":\"wsEdit\",\"id\":7}");
+    Is(Narrow(WsEdit(0)), "{\"type\":\"wsEdit\",\"id\":0}");
+    Is(Narrow(CycleFocus(true)), "{\"type\":\"cycleFocus\",\"shift\":true}");
+    Is(Narrow(CycleFocus(false)), "{\"type\":\"cycleFocus\",\"shift\":false}");
+    Is(Narrow(Plain(L"closeDrops")), "{\"type\":\"closeDrops\"}");
+    Is(Narrow(Plain(L"focusUrl")), "{\"type\":\"focusUrl\"}");
+    CHECK(ValidJson(Narrow(BuildPalette(RichPalette()))));
+    CHECK(ValidJson(Narrow(BuildPalette(PaletteView()))));
+    CHECK(ValidJson(Narrow(SiteJson(SiteView()))));
+}
+
 }  // namespace
+
+// The palette, the site, shield and theme pieces, and the small messages (chromestate.h).
+void ChromeMessageTests() {
+    PaletteGolden();
+    PaletteEmpty();
+    SiteGolden();
+    ShieldGolden();
+    ThemeGolden();
+    SmallMessages();
+}
 
 void ChromeStateTests() {
     DefaultText();
