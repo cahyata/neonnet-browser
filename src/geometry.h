@@ -9,7 +9,9 @@
 //  - the frame is 5 DIP on every side, and 0 while the window is maximized or fullscreen;
 //  - the chrome row is 84 DIP tall, plus 28 for the bookmarks bar and 34 for the find bar (scaled
 //    as one sum, not one row at a time); with the tabs on the side it loses the 38 DIP tab row and
-//    is 46 DIP tall, the address bar alone;
+//    is 46 DIP tall, the address bar alone, and the find row is no longer part of it: it is a 34 DIP
+//    row (`find`) at the top of the page area, right of the strip, and the dock, the page and the
+//    panel start below it, so the strip does not move;
 //  - the chrome host starts as the chrome row and, when not fullscreen, is stretched down to the
 //    top of the status bar: the toolbar browser covers the whole interior and its region clips it
 //    back to the rows it may paint (this keeps a dropdown from flashing the page through it);
@@ -59,8 +61,9 @@ struct Inputs {
     double panelShown = 1.0;    // 0..1 while the panel slides open: the share of its width it has
     double dockShown = 1.0;     // ... and the same for the dock
     int dockWidthDip = 500;     // the dock's width in DIP, as the setting or a drag left it
-    bool split = false;         // two panes side by side
-    double splitRatio = 0.5;    // the left pane's share of the content width
+    bool split = false;         // two panes (side by side, or stacked top/bottom when splitStacked)
+    bool splitStacked = false;  // stacked top/bottom instead of side by side
+    double splitRatio = 0.5;    // the left (or top) pane's share of the content size
 };
 
 // Every rectangle the window places, in client pixels. A closed panel or an unsplit content area
@@ -72,6 +75,7 @@ struct Frames {
     Rect chrome;      // the rows the toolbar paints: tab strip, address bar, bookmarks, find
     Rect chromeHost;  // the toolbar browser's window (full interior height, clipped by its region)
     Rect status;      // the GDI status bar
+    Rect find;        // the find row with the tabs on the side: top of the page area, right of the strip (else empty)
     Rect sideTabs;    // the vertical tab strip, on the left below the chrome row
     Rect wa;          // the dock's whole column
     Rect waHeader;    // the dock's title bar
@@ -85,5 +89,18 @@ struct Frames {
 };
 
 Frames Compute(const Inputs& in);
+
+// Split view ratio helpers: clamp a raw ratio so neither pane is narrower/shorter than `minPaneDip`
+// (320 DIP by default, or 0.5 when the content is smaller than two such panes), and reset to 50/50.
+double ClampSplitRatio(double ratio, int contentSizePx, unsigned dpi, int minPaneDip = 320);
+inline double ResetSplitRatio() { return 0.5; }
+
+enum class SplitDropSide { None, Left, Right, Top, Bottom, ReplaceLeft, ReplaceRight };
+// Hit-test a pointer position (in client pixels) against `content`.
+// When `splitActive` is false, tests the 15% Left/Right/Top/Bottom edge zones.
+// When `splitActive` is true, tests whether the pointer is over the left/top pane (ReplaceLeft)
+// or right/bottom pane (ReplaceRight), ignoring edge zones.
+SplitDropSide HitTestSplitDrop(int px, int py, const Rect& content, unsigned dpi,
+                               bool splitActive = false, bool splitStacked = false, double splitRatio = 0.5);
 
 }  // namespace geometry

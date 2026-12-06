@@ -8,6 +8,8 @@
 #include "geometry.h"
 #include "test.h"
 
+#include <limits>
+
 namespace {
 
 using geometry::Compute;
@@ -105,15 +107,23 @@ void SideTabs() {
     CHECK(Same(f.sideTabs, 5, 51, 53, 771));
     CHECK(Same(f.content, 53, 51, 1275, 771));
 
-    // The tab row is the only row the strip replaces: the bookmarks and find rows stay.
+    // The bookmarks row stays in the chrome row. The find row does not: it is the top of the page
+    // area, right of the strip, and the strip keeps its place.
     in = In();
     in.sideTabs = true;
     in.bookmarksBar = true;
     in.findOpen = true;
     f = Compute(in);
-    CHECK(Same(f.chrome, 5, 5, 1275, 113));   // 5 + 46 + 28 + 34
-    CHECK(Same(f.sideTabs, 5, 113, 245, 771));
+    CHECK(Same(f.chrome, 5, 5, 1275, 79));    // 5 + 46 + 28
+    CHECK(Same(f.sideTabs, 5, 79, 245, 771));
+    CHECK(Same(f.find, 245, 79, 1275, 113));  // + 34
     CHECK(Same(f.content, 245, 113, 1275, 771));
+    CHECK(Same(f.wa, 245, 113, 745, 771));
+    in.findOpen = false;
+    CHECK(Empty(Compute(in).find));
+    in.sideTabs = false;
+    in.findOpen = true;
+    CHECK(Empty(Compute(in).find));           // tabs on top: the find row is part of the chrome row
 
     // With the panel open the strip keeps its width and the page keeps its 200 DIP.
     in = In();
@@ -352,6 +362,38 @@ void SplitView() {
     CHECK(f.rightPane.right == f.content.right);
     CHECK(f.leftPane.top == f.content.top && f.leftPane.bottom == f.content.bottom);
     CHECK(f.rightPane.top == f.content.top && f.rightPane.bottom == f.content.bottom);
+
+    // Stacked split view: horizontal 4 DIP divider, top/bottom panes, 160 DIP minimum height.
+    in = In();
+    in.split = true;
+    in.splitStacked = true;
+    f = Compute(in);
+    // Content is 5..1275 x 89..771 (height = 682, avail = 678, top = 339).
+    CHECK(Same(f.leftPane, 5, 89, 1275, 428));
+    CHECK(Same(f.divider, 5, 428, 1275, 432));
+    CHECK(Same(f.rightPane, 5, 432, 1275, 771));
+    CHECK(Height(f.divider) == 4);
+    CHECK(Height(f.leftPane) == 339 && Height(f.rightPane) == 339);
+
+    // Stacked ratio clamps to the 160 DIP minimum height.
+    in.splitRatio = 0.0;
+    f = Compute(in);
+    CHECK(Height(f.leftPane) == 160);
+    CHECK(Height(f.rightPane) == 518);
+    in.splitRatio = 1.0;
+    f = Compute(in);
+    CHECK(Height(f.leftPane) == 518);
+    CHECK(Height(f.rightPane) == 160);
+
+    // When content is shorter than two 160 DIP panes, each gets half of what there is.
+    in = In(640, 420);   // content height = 391 - 89 = 302 < 2 * 160 + 4
+    in.split = true;
+    in.splitStacked = true;
+    in.splitRatio = 0.1;
+    f = Compute(in);
+    CHECK(Height(f.content) == 302);
+    CHECK(Height(f.leftPane) == 149);
+    CHECK(Height(f.rightPane) == 149);
 }
 
 void DpiRounding() {
@@ -529,6 +571,95 @@ void SlidingOpen() {
     CHECK(Width(Compute(in).wa) == 500);
 }
 
+void SplitRatioHelpers() {
+    using geometry::ClampSplitRatio;
+    using geometry::ResetSplitRatio;
+
+    CHECK(ResetSplitRatio() == 0.5);
+
+    // At 1270 px content width and 96 DPI (4 px gap -> 1266 avail), minPane = 320 px.
+    Inputs in = In(1280, 800);
+    in.split = true;
+    in.splitRatio = ClampSplitRatio(0.0, 1270, 96);
+    Frames f = Compute(in);
+    CHECK(Width(f.leftPane) == 320);
+    CHECK(Width(f.rightPane) == 946);
+
+    in.splitRatio = ClampSplitRatio(1.0, 1270, 96);
+    f = Compute(in);
+    CHECK(Width(f.rightPane) == 320);
+    CHECK(Width(f.leftPane) == 946);
+
+    // Interior ratio passes through unchanged.
+    CHECK(ClampSplitRatio(0.45, 1270, 96) == 0.45);
+
+    // Narrower than two 320 DIP panes (e.g. 640 px window -> 630 px content): snaps to 50/50.
+    CHECK(ClampSplitRatio(0.1, 630, 96) == 0.5);
+    CHECK(ClampSplitRatio(0.9, 630, 96) == 0.5);
+
+    // High DPI (150%, 144 DPI): 320 DIP -> 480 px, 4 DIP gap -> 6 px.
+    // 1400 px content -> 1394 avail -> 480 px minimum on either side.
+    in = In(1410, 900);
+    in.dpi = 144;
+    in.split = true;
+    in.splitRatio = ClampSplitRatio(0.05, Width(Compute(in).content), 144);
+    f = Compute(in);
+    CHECK(Width(f.leftPane) == 480);
+
+    // Non-finite inputs fall back to 0.5.
+    CHECK(ClampSplitRatio(std::numeric_limits<double>::quiet_NaN(), 1270, 96) == 0.5);
+
+    // Stacked split uses a 160 DIP minimum height: 682 px content -> 678 avail -> 160 px min.
+    in = In(1280, 800);
+    in.split = true;
+    in.splitStacked = true;
+    in.splitRatio = ClampSplitRatio(0.0, Height(Compute(in).content), 96, 160);
+    f = Compute(in);
+    CHECK(Height(f.leftPane) == 160);
+    CHECK(Height(f.rightPane) == 518);
+}
+
+void SplitDropHitTest() {
+    using geometry::HitTestSplitDrop;
+    using geometry::SplitDropSide;
+    const Rect content{ 100, 50, 1100, 650 };  // 1000x600 -> 15% X = 150 px, 15% Y = 90 px
+    CHECK(HitTestSplitDrop(100, 300, content, 96) == SplitDropSide::Left);
+    CHECK(HitTestSplitDrop(249, 300, content, 96) == SplitDropSide::Left);
+    CHECK(HitTestSplitDrop(250, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(600, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(950, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(951, 300, content, 96) == SplitDropSide::Right);
+    CHECK(HitTestSplitDrop(1099, 300, content, 96) == SplitDropSide::Right);
+    // Top and bottom 15% zones (inside X interior): 50..139 is Top, 561..649 is Bottom.
+    CHECK(HitTestSplitDrop(600, 50, content, 96) == SplitDropSide::Top);
+    CHECK(HitTestSplitDrop(600, 139, content, 96) == SplitDropSide::Top);
+    CHECK(HitTestSplitDrop(600, 140, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(600, 560, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(600, 561, content, 96) == SplitDropSide::Bottom);
+    CHECK(HitTestSplitDrop(600, 649, content, 96) == SplitDropSide::Bottom);
+    // Outside content bounds (above, below, left, right, or empty rect) -> None.
+    CHECK(HitTestSplitDrop(110, 49, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(110, 650, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(99, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(1100, 300, content, 96) == SplitDropSide::None);
+    CHECK(HitTestSplitDrop(10, 10, Rect{ 0, 0, 0, 100 }, 96) == SplitDropSide::None);
+
+    // When split is active (side-by-side, ratio 0.3 -> avail=996, left=299 -> 100..399, div 399..403, right 403..1100):
+    // edge zones are ignored and hovering anywhere in a pane returns ReplaceLeft / ReplaceRight.
+    CHECK(HitTestSplitDrop(105, 300, content, 96, true, false, 0.3) == SplitDropSide::ReplaceLeft);
+    CHECK(HitTestSplitDrop(398, 300, content, 96, true, false, 0.3) == SplitDropSide::ReplaceLeft);
+    CHECK(HitTestSplitDrop(400, 300, content, 96, true, false, 0.3) == SplitDropSide::None);  // divider
+    CHECK(HitTestSplitDrop(403, 300, content, 96, true, false, 0.3) == SplitDropSide::ReplaceRight);
+    CHECK(HitTestSplitDrop(1095, 300, content, 96, true, false, 0.3) == SplitDropSide::ReplaceRight);
+
+    // When split is active (stacked, ratio 0.5 -> avail=596, top=298 -> 50..348, div 348..352, bottom 352..650):
+    CHECK(HitTestSplitDrop(600, 60, content, 96, true, true, 0.5) == SplitDropSide::ReplaceLeft);
+    CHECK(HitTestSplitDrop(600, 347, content, 96, true, true, 0.5) == SplitDropSide::ReplaceLeft);
+    CHECK(HitTestSplitDrop(600, 350, content, 96, true, true, 0.5) == SplitDropSide::None);  // divider
+    CHECK(HitTestSplitDrop(600, 352, content, 96, true, true, 0.5) == SplitDropSide::ReplaceRight);
+    CHECK(HitTestSplitDrop(600, 640, content, 96, true, true, 0.5) == SplitDropSide::ReplaceRight);
+}
+
 }  // namespace
 
 void GeometryTests() {
@@ -540,6 +671,8 @@ void GeometryTests() {
     DockWidth();
     SlidingOpen();
     SplitView();
+    SplitRatioHelpers();
+    SplitDropHitTest();
     DpiRounding();
     TinyWindowsStayNonNegative();
     RectanglesDoNotOverlap();
