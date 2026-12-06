@@ -62,7 +62,8 @@ function writtenText(){
   const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
   for(let node; (node = walker.nextNode());)
     if(!node.parentElement.closest('script,style')) add(node.nodeValue, text => { node.nodeValue = text; });
-  for(const name of ['title', 'placeholder', 'aria-label'])
+  // tip.js moves a title into data-nn-tip as soon as the page is parsed
+  for(const name of ['data-nn-tip', 'title', 'placeholder', 'aria-label'])
     for(const el of document.querySelectorAll('[' + name + ']')) add(el.getAttribute(name), text => el.setAttribute(name, text));
   return () => found.forEach(write => write());
 }

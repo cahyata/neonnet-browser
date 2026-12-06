@@ -1511,6 +1511,18 @@ static std::string TokensStyleTag() {
     return tag;
 }
 
+// The tooltip every NeonNet page shares (ui/tip.css and ui/tip.js) instead of the native title box. It goes
+// into every page, in front of the page's own script, so no page has to ask for it.
+static const std::string& TipTags() {
+    static const std::string tags = [] {
+        std::string css, js;
+        if (!LoadUi(IDR_TIP_CSS, css)) css.clear();
+        if (!LoadUi(IDR_TIP_JS, js)) js.clear();
+        return "<style id=\"nn-tip-style\">" + css + "</style><script>" + js + "</script>";
+    }();
+    return tags;
+}
+
 // What NeonNet's list pages share (ui/common.css and ui/common.js) goes where a page asks for it:
 // <!--nn:common--> in its head, before the page's own style and script.
 static void InsertCommonTags(std::string& page) {
@@ -4441,7 +4453,7 @@ public:
             else body = cssTag + body;
             // The design tokens come first, so a page's own style can still refine a value.
             size_t hopen = body.find("<head>");
-            if (hopen != std::string::npos) body.insert(hopen + 6, ApiKeyTag() + TokensStyleTag());
+            if (hopen != std::string::npos) body.insert(hopen + 6, ApiKeyTag() + TokensStyleTag() + TipTags());
             return new StringResource(std::move(body), "text/html", 200);
         }
         // Unknown neonnet:// page: a themed page with a proper title (the tab would otherwise

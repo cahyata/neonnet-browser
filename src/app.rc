@@ -24,6 +24,8 @@ IDR_COMMON_JS RCDATA "..\\ui\\common.js"
 IDR_READER_JS RCDATA "..\\ui\\reader.js"
 IDR_ERROR RCDATA "..\\ui\\error.html"
 IDR_DOWNLOAD_JS RCDATA "..\\ui\\download.js"
+IDR_TIP_CSS RCDATA "..\\ui\\tip.css"
+IDR_TIP_JS RCDATA "..\\ui\\tip.js"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 1,11,2,0
