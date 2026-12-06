@@ -57,6 +57,7 @@
 #include "resource.h"
 #include "renderer.h"
 #include "actions.h"
+#include "asks.h"
 #include "browserkinds.h"
 #include "api.h"
 #include "json.h"
@@ -219,7 +220,7 @@ struct ClosedTab { std::wstring url; int index; bool pinned = false; int wsId = 
 // browser callback hands over one of these; it is shown in the NeonNet theme later, from the
 // window procedure (never inside the callback), and the callback is answered afterwards.
 struct DlgReq {
-    enum Kind { ALERT, CONFIRM, PROMPT, UNLOAD, PERM, MEDIA, PWSAVE } kind = ALERT;
+    asks::Kind kind = asks::Kind::Alert;   // which dialog, and the rules for its answer (asks.h)
     int tabId = 0;
     std::wstring origin, message, defText, secret;   // secret: the password to save (PWSAVE), wiped after use
     bool isReload = false;
@@ -286,8 +287,7 @@ struct App {
     std::set<std::wstring> certAllow;  // host:port the user chose to open despite a certificate error, until NeonNet closes
     std::set<std::wstring> httpAllow;  // hosts the user chose to open over plain http (HTTPS-only mode), until NeonNet closes
     std::set<std::wstring> warned;     // what NeonNet itself showed a warning for ("cert|host:port", "http|host"): only these can be proceeded
-    std::deque<std::unique_ptr<DlgReq>> dlgQueue;   // dialogs waiting for the one on screen
-    bool dlgBusy = false;
+    asks::Serial<std::unique_ptr<DlgReq>> dlgQueue;   // dialogs in order, one on screen at a time (asks.h)
     bool sessionPending = false;      // a write of the open tabs to session.txt is scheduled
     std::string lastStateJson;
     std::wstring cachedBmBarJson;
@@ -1440,7 +1440,7 @@ static std::wstring SearchUrlFor(const std::wstring& query) { return engines::Se
 // Which of CEF's flags mean which permission, in the order of permissions::Kind. `bit`:
 // CEF_PERMISSION_TYPE_* (permission prompt). `media`: CEF_MEDIA_PERMISSION_* (camera and
 // microphone requests).
-struct PermFlags { uint32_t bit, media; };
+using PermFlags = asks::PermBits;
 static const PermFlags PERM_FLAGS[] = {
     { CEF_PERMISSION_TYPE_GEOLOCATION, 0 },                                                       // Location
     { CEF_PERMISSION_TYPE_CAMERA_STREAM, CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE },             // Camera
@@ -1471,13 +1471,8 @@ static_assert(sizeof(PERM_FLAGS) / sizeof(PERM_FLAGS[0]) == (size_t)permissions:
 // The permissions a request is for, by key (a request can ask for several at once).
 static std::vector<std::wstring> PermKeys(bool media, uint32_t p) {
     std::vector<std::wstring> v;
-    uint32_t known = 0;
-    for (int i = 0; i < (int)permissions::Kind::Count; i++) {
-        const uint32_t flags = media ? PERM_FLAGS[i].media : PERM_FLAGS[i].bit;
-        known |= flags;
-        if (p & flags) v.push_back(permissions::About((permissions::Kind)i).key);
-    }
-    if ((p & ~known) || v.empty()) v.push_back(permissions::About(permissions::Kind::Other).key);
+    for (permissions::Kind k : asks::PermissionKinds(media, p, PERM_FLAGS, sizeof(PERM_FLAGS) / sizeof(PERM_FLAGS[0])))
+        v.push_back(permissions::About(k).key);
     return v;
 }
 
@@ -2367,7 +2362,7 @@ public:
                     const CefString& default_prompt_text, CefRefPtr<CefJSDialogCallback> callback, bool& suppress_message) override {
         if (IsUiBrowser(browser)) return false;
         auto* r = new DlgReq;
-        r->kind = type == JSDIALOGTYPE_ALERT ? DlgReq::ALERT : type == JSDIALOGTYPE_CONFIRM ? DlgReq::CONFIRM : DlgReq::PROMPT;
+        r->kind = type == JSDIALOGTYPE_ALERT ? asks::Kind::Alert : type == JSDIALOGTYPE_CONFIRM ? asks::Kind::Confirm : asks::Kind::Prompt;
         if (Tab* t = TabOf(browser)) r->tabId = t->id();
         r->origin = origin_url.ToWString(); r->message = message_text.ToWString(); r->defText = default_prompt_text.ToWString();
         r->js = callback;
@@ -2377,7 +2372,7 @@ public:
     bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser, const CefString&, bool is_reload, CefRefPtr<CefJSDialogCallback> callback) override {
         if (IsUiBrowser(browser)) return false;
         auto* r = new DlgReq;
-        r->kind = DlgReq::UNLOAD; r->isReload = is_reload; r->js = callback;
+        r->kind = asks::Kind::Unload; r->isReload = is_reload; r->js = callback;
         if (Tab* t = TabOf(browser)) { r->tabId = t->id(); r->origin = t->url; }
         if (!QueueDialog(r)) callback->Continue(true, CefString());
         return true;
@@ -2388,7 +2383,7 @@ public:
         // otherwise bring up Chromium's "access other apps on this device" bubble
         if (IsUiBrowser(browser)) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
         auto* r = new DlgReq;
-        r->kind = DlgReq::PERM; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->perm = callback;
+        r->kind = asks::Kind::Perm; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->perm = callback;
         if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Continue(CEF_PERMISSION_RESULT_DISMISS);
         return true;
@@ -2397,7 +2392,7 @@ public:
                                         uint32_t requested_permissions, CefRefPtr<CefMediaAccessCallback> callback) override {
         if (IsUiBrowser(browser)) { callback->Cancel(); return true; }
         auto* r = new DlgReq;
-        r->kind = DlgReq::MEDIA; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->media = callback;
+        r->kind = asks::Kind::Media; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->media = callback;
         if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Cancel();
         return true;
@@ -2873,7 +2868,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (!r.reply.pass.empty()) SecureZeroMemory(&r.reply.pass[0], r.reply.pass.size() * sizeof(wchar_t));
         if (!r.ask.origin.empty()) {
             auto* req = new DlgReq;
-            req->kind = DlgReq::PWSAVE; req->tabId = t->id(); req->origin = r.ask.origin;
+            req->kind = asks::Kind::PwSave; req->tabId = t->id(); req->origin = r.ask.origin;
             req->defText = r.ask.user; req->secret = r.ask.pass;
             if (!QueueDialog(req)) {}   // QueueDialog deletes req when it fails
         }
@@ -4465,31 +4460,29 @@ static std::wstring PermissionLines(bool media, uint32_t p) {
 
 // Shows one request and answers its callback.
 static void ShowDlgReq(DlgReq& r) {
+    // the window is closing: the request is answered without being shown (asks::UnshownAnswer)
     auto cancelAll = [&] {
-        if (r.js) r.js->Continue(r.kind == DlgReq::UNLOAD, CefString());
-        if (r.perm) r.perm->Continue(CEF_PERMISSION_RESULT_DISMISS);
-        if (r.media) r.media->Cancel();
+        switch (asks::UnshownAnswer(r.kind)) {
+        case asks::Unshown::Leave: if (r.js) r.js->Continue(true, CefString()); break;
+        case asks::Unshown::Refuse: if (r.js) r.js->Continue(false, CefString()); if (r.media) r.media->Cancel(); break;
+        case asks::Unshown::Dismiss: if (r.perm) r.perm->Continue(CEF_PERMISSION_RESULT_DISMISS); break;
+        }
     };
     if (g.closing) { cancelAll(); return; }
     std::wstring origin;
     std::vector<std::wstring> keys;
-    if (r.kind == DlgReq::PERM || r.kind == DlgReq::MEDIA) {
+    if (r.kind == asks::Kind::Perm || r.kind == asks::Kind::Media) {
         origin = OriginOf(r.origin);
-        keys = PermKeys(r.kind == DlgReq::MEDIA, r.perms);
-        if (!origin.empty()) {
-            // a choice made for this site before (in the site panel or by an earlier answer): no second question
-            bool anyBlock = false, allAllow = true;
-            for (const auto& k : keys) {
-                const int v = permissions::Get(origin, k);
-                if (v == permissions::BLOCK) anyBlock = true;
-                if (v != permissions::ALLOW) allAllow = false;
-            }
-            if (anyBlock || allAllow) {
-                bool allow = !anyBlock;
-                if (r.perm) r.perm->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
-                if (r.media) { if (allow) r.media->Continue(r.perms); else r.media->Cancel(); }
-                return;
-            }
+        keys = PermKeys(r.kind == asks::Kind::Media, r.perms);
+        // a choice made for this site before (in the site panel or by an earlier answer): no second question
+        std::vector<int> saved;
+        if (!origin.empty()) for (const auto& k : keys) saved.push_back(permissions::Get(origin, k));
+        const asks::Saved pre = asks::SavedFor(r.kind, !origin.empty(), saved);
+        if (pre != asks::Saved::Ask) {
+            const bool allow = pre == asks::Saved::Allow;
+            if (r.perm) r.perm->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
+            if (r.media) { if (allow) r.media->Continue(r.perms); else r.media->Cancel(); }
+            return;
         }
     }
     if (r.tabId) if (Tab* t = FindTab(r.tabId)) if (t->id() != g.strip.Active()) SelectTab(t->id(), false);   // the page that asks is shown
@@ -4497,75 +4490,84 @@ static void ShowDlgReq(DlgReq& r) {
     DlgState st;
     std::wstring host = OriginHost(r.origin);
     switch (r.kind) {
-    case DlgReq::ALERT:
+    case asks::Kind::Alert:
         st.title = host + L" SAYS"; st.message = r.message;
-        st.buttons = { { L"OK", 1 } }; st.defId = st.cancelId = 1;
+        st.buttons = { { L"OK", 1 } };
         break;
-    case DlgReq::CONFIRM:
+    case asks::Kind::Confirm:
         st.title = host + L" SAYS"; st.message = r.message;
-        st.buttons = { { L"OK", 1 }, { L"CANCEL", 0 } }; st.defId = 1; st.cancelId = 0;
+        st.buttons = { { L"OK", 1 }, { L"CANCEL", 0 } };
         break;
-    case DlgReq::PROMPT:
+    case asks::Kind::Prompt:
         st.title = host + L" SAYS"; st.message = r.message;
         { DlgField f; f.value = r.defText; st.fields.push_back(f); }
-        st.buttons = { { L"OK", 1 }, { L"CANCEL", 0 } }; st.defId = 1; st.cancelId = 0;
+        st.buttons = { { L"OK", 1 }, { L"CANCEL", 0 } };
         break;
-    case DlgReq::UNLOAD:
+    case asks::Kind::Unload:
         st.title = host + (r.isReload ? L" - RELOAD?" : L" - LEAVE?");
         st.message = r.isReload ? L"Reload this site?\nChanges you made may not be saved." : L"Leave this site?\nChanges you made may not be saved.";
-        st.buttons = { { r.isReload ? L"RELOAD" : L"LEAVE", 1 }, { L"STAY", 0 } }; st.defId = 1; st.cancelId = 0;
+        st.buttons = { { r.isReload ? L"RELOAD" : L"LEAVE", 1 }, { L"STAY", 0 } };
         break;
-    case DlgReq::PWSAVE: {
+    case asks::Kind::PwSave: {
         bool exists = passwords::Has(r.origin, r.defText);
         st.title = host + (exists ? L" - UPDATE PASSWORD?" : L" - SAVE PASSWORD?");
         st.message = (exists ? L"Replace the saved password for " : L"Save the password for ") + (r.defText.empty() ? std::wstring(L"this account") : r.defText) +
                      L" on " + r.origin + L"?" + (r.origin.rfind(L"http://", 0) == 0 ? L"\nThis site is not encrypted (http)." : L"") +
                      L"\nIt is stored encrypted with your Windows account.";
-        st.buttons = { { exists ? L"UPDATE" : L"SAVE", 1 }, { L"NEVER FOR THIS SITE", 2 }, { L"NOT NOW", 0 } }; st.defId = 1; st.cancelId = 0;
+        st.buttons = { { exists ? L"UPDATE" : L"SAVE", 1 }, { L"NEVER FOR THIS SITE", 2 }, { L"NOT NOW", 0 } };
         break;
     }
-    case DlgReq::PERM: case DlgReq::MEDIA:
+    case asks::Kind::Perm: case asks::Kind::Media:
         st.title = host + L" WANTS TO";
-        st.message = PermissionLines(r.kind == DlgReq::MEDIA, r.perms) +
+        st.message = PermissionLines(r.kind == asks::Kind::Media, r.perms) +
                      (g.incognito ? L"\nYour answer is kept until this window closes." : L"\nYour answer is remembered for this site.") +
                      L"\nChange it any time from the lock icon in the address bar.";
-        st.buttons = { { L"ALLOW", 1 }, { L"BLOCK", 2 } }; st.defId = 2; st.cancelId = 0;   // Enter blocks: the safe answer
+        st.buttons = { { L"ALLOW", 1 }, { L"BLOCK", 2 } };
         break;
     }
+    const asks::Layout layout = asks::LayoutOf(r.kind);   // which button Enter and Esc pick
+    st.defId = layout.defaultButton; st.cancelId = layout.cancelButton;
     int res = winui::RunDialog(UiEnv(), st);
 
     switch (r.kind) {
-    case DlgReq::ALERT: case DlgReq::CONFIRM: r.js->Continue(res == 1, CefString()); break;
-    case DlgReq::PROMPT: r.js->Continue(res == 1, st.fields[0].value); break;
-    case DlgReq::UNLOAD: r.js->Continue(res == 1, CefString()); break;
-    case DlgReq::PWSAVE:
-        if (res == 1) passwords::Store(r.origin, r.defText, r.secret); else if (res == 2) passwords::NeverAdd(r.origin);
+    case asks::Kind::Alert: case asks::Kind::Confirm: case asks::Kind::Unload: r.js->Continue(asks::Accepted(res), CefString()); break;
+    case asks::Kind::Prompt: r.js->Continue(asks::Accepted(res), st.fields[0].value); break;
+    case asks::Kind::PwSave:
+        switch (asks::PasswordReply(res)) {
+        case asks::PwReply::Store: passwords::Store(r.origin, r.defText, r.secret); break;
+        case asks::PwReply::NeverForSite: passwords::NeverAdd(r.origin); break;
+        case asks::PwReply::Nothing: break;
+        }
         if (!r.secret.empty()) SecureZeroMemory(&r.secret[0], r.secret.size() * sizeof(wchar_t));
         break;
-    case DlgReq::PERM:
-        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) permissions::Set(origin, k, res);
-        r.perm->Continue(res == 1 ? CEF_PERMISSION_RESULT_ACCEPT : res == 2 ? CEF_PERMISSION_RESULT_DENY : CEF_PERMISSION_RESULT_DISMISS);
+    case asks::Kind::Perm: {
+        const int kept = asks::SiteAnswerFor(res, !origin.empty());
+        if (kept != permissions::ASK) for (const auto& k : keys) permissions::Set(origin, k, kept);
+        const asks::PermReply reply = asks::PermissionReply(res);
+        r.perm->Continue(reply == asks::PermReply::Accept ? CEF_PERMISSION_RESULT_ACCEPT :
+                         reply == asks::PermReply::Deny ? CEF_PERMISSION_RESULT_DENY : CEF_PERMISSION_RESULT_DISMISS);
         SendState();
         break;
-    case DlgReq::MEDIA:
-        if ((res == 1 || res == 2) && !origin.empty()) for (const auto& k : keys) permissions::Set(origin, k, res);
-        if (res == 1) r.media->Continue(r.perms); else r.media->Cancel();
+    }
+    case asks::Kind::Media: {
+        const int kept = asks::SiteAnswerFor(res, !origin.empty());
+        if (kept != permissions::ASK) for (const auto& k : keys) permissions::Set(origin, k, kept);
+        if (asks::Accepted(res)) r.media->Continue(r.perms); else r.media->Cancel();
         SendState();
         break;
+    }
     }
 }
 
-// Dialogs one after the other: a page that opens several (or two tabs asking at once) gets them in order.
+// Dialogs one after the other, in the order they came (asks::Serial): a page that opens several, or two
+// tabs asking at once, gets them in turn.
 static void OnDialogMsg(std::unique_ptr<DlgReq> r) {
-    g.dlgQueue.push_back(std::move(r));
-    if (g.dlgBusy) return;
-    g.dlgBusy = true;
-    while (!g.dlgQueue.empty()) {
-        std::unique_ptr<DlgReq> next = std::move(g.dlgQueue.front());
-        g.dlgQueue.pop_front();
+    if (!g.dlgQueue.Push(std::move(r))) return;   // another dialog is on screen: this one follows it
+    for (;;) {
+        std::unique_ptr<DlgReq> next;
+        if (!g.dlgQueue.Pop(next)) break;
         ShowDlgReq(*next);
     }
-    g.dlgBusy = false;
 }
 
 static void ShowMenu(int cssRightGap, int cssY, double ratio) {
@@ -5946,15 +5948,16 @@ static void AskMedia(std::unique_ptr<MediaAsk> m) {
         L"No: save it to your computer.\nCancel: do nothing.";
     int r = MessageBoxW(g.hwnd, text.c_str(), L"NeonNet - format not supported", MB_YESNOCANCEL | MB_ICONQUESTION);
     if (g.closing) return;
+    const asks::MediaReply reply = asks::MediaAnswer(r == IDYES, r == IDNO);   // Cancel: nothing (asks.h)
     if (!m->callback) {
         // the video is shown as a page: start the download now, the answer is remembered by its URL
-        if (!m->browser || (r != IDYES && r != IDNO)) return;
-        g_dlJobs.PrepareMediaDoc(m->url, m->name, m->mime, r == IDYES);
+        if (!m->browser || reply == asks::MediaReply::Nothing) return;
+        g_dlJobs.PrepareMediaDoc(m->url, m->name, m->mime, reply == asks::MediaReply::Open);
         m->browser->GetHost()->StartDownload(m->url);
         return;
     }
-    if (r != IDYES && r != IDNO) return;   // Cancel: releasing the callback cancels the download
-    g_dlJobs.MediaChoice(m->id, m->url, m->name, m->mime, r == IDYES, std::move(m->callback));
+    if (reply == asks::MediaReply::Nothing) return;   // Cancel: releasing the callback cancels the download
+    g_dlJobs.MediaChoice(m->id, m->url, m->name, m->mime, reply == asks::MediaReply::Open, std::move(m->callback));
 }
 
 // Cancel, open, show, retry or open root folder for the downloads page. Only the id comes from the page;

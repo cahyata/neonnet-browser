@@ -379,6 +379,7 @@ void SettingsPageTests(); // settingspage_test.cpp
 void DockTests();        // dock_test.cpp
 void JsonvalTests();     // jsonval_test.cpp
 void OverlayTests();     // overlay_test.cpp
+void AsksTests();        // asks_test.cpp
 
 int main() {
     EverySettingHasASample();
@@ -444,6 +445,7 @@ int main() {
     DockTests();
     JsonvalTests();
     OverlayTests();
+    AsksTests();
     printf("%d checks, %d failed\n", checks, failed);
     return failed ? 1 : 0;
 }
