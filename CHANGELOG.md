@@ -23,7 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - **Drag a tab out of the strip**: past the strip's edge a tab now becomes a floating card that follows the pointer over the page, with its title in the theme's colours, and the tab itself stays in the strip, dimmed, as a placeholder where it came from. Coming back to the strip returns it to the reorder drag, so it never flickers at the edge. The card is drawn by a window of its own above the page, because a page's own window would cover it.
 
 ### Changed
-- The colours of the `≡` menu, dialogs, tab strip and window now come from `design/tokens.json`, like the pages. `tools/gen_tokens.ps1` also writes `src/tokens.h`. The dimmed text in these menus is a little lighter than before (`#9378c8`).
+- The colours of the `≡` menu, dialogs, tab strip and window now come from `design/tokens.json`, like the pages. `tools/gen_tokens.ps1` also writes `src/tokens.h`. The shortcut text in these menus is a little lighter than before (`#9378c8`).
 - Disabled text in NeonNet's own menus and lists is a little lighter, so it is easier to read.
 - A ready update now sits at the top of the `≡` menu, in the accent colour, above a separator.
 - The `≡` menu groups its commands by what they do. **Split view** keeps its name with a tick when it is on, **Reader mode** says when the page has no reader view, and **History** says when it is off in an incognito window.
@@ -31,6 +31,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - Typing an item's first letter in the `≡` menu jumps to it, and pressing the same letter again moves to the next match.
 - The scanline effect no longer runs over the menu's command text; it stays on the frame, header and separators.
 - The user guide's description of the `≡` menu follows the new order.
+- On a short screen, where the `≡` menu used to run past the bottom and cut off its last commands, the window now stops at the screen edge and the commands scroll with the mouse wheel, Page Up / Page Down or the arrow keys, under a header that stays put. Menus that fit are unchanged.
+- Screen readers can read the `≡` menu and the right-click menus: each item is announced with its name, shortcut, checked and unavailable state, and the spoken position follows the highlight.
 
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.

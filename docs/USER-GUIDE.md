@@ -76,7 +76,7 @@ Matches must contain every word you typed, in the address or the title. Pages yo
 
 ## Performance panel & Battery Saver
 
-Ctrl+Shift+M, the gauge icon, or **Performance** in the `≡` menu opens a panel on the right side of the window; the page gets narrower. Press the same keys, or `✕` in the panel, to close it. While it is closed it uses no memory itself.
+Ctrl+Shift+M or the gauge icon opens a panel on the right side of the window; the page gets narrower. Press the same keys, or `✕` in the panel, to close it. While it is closed it uses no memory itself.
 
 - **Memory, CPU & Sparklines:** KPI cards with live 24-sample SVG sparklines and a segmented breakdown across **Pages**, **App**, and **Engine**. Tabs above 20% CPU are marked **HOT**.
 - **Battery Saver:** shows live Windows battery percentage and AC status, with manual `ON/OFF` and `Auto <=25%`. When active, it throttles background tabs to EcoQoS and puts tabs idle for over 3 minutes to sleep.
@@ -141,7 +141,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 
 An update entry (**Restart to update** or **Download**) at the top when a newer version is ready, then new tab, new incognito window, reopen closed tab, command palette, passwords, bookmarks, history (off in an incognito window), downloads, **Extensions**, zoom in, zoom out, reset zoom, find in page, reader mode (dimmed when the page has no reader view), print, split view, fullscreen, scanlines on/off, developer tools, settings, the user guide, **About NeonNet** (Chromium version and the shortcut list), and **Exit**.
 
-Use the mouse, or the arrow keys and Enter; typing an item's first letter jumps to it. Esc, a click outside the menu, or another click on `≡` closes it.
+Use the mouse, or the arrow keys and Enter; typing an item's first letter jumps to it. On a short screen the menu scrolls with the mouse wheel, Page Up and Page Down, or the arrow keys. Esc, a click outside the menu, or another click on `≡` closes it.
 
 ## Right-click on a page
 

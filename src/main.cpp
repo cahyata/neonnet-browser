@@ -128,12 +128,8 @@ static const int BORDER_DIP = 5;
 static const int CUT_DIP = 16;
 
 // Colours come from design/tokens.json (generated into tokens.h), the same source as ui/tokens.css.
-static const COLORREF C_BG = tok::kPalette[tok::Dark].surface;
 static const COLORREF C_PINK = tok::kPalette[tok::Dark].accent_primary;
 static const COLORREF C_CYAN = tok::kPalette[tok::Dark].accent_secondary;
-static const COLORREF C_YELLOW = tok::kPalette[tok::Dark].highlight;
-static const COLORREF C_MUTED = tok::kPalette[tok::Dark].text_muted;
-static const COLORREF C_GREEN = tok::kPalette[tok::Dark].success;   // accent of an incognito window
 // COLORREF is 0x00BBGGRR, Chromium's colour is 0xAARRGGBB.
 static cef_color_t ToCef(COLORREF c) { return 0xFF000000u | (GetRValue(c) << 16) | (GetGValue(c) << 8) | GetBValue(c); }
 
@@ -1921,8 +1917,7 @@ static void UpdateSplitDropPreview(bool dragging) {
 static LRESULT CALLBACK TabDragGhostProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 static COLORREF SurfaceActiveCol() {   // the active tab's surface in ui/tokens.css
-    if (On(Setting::HighContrast)) return BgCol();
-    return On(Setting::LightMode) ? RGB(0xe4, 0xde, 0xf4) : RGB(0x2d, 0x11, 0x60);
+    return Pal().surface_active;
 }
 
 // How far a point is from the edge of a rounded rectangle: below 0 inside, above 0 outside.
