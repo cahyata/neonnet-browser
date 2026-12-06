@@ -46,7 +46,9 @@ Popup ForPopup(const Facts& f) {
 }
 
 bool RefuseBrowse(const Browse& b) {
-    if (!b.targetIsOwnPage || b.directOrHistory) return false;
+    if (!b.targetIsOwnPage) return false;
+    if (b.redirect) return true;
+    if (b.directOrHistory) return false;
     const bool blank = b.fromUrl.empty() || b.fromUrl == L"about:blank";
     return !b.openerIsOwnPage && (!blank || b.webOpened);
 }

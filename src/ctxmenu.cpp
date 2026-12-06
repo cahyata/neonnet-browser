@@ -21,6 +21,10 @@ std::wstring OneLine(const std::wstring& text) {
 
 Item Separator() { return Item{ Id::None, L"", true }; }
 
+// A web page may not open one of NeonNet's own pages, not even through this menu.
+bool MayOpenLink(const Facts& facts) { return facts.fromOwnPage || !facts.linkIsOwnPage; }
+bool MayOpenSource(const Facts& facts) { return facts.fromOwnPage || !facts.sourceIsOwnPage; }
+
 }  // namespace
 
 Plan For(const Facts& facts) {
@@ -33,17 +37,20 @@ Plan For(const Facts& facts) {
         plan.top.push_back(Separator());
     }
     if (!facts.linkUrl.empty()) {
-        plan.top.push_back({ Id::OpenLinkTab, L"Open link in new tab" });
-        if (!facts.incognitoWindow && Http(facts.linkUrl))
-            plan.top.push_back({ Id::OpenLinkIncognito, L"Open link in incognito window" });
+        const size_t before = plan.top.size();
+        if (MayOpenLink(facts)) {
+            plan.top.push_back({ Id::OpenLinkTab, L"Open link in new tab" });
+            if (!facts.incognitoWindow && Http(facts.linkUrl))
+                plan.top.push_back({ Id::OpenLinkIncognito, L"Open link in incognito window" });
+        }
         if (Http(facts.linkUrl)) plan.top.push_back({ Id::CopyCleanLink, L"Copy clean link" });
-        plan.top.push_back(Separator());
+        if (plan.top.size() > before) plan.top.push_back(Separator());
     }
     if ((facts.mediaKind == Media::Video || facts.mediaKind == Media::Audio) && Http(facts.sourceUrl)) {
         plan.top.push_back({ Id::OpenPlayer, L"Open in system player" });
         plan.top.push_back(Separator());
     }
-    if (facts.mediaKind == Media::Image && Http(facts.sourceUrl)) {
+    if (facts.mediaKind == Media::Image && Http(facts.sourceUrl) && MayOpenSource(facts)) {
         plan.top.push_back({ Id::OpenImageTab, L"Open image in new tab" });
         plan.top.push_back(Separator());
     }
@@ -59,7 +66,7 @@ Action Command(Id id, const Facts& facts) {
     switch (id) {
     case Id::OpenLinkTab:
         action.handled = true;
-        if (facts.linkUrl.rfind(L"http", 0) == 0) action.url = facts.linkUrl;
+        if (facts.linkUrl.rfind(L"http", 0) == 0 && MayOpenLink(facts)) action.url = facts.linkUrl;
         break;
     case Id::ViewSource:
         action.handled = true;
@@ -68,11 +75,11 @@ Action Command(Id id, const Facts& facts) {
         break;
     case Id::OpenImageTab:
         action.handled = true;
-        if (facts.sourceUrl.rfind(L"http", 0) == 0) action.url = facts.sourceUrl;
+        if (facts.sourceUrl.rfind(L"http", 0) == 0 && MayOpenSource(facts)) action.url = facts.sourceUrl;
         break;
     case Id::OpenLinkIncognito:
         action.handled = true;
-        if (facts.linkUrl.rfind(L"http", 0) == 0) action.url = facts.linkUrl;
+        if (facts.linkUrl.rfind(L"http", 0) == 0 && MayOpenLink(facts)) action.url = facts.linkUrl;
         break;
     case Id::CopyCleanLink:
         action.handled = true;

@@ -190,6 +190,20 @@ void BrowseRefusesOwnPagesForTheWeb() {
     b.fromUrl = L"about:blank";
     b.directOrHistory = true;
     CHECK(!popups::RefuseBrowse(b));
+
+    // a server redirect to one of NeonNet's pages, even on a typed load or from one of its pages
+    b = AskedForOwnPage();
+    b.redirect = true;
+    CHECK(popups::RefuseBrowse(b));
+    b.directOrHistory = true;
+    CHECK(popups::RefuseBrowse(b));
+    b.openerIsOwnPage = true;
+    b.fromUrl = L"https://neonnet.ui/newtab.html";
+    CHECK(popups::RefuseBrowse(b));
+    b.fromUrl.clear();
+    CHECK(popups::RefuseBrowse(b));
+    b.targetIsOwnPage = false;         // a redirect anywhere else is not this module's business
+    CHECK(!popups::RefuseBrowse(b));
 }
 
 void OpenFromTabRefusesOwnPagesForTheWeb() {

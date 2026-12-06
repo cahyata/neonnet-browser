@@ -266,6 +266,34 @@ void OpenLinkCommands() {
     CHECK(action.handled && action.url.empty());
 }
 
+void AWebPageCannotOpenNeonNetPages() {
+    Facts facts = Link(L"https://neonnet.ui/warning.html?kind=http");
+    facts.linkIsOwnPage = true;   // on a web page: only the copy item is left
+    Plan plan = ctxmenu::For(facts);
+    CHECK(plan.top.size() == 2 && plan.top[0].id == Id::CopyCleanLink && plan.top[1].separator);
+    CHECK(ctxmenu::Command(Id::OpenLinkTab, facts).url.empty());
+    CHECK(ctxmenu::Command(Id::OpenLinkIncognito, facts).url.empty());
+    CHECK(ctxmenu::Command(Id::CopyCleanLink, facts).url == facts.linkUrl);
+
+    facts.fromOwnPage = true;     // one of NeonNet's own pages may
+    plan = ctxmenu::For(facts);
+    CHECK(plan.top.size() == 4 && plan.top[0].id == Id::OpenLinkTab);
+    CHECK(ctxmenu::Command(Id::OpenLinkTab, facts).url == facts.linkUrl);
+    CHECK(ctxmenu::Command(Id::OpenLinkIncognito, facts).url == facts.linkUrl);
+
+    facts = Page();
+    facts.media = true;
+    facts.mediaKind = Media::Image;
+    facts.sourceUrl = L"https://neonnet.ui/settings.html";
+    facts.sourceIsOwnPage = true;
+    plan = ctxmenu::For(facts);
+    CHECK(plan.top.empty());
+    CHECK(ctxmenu::Command(Id::OpenImageTab, facts).url.empty());
+    facts.fromOwnPage = true;
+    CHECK(ctxmenu::For(facts).top.size() == 2);
+    CHECK(ctxmenu::Command(Id::OpenImageTab, facts).url == facts.sourceUrl);
+}
+
 void ViewPageSourceCommands() {
     Facts facts;
     facts.pageUrl = L"https://example.com/page";
@@ -353,6 +381,7 @@ void CtxMenuTests() {
     SelectionAboveLinkAboveMedia();
     AnEditableFieldGetsNoNeonNetItems();
     OpenLinkCommands();
+    AWebPageCannotOpenNeonNetPages();
     ViewPageSourceCommands();
     OpenImageCommands();
     SearchSelectionCommands();

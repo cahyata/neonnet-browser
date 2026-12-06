@@ -55,11 +55,14 @@ struct Browse {
     std::wstring fromUrl;          // frame->GetURL()
     bool directOrHistory = false;  // the transition is a direct load or forward/back
     bool webOpened = false;        // Tab::webOpened: the web opened this tab
+    bool redirect = false;         // a server redirected the load here
 };
 
 // True when the load is refused: a web page may not take its window to one of NeonNet's own pages,
 // but a blank tab is allowed to until the web has opened it, and a direct load or going back or
-// forward is allowed too.
+// forward is allowed too. A server redirect to one of them is always refused: the web chose that
+// address, even when the load it answers was typed or started on one of NeonNet's pages, and NeonNet's
+// own pages never redirect.
 bool RefuseBrowse(const Browse& browse);
 
 // OnOpenURLFromTab(): true when the open is refused, for the same rule.

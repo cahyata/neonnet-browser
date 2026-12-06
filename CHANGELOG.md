@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - A link dragged from a web page and dropped on the toolbar replaced the toolbar with that website, which could then use the toolbar's commands, such as allowing the camera or the microphone for itself. The toolbar and the performance panel now refuse to leave their own page, and only that page can use their commands.
 - A link containing a certain piece of text, opened from another program while NeonNet was your default browser, did not open and deleted the data of a running incognito session. That text is now only recognised when NeonNet starts itself with it.
 - An install for all users unpacked its files from a copy in your own temporary folder while running with administrator rights, so another program running as you could swap that copy and get its files into Program Files. The copy is now made inside the install folder, which only administrators can change.
+- A website could get one of NeonNet's own pages opened by sending the browser there with a server redirect, even after you typed its address, or through **Open link in new tab** on its link. Both are now refused.
 - The toolbar's guard against `javascript:` addresses could be passed with a space in front. Spaces, tabs and control characters no longer get past it.
 
 ### Added

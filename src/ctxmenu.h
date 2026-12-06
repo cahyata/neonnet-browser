@@ -44,6 +44,12 @@ struct Facts {
     bool incognitoWindow = false;
     std::wstring engineName;  // the search engine's name, for the search item
     std::wstring pageUrl;     // the page's address, for View page source
+    // One of NeonNet's own pages (IsOwnPageAddress() in main.cpp): the page and frame clicked on, the
+    // link and the image. A web page may not open NeonNet's pages, so its link or image to one gets
+    // no open items, and their commands open nothing.
+    bool fromOwnPage = false;
+    bool linkIsOwnPage = false;
+    bool sourceIsOwnPage = false;
 };
 
 struct Item {

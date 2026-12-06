@@ -2374,6 +2374,10 @@ static ctxmenu::Facts MenuFacts(CefRefPtr<CefContextMenuParams> params) {
     facts.selectionText = params->GetSelectionText().ToWString();
     facts.incognitoWindow = g.incognito;
     facts.engineName = engines::Current().name;
+    const std::wstring frameUrl = params->GetFrameUrl().ToWString();
+    facts.fromOwnPage = IsOwnPageAddress(params->GetPageUrl().ToWString()) && (frameUrl.empty() || IsOwnPageAddress(frameUrl));
+    facts.linkIsOwnPage = IsOwnPageAddress(facts.linkUrl);
+    facts.sourceIsOwnPage = IsOwnPageAddress(facts.sourceUrl);
     return facts;
 }
 
@@ -2752,7 +2756,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (v.action == webrules::Verdict::TrimReferrer) return new StrictReferrerHandler(std::move(v.referrer));
         return nullptr;
     }
-    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool is_redirect) override {
         std::wstring url = request->GetURL().ToWString();
         if (IsUiBrowser(browser)) {
             // The toolbar and the panel stay on their own page: a link dropped on them, or a page
@@ -2770,6 +2774,7 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         browse.openerIsOwnPage = IsOwnPageAddress(browse.fromUrl);
         browse.directOrHistory = (request->GetTransitionType() & (TT_DIRECT_LOAD_FLAG | TT_FORWARD_BACK_FLAG)) != 0;
         browse.webOpened = t && t->webOpened;
+        browse.redirect = is_redirect;
         if (popups::RefuseBrowse(browse)) return true;
         if (!t) return false;
         const webrules::Navigation nav{ url, request->GetMethod() == "GET", On(Setting::StripTracking), On(Setting::HttpsOnly) };
