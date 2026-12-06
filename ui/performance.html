@@ -34,7 +34,8 @@ main{flex:1;overflow-y:auto;padding:10px 12px 16px}
 .card.accent{border-color:color-mix(in srgb,var(--accent-secondary) 45%,transparent);border-top:2px solid var(--accent-secondary)}
 .card.eco-on{border-color:color-mix(in srgb,var(--success) 65%,transparent);border-top:2px solid var(--success);box-shadow:0 0 18px color-mix(in srgb,var(--success) 8%,transparent) inset}
 .kpis .card{margin-bottom:8px}
-.klbl{font-size:11px;color:var(--text-muted);letter-spacing:1.4px;display:flex;align-items:center;justify-content:space-between}
+.klbl{font-size:11px;color:var(--text-muted);letter-spacing:1.4px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:8px}
+.klbl>span{white-space:nowrap}
 .kval{font-size:20px;font-weight:bold;color:var(--accent-secondary);margin:4px 0 4px;letter-spacing:-.5px}
 .kval.pink{color:var(--accent-primary-soft)}
 .spark{width:100%;height:26px;display:block}
