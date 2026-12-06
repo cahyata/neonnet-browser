@@ -345,10 +345,10 @@ body.find #find{display:flex}
 .pi{display:flex;align-items:center;gap:10px;padding:7px 12px;cursor:pointer;border-left:2px solid transparent}
 .pi:hover,.pi.sel{background:rgba(var(--accent-secondary-rgb,0,229,255),.14);border-left-color:var(--accent-secondary)}
 .pi .pk{flex:none;min-width:34px;text-align:center;font-size:11px;font-weight:bold;padding:2px 5px;border:1px solid var(--text-muted);color:var(--text-muted)}
-.pi .pk.tab{border-color:var(--accent-secondary);color:var(--accent-secondary)}
-.pi .pk.cmd{border-color:var(--accent-primary);color:var(--accent-primary)}
-.pi .pk.ws{border-color:var(--highlight);color:var(--highlight)}
-.pi .pk.bm{border-color:var(--success,#35ffa0);color:var(--success,#35ffa0)}
+.pi .pk.k-tab{border-color:var(--accent-secondary);color:var(--accent-secondary)}
+.pi .pk.k-cmd{border-color:var(--accent-primary);color:var(--accent-primary)}
+.pi .pk.k-ws{border-color:var(--highlight);color:var(--highlight)}
+.pi .pk.k-bm{border-color:var(--success,#35ffa0);color:var(--success,#35ffa0)}
 .pi .pm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pi .pt{color:var(--text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pi.sel .pt{color:var(--accent-secondary)}
@@ -2608,7 +2608,7 @@ function renderPal(){
     palItems.forEach((it, i) => {
       const row = document.createElement('div');
       row.className = 'pi' + (i === palSel ? ' sel' : '');
-      const pk = document.createElement('span'); pk.className = 'pk ' + it.cls; pk.textContent = it.kind;
+      const pk = document.createElement('span'); pk.className = 'pk k-' + it.cls; pk.textContent = it.kind;
       const pm = document.createElement('div'); pm.className = 'pm';
       const pt = document.createElement('div'); pt.className = 'pt'; pt.textContent = it.title;
       const ps = document.createElement('div'); ps.className = 'ps'; ps.textContent = it.sub || '';
