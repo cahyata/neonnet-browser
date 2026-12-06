@@ -39,6 +39,32 @@ bool SameDir(const std::wstring& a, const std::wstring& b) {
     return _wcsicmp(x.c_str(), y.c_str()) == 0;
 }
 
+// The part of a folder path after its last backslash.
+std::wstring LeafOf(std::wstring dir) {
+    while (dir.size() > 3 && dir.back() == L'\\') dir.pop_back();
+    const size_t slash = dir.find_last_of(L'\\');
+    return slash == std::wstring::npos ? dir : dir.substr(slash + 1);
+}
+
+// The cmd.exe commands that take the program out of its folder once this process has exited. A folder
+// the installer made (named NeonNet) goes whole. A folder the user picked and named otherwise may have
+// had other things put in it since, so only the files of the program are deleted, and the folder itself
+// only if nothing else is left in it.
+std::wstring RemoveProgramFolder(const std::wstring& dir) {
+    if (_wcsicmp(LeafOf(dir).c_str(), APP_DIR_NAME) == 0) return L" & rmdir /s /q \"" + dir + L"\"";
+    static const wchar_t* const files[] = {
+        L"NeonNet.exe", L"NeonNet.dll", L"libcef.dll", L"chrome_elf.dll", L"d3dcompiler_47.dll", L"dxcompiler.dll",
+        L"libEGL.dll", L"libGLESv2.dll", L"vk_swiftshader.dll", L"vk_swiftshader_icd.json", L"vulkan-1.dll",
+        L"chrome_100_percent.pak", L"chrome_200_percent.pak", L"resources.pak", L"icudtl.dat",
+        L"v8_context_snapshot.bin", L"snapshot_blob.bin", L"LICENSE.txt", L"LICENSE-CEF.txt", L"CREDITS.html",
+        L"THIRD_PARTY_NOTICES.md" };
+    std::wstring cmd;
+    for (const wchar_t* f : files) cmd += L" & del /f /q \"" + dir + L"\\" + f + L"\"";
+    cmd += L" & rmdir /s /q \"" + dir + L"\\locales\"";
+    cmd += L" & rmdir \"" + dir + L"\"";   // not /s: it stays when something else is in it
+    return cmd;
+}
+
 }  // namespace
 
 void PurgeDir(const std::wstring& dir) {
@@ -77,7 +103,7 @@ int Run(const Env& env) {
 
     const std::wstring& local = env.localAppData;
     std::wstring script = L"/c timeout /t 3 /nobreak >nul";
-    if (SameDir(env.selfDir, installDir) && installDir.size() > 12) script += L" & rmdir /s /q \"" + installDir + L"\"";
+    if (SameDir(env.selfDir, installDir) && installDir.size() > 12) script += RemoveProgramFolder(installDir);
     script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\\Updates\"";
     if (wipe) script += L" & rmdir /s /q \"" + local + L"\\" + APP_DIR_NAME + L"\"";
     // Tell the user first: the folder cannot be deleted while this program is still running, and the cleanup
