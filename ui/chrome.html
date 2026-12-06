@@ -882,7 +882,17 @@ function applyLayout(){
 }
 $('#side').addEventListener('mouseenter', () => setSideHover(true));
 $('#side').addEventListener('mouseleave', () => setSideHover(false));
-$('#side').addEventListener('focusin', () => setSideHover(true));
+// Focus opens the strip only for keyboard navigation. A click leaves focus on the tab, and when the
+// toolbar window is focused again (a click on a toolbar button after the page) the browser restores
+// that focus and fires focusin: that must not pop the strip open.
+let sideKbd = false, sideWinFocusAt = 0;
+addEventListener('keydown', () => { sideKbd = true; }, true);
+addEventListener('pointerdown', () => { sideKbd = false; }, true);
+addEventListener('focus', () => { sideWinFocusAt = performance.now(); });
+$('#side').addEventListener('focusin', () => {
+  if(!sideKbd || performance.now() - sideWinFocusAt < 150) return;
+  setSideHover(true);
+});
 $('#sideToggle').onclick = () => {
   if(!state.sideCollapsed){   // collapsing: the page takes the room at once, the strip shrinks over it
     animateSide(sideFullW(), 48);
