@@ -63,6 +63,7 @@
 #include "files.h"
 #include "listtext.h"
 #include "geometry.h"
+#include "overlay.h"
 #include "engines.h"
 #include "newtab.h"
 #include "permissions.h"
@@ -273,10 +274,7 @@ struct App {
     bool creatingChrome = false;
     double splitRatio = 0.5;        // split view: the left pane's share of the width
     bool splitDragging = false;
-    int dropX0 = 0, dropX1 = 0, dropY0 = 0;       // extent of dropdown/palette, CSS px (0 = default)
-    int sideRegionW = 0;            // CSS px: the toolbar asked its region to reach this far over the page (0 = no); it follows the strip's width animation
-    int dropCut = 0;                // size of the cut corners of that popup, CSS px (0 = square)
-    int dropNeed = 0;               // address bar suggestions open: toolbar height needed, CSS px (0 = closed)
+    overlay::Cover chromeOverlay;   // what the toolbar covers over the page: the side strip's reach and the dropdown (overlay.h)
     bool fsUser = false, fsElement = false, fullscreen = false;
     WINDOWPLACEMENT fsPrev{ sizeof(WINDOWPLACEMENT) };
     std::wstring hoverText;
@@ -718,57 +716,40 @@ static void UpdateChromeRegion() {
     HWND cw = g.chrome->GetHost()->GetWindowHandle();
     if (!cw) return;
     DarkenBrowserWindow(cw);
+    // The region is the union of the shapes the overlay computes (overlay.h): the chrome row, the
+    // side strip when shown, and the dropdown with its cut corners left out, so the toolbar's own
+    // background does not show there as a square.
     RECT r = ChromeHostRect(), nav = ChromeRect();
-    int w = r.right - r.left, navH = nav.bottom - nav.top, h = r.bottom - r.top;
-    if (w <= 0 || h <= 0) return;
-    // The rows the toolbar paints: the chrome row, and with the tabs on the side the whole strip
-    // down the left edge, which the same page draws.
     const RECT side = SideTabsRect();
-    int sideW = std::max(0, (int)(side.right - side.left));
-    if (sideW > 0 && g.sideRegionW > 0) sideW = std::min(w, std::max(sideW, S(g.sideRegionW)));   // opens over the page, which keeps its place
-    const bool sideOver = sideW > 0 && g.sideRegionW > 0;
-    auto rows = [&]() -> HRGN {
-        HRGN base = CreateRectRgn(0, 0, w, navH);
-        if (sideW > 0) {
-            HRGN strip = CreateRectRgn(0, navH, std::min(w, sideW), std::min(h, std::max(navH, (int)(side.bottom - r.top))));
-            CombineRgn(base, base, strip, RGN_OR);
-            DeleteObject(strip);
-        }
-        return base;
-    };
-    if (sideOver) SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    if (g.dropNeed > 0) {
-        SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        int dropH = std::min(h, std::max(navH, S(g.dropNeed)));
-        if (g.dropX1 > g.dropX0) {
-            HRGN a = rows();
-            int y0 = (g.dropY0 > 0) ? std::max(navH, S(g.dropY0)) : navH;
-            int bx0 = std::max(0, S(g.dropX0)), bx1 = std::min(w, S(g.dropX1));
-            HRGN b;
-            if (g.dropCut > 0 && bx1 - bx0 > 2 * S(g.dropCut) && dropH - y0 > 2 * S(g.dropCut)) {
-                // the popup has cut corners (top right, bottom left): leave them out of the window,
-                // or the toolbar's own background shows there as a square
-                int c = S(g.dropCut);
-                POINT pts[6] = { {bx0, y0}, {bx1 - c, y0}, {bx1, y0 + c}, {bx1, dropH}, {bx0 + c, dropH}, {bx0, dropH - c} };
-                b = CreatePolygonRgn(pts, 6, WINDING);
-            } else {
-                b = CreateRectRgn(bx0, y0, bx1, dropH);
-            }
-            CombineRgn(a, a, b, RGN_OR);
-            DeleteObject(b);
-            SetWindowRgn(cw, a, TRUE);
+    overlay::Frame f;
+    f.width = r.right - r.left;
+    f.height = r.bottom - r.top;
+    f.chromeH = nav.bottom - nav.top;
+    f.sideW = std::max(0, (int)(side.right - side.left));
+    f.sideBottom = (int)(side.bottom - r.top);
+    f.dpi = (int)g.dpi;
+    const overlay::Region reg = overlay::Compute(g.chromeOverlay, f);
+    if (!reg.apply) return;
+    if (reg.raise) SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    HRGN rgn = nullptr;
+    for (const overlay::Shape& s : reg.shapes) {
+        HRGN part;
+        if (s.cut > 0) {
+            const std::vector<overlay::Point> corners = s.Corners();
+            POINT pts[6];
+            for (size_t i = 0; i < corners.size() && i < 6; i++) pts[i] = POINT{ corners[i].x, corners[i].y };
+            part = CreatePolygonRgn(pts, 6, WINDING);
         } else {
-            HRGN a = rows();
-            if (dropH > navH) {
-                HRGN band = CreateRectRgn(0, navH, w, dropH);
-                CombineRgn(a, a, band, RGN_OR);
-                DeleteObject(band);
-            }
-            SetWindowRgn(cw, a, TRUE);
+            part = CreateRectRgn(s.box.left, s.box.top, s.box.right, s.box.bottom);
         }
-    } else {
-        SetWindowRgn(cw, rows(), TRUE);
+        if (rgn) {
+            CombineRgn(rgn, rgn, part, RGN_OR);
+            DeleteObject(part);
+        } else {
+            rgn = part;
+        }
     }
+    SetWindowRgn(cw, rgn, TRUE);
 }
 
 static void Place(CefRefPtr<CefBrowser> b, const RECT& r, bool visible, bool raise = false, bool bottom = false) {
@@ -2377,8 +2358,8 @@ public:
 
     void OnGotFocus(CefRefPtr<CefBrowser> browser) override {
         if (g.extPopup && !g.openingExtPopup && !IsExtPopup(browser)) ExtPopupEvent(extpopup::Event::ClickOutside);
-        if (!IsChrome(browser) && g.dropNeed > 0) {
-            g.dropNeed = 0; g.dropX0 = 0; g.dropX1 = 0; g.dropY0 = 0; g.dropCut = 0;
+        if (!IsChrome(browser) && g.chromeOverlay.DropdownOpen()) {
+            g.chromeOverlay.ClearDropdown();
             UpdateChromeRegion();
             RunInChrome(L"window.__nn&&window.__nn({type:'closeDrops'})");
         }
@@ -5006,10 +4987,7 @@ static void OnChromeCommand(const std::wstring& msg) {
         // address bar suggestions / palette: the toolbar height they need (CSS px, 0 = closed), then
         // optionally x0, x1, y0 and the corner size of a cut-corner popup
         const int n = r.n[0], x0 = r.n[1], x1 = r.n[2], y0 = r.n[3], cut = r.n[4];
-        if (n != g.dropNeed || x0 != g.dropX0 || x1 != g.dropX1 || y0 != g.dropY0 || cut != g.dropCut) {
-            g.dropNeed = n; g.dropX0 = x0; g.dropX1 = x1; g.dropY0 = y0; g.dropCut = cut;
-            UpdateChromeRegion();
-        }
+        if (g.chromeOverlay.SetDropdown(n, x0, x1, y0, cut)) UpdateChromeRegion();
         break;
     }
     case Kind::SitePerm: {
@@ -5053,7 +5031,7 @@ static void OnChromeCommand(const std::wstring& msg) {
         break;
     case Kind::SideRegion:
         // the strip is opening, closing or being dragged: its current width in CSS px, 0 when it rests
-        if (r.n[0] != g.sideRegionW) { g.sideRegionW = r.n[0]; UpdateChromeRegion(); }
+        if (g.chromeOverlay.SetSideReach(r.n[0])) UpdateChromeRegion();
         break;
     case Kind::SideWidth:
         // the strip was dragged: its new full width in DIP, kept between 160 and 400
@@ -5653,7 +5631,7 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
         Layout();
     }
     if (plan.bookmarksBarDirty) g.bmBarDirty = true;
-    if (plan.resetSideRegion) g.sideRegionW = 0;
+    if (plan.resetSideRegion) g.chromeOverlay.ClearSideReach();
     if (plan.layout) Layout();
     if (plan.state) SendState();
     if (plan.repaintStatus) {
