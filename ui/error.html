@@ -9,27 +9,27 @@
 <title>SIGNAL LOST</title>
 <!--nn:common-->
 <style>
-html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px "Cascadia Mono",Consolas,monospace}
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px var(--font-mono)}
 body{display:flex;align-items:center;justify-content:center}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.08) 2px 3px)}
 html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px)}
 .b{border:1px solid var(--accent-primary);padding:28px 34px;max-width:640px;background:var(--surface-inset);
   clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px))}
-h1{margin:0 0 6px;font:italic 900 40px Impact,"Arial Black",sans-serif;letter-spacing:3px;color:var(--accent-secondary);text-shadow:3px 3px 0 var(--accent-primary)}
+h1{margin:0 0 6px;font:italic 900 40px var(--font-display);letter-spacing:3px;color:var(--accent-secondary);text-shadow:3px 3px 0 var(--accent-primary)}
 .y{color:var(--highlight)}
 .u{color:var(--text-muted);word-break:break-all;margin:14px 0 22px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-button{font:bold 14px "Cascadia Mono",Consolas,monospace;background:var(--accent-primary);color:var(--surface);border:0;padding:9px 22px;cursor:pointer}
-button:hover,button:focus{background:var(--accent-secondary);outline:0}
-a.rep{font:bold 14px "Cascadia Mono",Consolas,monospace;color:var(--accent-secondary);border:1px solid var(--accent-secondary);padding:8px 18px;text-decoration:none}
-a.rep:hover,a.rep:focus{background:var(--accent-secondary);color:var(--surface);outline:0}
+button{font:bold 14px var(--font-mono);background:var(--accent-primary);color:var(--surface);border:0;padding:9px 22px;cursor:pointer}
+button:hover,button:focus{background:var(--accent-secondary)}
+a.rep{font:bold 14px var(--font-mono);color:var(--accent-secondary);border:1px solid var(--accent-secondary);padding:8px 18px;text-decoration:none}
+a.rep:hover,a.rep:focus{background:var(--accent-secondary);color:var(--surface)}
 a.rep[hidden]{display:none}
 </style>
 </head>
 <body>
 <main class="b">
   <h1>SIGNAL LOST</h1>
-  <div class="y" id="why"></div>
+  <div class="y" id="why" role="alert"></div>
   <div class="u" id="u"></div>
   <div class="row">
     <button id="r" autofocus>RETRY</button>
