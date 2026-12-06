@@ -6251,7 +6251,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_NET) OnNetTimer();
         else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); ExtCtlFlush(); }
         else if (wp == TIMER_UPDATE) MaybeAutoCheck();
-        else if (wp == TIMER_SAVE) { KillTimer(hwnd, TIMER_SAVE); store::SaveIfDirty(); }
+        else if (wp == TIMER_SAVE) {
+            // Off the UI thread: with a full history the text and the disk take about 13 ms. A save
+            // still running means another try in 2 seconds; once closing, the window waits for it.
+            KillTimer(hwnd, TIMER_SAVE);
+            if (g.closing) store::SaveIfDirty();
+            else if (!store::SaveInBackground()) ScheduleSave();
+        }
         else if (wp == TIMER_SESSION) { if (!g.closing) SaveSession(); else KillTimer(hwnd, TIMER_SESSION); }
         return 0;
     case WM_APP_ANIM: if (!g.closing) AnimTick(); return 0;

@@ -16,6 +16,10 @@ namespace store {
 
 void Load(const std::wstring& dir);   // dir = %LOCALAPPDATA%\NeonNet
 bool SaveIfDirty();                   // returns false if a file could not be written
+// SaveIfDirty() on a thread of its own, so the caller does not wait for the text or the disk.
+// False, and nothing started, while the previous one is still running: try again later. A
+// SaveIfDirty() called meanwhile waits for it, so the last save before exit is complete.
+bool SaveInBackground();
 // Incognito window: reads the bookmarks only. History is not recorded, bookmarks cannot be
 // changed, and nothing is written to disk (downloads are listed in memory until the window closes).
 void LoadBookmarksReadOnly(const std::wstring& dir);

@@ -15,6 +15,9 @@
 #include "suggest.h"
 
 #include <windows.h>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 namespace store {
@@ -32,6 +35,11 @@ bool histDirty = false, bmDirty = false, dlDirty = false;
 bool incognito = false;        // nothing is recorded or saved (see LoadBookmarksReadOnly)
 std::wstring histFile, bmFile, dlFile;
 files::Saved histSaved, bmSaved, dlSaved;   // the same three, as they are read and written
+// One save at a time, so an older copy of a list never lands on the disk after a newer one. It is
+// taken before `lock`, never after, and it also guards the three files::Saved and the file names'
+// readers in SaveIfDirty().
+std::mutex saveMu;
+std::atomic<bool> saving{ false };   // a SaveInBackground() thread is running
 const size_t MAX_LIST_FILE = 256 * 1024 * 1024, MAX_DOWNLOADS_FILE = 64 * 1024 * 1024;
 
 long long UnixMs() {
@@ -63,6 +71,7 @@ void ReadDownloads(files::Saved& file) {
 }  // namespace
 
 void Load(const std::wstring& dir) {
+    std::lock_guard<std::mutex> one(saveMu);
     Excl x;
     histFile = dir + L"\\history.txt";
     bmFile = dir + L"\\bookmarks.txt";
@@ -80,6 +89,7 @@ void Load(const std::wstring& dir) {
 // Incognito: the bookmarks of the normal profile can be read (so they still show up in the
 // address bar and on the new tab page), but nothing is ever written, and no history is kept.
 void LoadBookmarksReadOnly(const std::wstring& dir) {
+    std::lock_guard<std::mutex> one(saveMu);
     Excl x;
     incognito = true;
     histFile.clear(); bmFile.clear(); dlFile.clear();   // SaveIfDirty() writes nothing without a file name
@@ -89,15 +99,22 @@ void LoadBookmarksReadOnly(const std::wstring& dir) {
 }
 
 bool SaveIfDirty() {
-    std::string h, b, dl;
+    std::lock_guard<std::mutex> one(saveMu);
     bool wantH, wantB, wantD;
     {
+        // Cleared before the copy is taken: a change made from here on marks its list again and
+        // is saved the next time, so nothing is lost.
         Excl x;
         wantH = histDirty; wantB = bmDirty; wantD = dlDirty;
+        histDirty = bmDirty = dlDirty = false;
+    }
+    if (!wantH && !wantB && !wantD) return true;
+    std::string h, b, dl;
+    {
+        Shared s;   // the readers (the pages, the address bar) are not held up while the text is made
         if (wantH) h = hist.Serialize();
         if (wantB) b = bms.Serialize();
         if (wantD) dl = dls.Serialize();
-        histDirty = bmDirty = dlDirty = false;
     }
     bool ok = true;
     if (wantD && !dlFile.empty()) {
@@ -113,6 +130,15 @@ bool SaveIfDirty() {
         if (!bmSaved.Save(b)) { ok = false; Excl x; bmDirty = true; }
     }
     return ok;
+}
+
+bool SaveInBackground() {
+    if (saving.exchange(true)) return false;
+    std::thread([] {
+        SaveIfDirty();
+        saving.store(false);
+    }).detach();
+    return true;
 }
 
 bool Recordable(const std::wstring& url) {

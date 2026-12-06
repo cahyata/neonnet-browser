@@ -157,6 +157,22 @@ void BookmarksThatCannotBeReadStay() {
     CHECK(!Exists(path + L".bad2"));
 }
 
+// A save on its own thread: a change made while it runs is not lost, and SaveIfDirty() waits for it.
+void ABackgroundSaveLosesNothing() {
+    const Folder folder;
+    const std::wstring dir = folder.path, path = dir + L"\\history.txt";
+    store::Load(dir);
+    store::Visit(0, L"https://first.example/");
+    CHECK(store::SaveInBackground());
+    store::Visit(0, L"https://second.example/");   // while the first one may still be running
+    CHECK(store::SaveIfDirty());
+    const std::string text = Content(path);
+    CHECK(text.find("https://first.example/") != std::string::npos);
+    CHECK(text.find("https://second.example/") != std::string::npos);
+    store::Load(dir);
+    CHECK(store::HistoryJson(L"second.example", 10).find("https://second.example/") != std::string::npos);
+}
+
 }  // namespace
 
 void FilesTests() {
@@ -168,4 +184,5 @@ void FilesTests() {
     WhatWasNotUnderstoodIsCopiedAsideFirst();
     WithoutACopyTheFileStays();
     BookmarksThatCannotBeReadStay();
+    ABackgroundSaveLosesNothing();
 }
