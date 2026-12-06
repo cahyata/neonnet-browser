@@ -345,6 +345,8 @@ body.find #find{display:flex}
 .pal-grp{display:flex;align-items:center;height:22px;padding:0 12px;margin-top:4px;font-size:10px;font-weight:bold;letter-spacing:.9px;text-transform:uppercase;color:var(--text-muted);border-left:2px solid transparent;pointer-events:none;user-select:none}
 .pal-grp:first-child{margin-top:0}
 .pi{display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;border-left:2px solid transparent}
+.pi .pn{display:none;flex:none;width:14px;text-align:center;font-size:10px;color:var(--text-muted);opacity:.85}
+#pal.alt .pi .pn{display:inline-block}
 .pi:hover,.pi.sel{background:rgba(var(--accent-secondary-rgb,0,229,255),.14);border-left-color:var(--accent-secondary)}
 .pi .pk{flex:none;min-width:34px;text-align:center;font-size:11px;font-weight:bold;padding:2px 5px;border:1px solid var(--text-muted);color:var(--text-muted)}
 .pi .pk.k-tab{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -366,7 +368,7 @@ body.find #find{display:flex}
 .pi .pr.on{border-color:var(--success);color:var(--success)}
 .pal-empty{padding:16px 12px;text-align:center;color:var(--text-muted);font-size:12px}
 .pal-hint{padding:5px 12px 6px;color:var(--text-muted);font-size:11px;border-bottom:1px solid rgba(138,111,192,.18)}
-.pal-ft{display:flex;gap:14px;padding:6px 12px;border-top:1px solid rgba(138,111,192,.25);color:var(--text-muted);font-size:11px;background:var(--surface)}
+.pal-ft{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 12px;border-top:1px solid rgba(138,111,192,.25);color:var(--text-muted);font-size:10.5px;background:var(--surface)}
 
 /* built-in proxy / tunnel switcher (Opera GX style) */
 #vpnBtn{height:28px;padding:0 9px;border:1px solid var(--text-muted);color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:.7px;
@@ -605,7 +607,7 @@ html.addrshort #addr{flex:0 1 560px;max-width:560px;min-width:240px;margin:0 aut
     <span class="pal-k">ESC</span>
   </div>
   <div id="palList"></div>
-  <div class="pal-ft"><span>&#8593;&#8595; navigate</span><span>&#9166; run</span><span>&gt; commands</span><span>@ tabs</span><span id="palKey">Ctrl+K</span></div>
+  <div class="pal-ft"><span>&#8593;&#8595; navigate</span><span>&#9166; run</span><span>&gt; commands</span><span>@ tabs</span><span id="palAlt">Alt+1-9 jump</span><span id="palHintClose">Ctrl+W close tab</span><span id="palHintNewTab">Ctrl+Enter new tab</span><span id="palKey">Ctrl+K</span></div>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -1149,6 +1151,9 @@ function applyChromeLang(l){
   $('#extb').title = extLabel;
   $('#extb').setAttribute('aria-label', extLabel);
   $('#extPop').setAttribute('aria-label', extLabel);
+  $('#palAlt').textContent = id ? 'Alt+1-9 lompat' : 'Alt+1-9 jump';
+  $('#palHintClose').textContent = id ? 'Ctrl+W tutup tab' : 'Ctrl+W close tab';
+  $('#palHintNewTab').textContent = id ? 'Ctrl+Enter tab baru' : 'Ctrl+Enter new tab';
   if(extOpen) renderExt();
   applyKeyTitles();
   applyLayout();
@@ -2687,7 +2692,7 @@ function renderPal(){
       const sc = palScore(q, (t.title || '') + ' ' + (t.url || '') + ' ' + (t.wsName || ''));
       if(!sc) continue;
       tabMatches.push({
-        id: t.id, score: sc + (t.active ? 0.5 : 0),
+        id: t.id, tabId: t.id, score: sc + (t.active ? 0.5 : 0),
         kind:'TAB', cls:'tab', title: t.title || 'New tab', sub: shownUrl(t.url) || 'neonnet://newtab',
         count, sleep: !!t.discarded, badges: palTabBadges(t),
         run: () => send('select', t.id)
@@ -2740,7 +2745,7 @@ function renderPal(){
     for(const s of palSug){
       out.push({
         kind: s.bookmark ? 'BM' : 'HIS', cls: s.bookmark ? 'bm' : 'his',
-        title: s.title || bareUrl(s.url), sub: bareUrl(s.url), badge: 'OPEN',
+        title: s.title || bareUrl(s.url), sub: bareUrl(s.url), badge: 'OPEN', url: s.url,
         run: () => send('navigate', s.url)
       });
     }
@@ -2748,7 +2753,7 @@ function renderPal(){
 
   if(!cmdOnly && !tabOnly && q && !/^[>@]/.test(raw)){
     const u = toUrl(raw);
-    if(u) out.push({ kind:'WEB', cls:'tab', title: raw, sub: u, badge:'GO', run: () => send('navigate', u) });
+    if(u) out.push({ kind:'WEB', cls:'tab', title: raw, sub: u, badge:'GO', url: u, run: () => send('navigate', u) });
   }
 
   palItems = out;
@@ -2771,6 +2776,10 @@ function renderPal(){
       }
       const row = document.createElement('div');
       row.className = 'pi' + (i === palSel ? ' sel' : '') + (it.sleep ? ' sleep' : '');
+      if(i < 9){
+        const pn = document.createElement('span'); pn.className = 'pn'; pn.textContent = String(i + 1);
+        row.appendChild(pn);
+      }
       const pk = palMakeBadge(it);
       const pm = document.createElement('div'); pm.className = 'pm';
       const pt = document.createElement('div'); pt.className = 'pt'; palSetText(pt, it.title, q);
@@ -2804,19 +2813,20 @@ function closePal(focusPg){
   clearTimeout(palTimer); palReq++;
   if(!palOpen) return;
   palOpen = false; palItems = []; palSug = []; palDl = []; palDlReq++; palSel = 0;
-  pal.classList.remove('on'); palList.textContent = ''; palIn.value = '';
+  pal.classList.remove('on', 'alt'); palList.textContent = ''; palIn.value = '';
   $('#palDim').classList.remove('on'); send('scrim', 0);
   $('#palb').classList.remove('on');
   if(palNeed){ palNeed = 0; palTop = 0; syncDrop(0); }
   if(focusPg) send('focusPage');
 }
 
-function execPal(i){
+function execPal(i, newTab){
   const it = palItems[i];
   if(!it) return;
   palRemember(it);
   closePal(false);
-  it.run();
+  if(newTab && it.url && (it.kind === 'WEB' || it.kind === 'BM' || it.kind === 'HIS')) send('newtab', it.url);
+  else it.run();
 }
 
 function openPal(data){
@@ -2827,6 +2837,7 @@ function openPal(data){
   palOpen = true;
   loadPalDownloads();
   palOpenedAt = performance.now();
+  pal.classList.remove('alt');
   pal.classList.add('on');
   $('#palDim').classList.add('on'); send('scrim', 1);
   $('#palb').classList.add('on');
@@ -2851,16 +2862,33 @@ palIn.addEventListener('input', () => {
 });
 
 palIn.addEventListener('keydown', e => {
+  if(e.key === 'Alt'){ e.preventDefault(); pal.classList.add('alt'); return; }
+  if(e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && e.key >= '1' && e.key <= '9'){
+    const idx = Number(e.key) - 1;
+    if(idx < palItems.length){ e.preventDefault(); execPal(idx); }
+    return;
+  }
   if(e.key === 'ArrowDown'){ e.preventDefault(); if(palItems.length){ palSel = (palSel + 1) % palItems.length; renderPal(); } }
   else if(e.key === 'ArrowUp'){ e.preventDefault(); if(palItems.length){ palSel = (palSel - 1 + palItems.length) % palItems.length; renderPal(); } }
-  else if(e.key === 'Enter'){ e.preventDefault(); execPal(palSel); }
+  else if(e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'w'){
+    e.preventDefault();
+    const it = palItems[palSel];
+    if(it && it.kind === 'TAB' && it.tabId != null){
+      send('close', it.tabId);
+      if(Array.isArray(palData.tabs)) palData.tabs = palData.tabs.filter(t => t.id !== it.tabId);
+      renderPal();
+    }
+  }
+  else if(e.key === 'Enter'){ e.preventDefault(); execPal(palSel, e.ctrlKey && !e.altKey && !e.metaKey); }
   else if(e.key === 'Escape'){ e.preventDefault(); closePal(true); }
 });
 
 $('#palb').onclick = () => { if(palOpen) closePal(true); else send('palette'); };
 document.addEventListener('mousedown', e => { if(palOpen && !pal.contains(e.target) && !$('#palb').contains(e.target)) closePal(false); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && palOpen){ e.preventDefault(); closePal(true); } });
+document.addEventListener('keyup', e => { if(e.key === 'Alt') pal.classList.remove('alt'); });
 window.addEventListener('blur', () => {
+  pal.classList.remove('alt');
   if(!palOpen) return;
   if(performance.now() - palOpenedAt < 250){
     setTimeout(() => { if(palOpen && document.hasFocus()){ palIn.focus(); palIn.select(); } }, 20);
