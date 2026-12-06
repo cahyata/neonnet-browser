@@ -67,10 +67,29 @@ std::string HostFromAuthority(std::string a) {
         if (colon != std::string::npos && a.find(':', colon + 1) == std::string::npos) a.resize(colon);
     }
     for (auto& c : a) c = (char)tolower((unsigned char)c);
+    // trailing dots are the DNS root, not part of the host: "ads.example." is "ads.example"
+    while (!a.empty() && a.back() == '.') a.pop_back();
     return a;
 }
 
 std::string_view SiteOf(std::string_view host) {
+    // Hosting services that give each customer a name under their own domain. Such a suffix
+    // acts as a public suffix: the site is one label more than it (a.b.github.io is b.github.io).
+    static const std::string_view hosting[] = {
+        "github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app", "netlify.app",
+        "herokuapp.com", "blogspot.com", "wordpress.com", "azurewebsites.net", "web.app",
+        "firebaseapp.com", "onrender.com", "fly.dev", "surge.sh", "glitch.me", "repl.co",
+        "appspot.com", "cloudfront.net", "s3.amazonaws.com" };
+    for (std::string_view suffix : hosting) {
+        if (host == suffix) return host;
+        if (host.size() > suffix.size() + 1 && host.substr(host.size() - suffix.size()) == suffix &&
+            host[host.size() - suffix.size() - 1] == '.') {
+            std::string_view prefix = host.substr(0, host.size() - suffix.size() - 1);
+            size_t dot = prefix.rfind('.');
+            return dot == std::string_view::npos ? host : host.substr(dot + 1);
+        }
+    }
+
     // an IP address has no parent: it is a site of its own
     if (host.find(':') != std::string_view::npos || host.find_first_not_of("0123456789.") == std::string_view::npos) return host;
     size_t d1 = host.rfind('.');
@@ -89,6 +108,18 @@ std::string_view SiteOf(std::string_view host) {
         return d3 == std::string_view::npos ? host : host.substr(d3 + 1);
     }
     return host.substr(d2 + 1);
+}
+
+bool SameSite(const std::wstring& a, const std::wstring& b) {
+    auto hostOf = [](const std::wstring& url, std::string& out) {
+        out.clear();
+        const std::wstring host = HostOf(url);
+        for (wchar_t c : host) { if (c > 0x7f) return false; out.push_back((char)c); }
+        out = HostFromAuthority(out);   // lower case, without the dot of the DNS root
+        return !out.empty();
+    };
+    std::string ha, hb;
+    return hostOf(a, ha) && hostOf(b, hb) && SiteOf(ha) == SiteOf(hb);
 }
 
 namespace {
