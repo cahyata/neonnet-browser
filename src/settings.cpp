@@ -268,21 +268,6 @@ bool Allowed(Id id, const std::wstring& value) {
     return r.kind == Kind::Flag ? v <= 1 : r.numberOk(v);
 }
 
-bool ValidSetValue(const std::wstring& key, const std::wstring& value, bool engineExists) {
-    Id id;
-    if (Find(key, id)) return Allowed(id, value);
-    // the rest are actions, not settings
-    if (key == L"search") return engineExists;
-    if (key == L"adsExemptDel" || key == L"trackersExemptDel" || key == L"darkExemptDel" ||
-        key == L"cookie3pExemptAdd" || key == L"cookie3pExemptDel")
-        return !value.empty() && value.size() < 256;
-    if (key == L"defaultBrowser") return value == L"1";
-    if (key == L"checkUpdate") return value == L"1" || value == L"restart" || value == L"download";
-    if (key == L"proceed")
-        return value.size() < 2100 && (value.rfind(L"cert|https://", 0) == 0 || value.rfind(L"http|http://", 0) == 0);
-    return false;
-}
-
 bool Set(Id id, const std::wstring& value) {
     if (!Allowed(id, value)) return false;
     const Row& r = ROWS[(int)id];

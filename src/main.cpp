@@ -56,6 +56,7 @@
 #include "include/cef_v8.h"
 #include "resource.h"
 #include "renderer.h"
+#include "actions.h"
 #include "api.h"
 #include "json.h"
 #include "files.h"
@@ -5726,8 +5727,8 @@ static void RunReactions(const reactions::Plan& plan, Setting id) {
         Layout();
     }
     if (plan.bookmarksBarDirty) g.bmBarDirty = true;
-    if (plan.layout) Layout();
     if (plan.resetSideRegion) g.sideRegionW = 0;
+    if (plan.layout) Layout();
     if (plan.state) SendState();
     if (plan.repaintStatus) {
         InvalidateStatus();
@@ -5788,35 +5789,39 @@ static void LoadSettings() {
     g.dockState.active = settings::Number(Setting::DockDefault);   // which dock app is shown can change afterwards
 }
 
-// A change made on the settings page, already checked by settings::ValidSetValue() (see api::Run). Runs on the window thread.
+// A change made on the settings page, already checked by actions::ValidRequest() (see api::Run). Runs on the window thread.
 static void ApplySetting(const std::wstring& key, const std::wstring& val) {
     Setting id;
+    actions::Kind kind;
     if (settings::Find(key, id)) {
         settings::Set(id, val);
-    } else if (key == L"search") {
+        return;
+    }
+    if (!actions::Find(key, kind)) return;
+    switch (kind) {
+    case actions::Kind::Search:
         if (engines::Select(val)) SendState();
-    } else if (key == L"checkUpdate") {
+        break;
+    case actions::Kind::CheckUpdate:
         if (val == L"restart") ExecCmd(Cmd::UpdateRestart);
         else if (val == L"download") ExecCmd(Cmd::UpdatePage);
         else ExecCmd(Cmd::UpdateCheck);
-    } else if (key == L"defaultBrowser") {
+        break;
+    case actions::Kind::DefaultBrowser: {
         // Windows does not let a program make itself the default browser: make sure NeonNet is in the list
         // (the installer does this too, this also covers a copy that was not installed) and open the page
         // where the user chooses it.
         wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH);
         if (!g.incognito) browserreg::Register(HKEY_CURRENT_USER, exe);
         browserreg::OpenDefaultAppsSettings();
-    } else if (key == L"cookie3pExemptAdd") {
-        sites::Add(sites::List::ThirdPartyCookies, val);
-    } else if (key == L"cookie3pExemptDel") {
-        RemoveException(sites::List::ThirdPartyCookies, val);
-    } else if (key == L"adsExemptDel") {
-        RemoveException(sites::List::Ads, val);
-    } else if (key == L"trackersExemptDel") {
-        RemoveException(sites::List::Trackers, val);
-    } else if (key == L"darkExemptDel") {
-        RemoveException(sites::List::ForceDark, val);
-    } else if (key == L"proceed") {
+        break;
+    }
+    case actions::Kind::CookieExemptAdd: sites::Add(sites::List::ThirdPartyCookies, val); break;
+    case actions::Kind::CookieExemptDel: RemoveException(sites::List::ThirdPartyCookies, val); break;
+    case actions::Kind::AdsExemptDel: RemoveException(sites::List::Ads, val); break;
+    case actions::Kind::TrackersExemptDel: RemoveException(sites::List::Trackers, val); break;
+    case actions::Kind::DarkExemptDel: RemoveException(sites::List::ForceDark, val); break;
+    case actions::Kind::Proceed: {
         // "cert|<url>" or "http|<url>" from the warning page. Only what NeonNet itself warned about
         // counts, so a web page that links to the warning page cannot open an exception.
         bool cert = val.rfind(L"cert|", 0) == 0;
@@ -5826,6 +5831,9 @@ static void ApplySetting(const std::wstring& key, const std::wstring& val) {
             if (cert) g.certAllow.insert(key2); else g.httpAllow.insert(key2);
             // the page that sent this stays on screen until it navigates itself
         }
+        break;
+    }
+    case actions::Kind::Count: break;
     }
 }
 

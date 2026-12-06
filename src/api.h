@@ -31,7 +31,7 @@ struct Hooks {
     std::function<void()> onProxyChanged;
     // Push the toolbar's state to its page.
     std::function<void()> sendState;
-    // A change the settings page asked for, already checked by settings::ValidSetValue().
+    // A change the settings page asked for, already checked by actions::ValidRequest().
     std::function<void(const std::wstring& key, const std::wstring& value)> applySetting;
     // The settings page and the proxy profiles, as JSON.
     std::function<std::string()> settingsJson;

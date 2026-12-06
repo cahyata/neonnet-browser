@@ -6,6 +6,7 @@
 // api::Hooks (see api.h). Requests that only read answer on the IO thread, every change on the
 // window thread (requests::Check() names it).
 #include "api.h"
+#include "actions.h"
 
 #include <windows.h>
 #include <cstdlib>
@@ -153,7 +154,7 @@ Answer Run(const Hooks& hooks, requests::Api kind, const std::wstring& query, co
     case Api::Settings: a.body = hooks.settingsJson(); break;
     case Api::SettingSet: {
         const std::wstring key = QueryParam(query, L"key"), val = QueryParam(query, L"value");
-        if (!settings::ValidSetValue(key, val, engines::Exists(val))) return fail("invalid value");
+        if (!actions::ValidRequest(key, val, engines::Exists(val))) return fail("invalid value");
         hooks.applySetting(key, val);   // done before the page is answered, so it can read the result back
         a.body = "{\"ok\":true}";
         break;
