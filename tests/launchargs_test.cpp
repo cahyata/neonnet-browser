@@ -37,6 +37,10 @@ void Switches() {
                                 L"--neonnet-purge-incognito=-1", L"x--neonnet-purge-incognito=12" })
         CHECK(Of({ bad }, L"").purgePid == 0);
 
+    l = Of({ L"--NeonNet-Log" }, L"NeonNet.exe --NeonNet-Log");
+    CHECK(l.log && !l.incognito && l.address.empty());
+    CHECK(!Of({ L"--neonnet-log=1" }, L"").log && !Of({ L"--enable-logging" }, L"").log);
+
     // the first address counts; other switches are Chromium's
     l = Of({ L"--enable-logging", L"example.com", L"other.com" }, L"");
     CHECK(l.address == L"example.com");
@@ -44,10 +48,10 @@ void Switches() {
 
 void SingleArgument() {
     // a link that closes the quote and adds switches of its own stays one address
-    const std::wstring link = L"https://example.com/\" --uninstall --neonnet-incognito --gpu-launcher=\"calc";
+    const std::wstring link = L"https://example.com/\" --uninstall --neonnet-incognito --neonnet-log --gpu-launcher=\"calc";
     const std::wstring raw = L"\"" + EXE + L"\" --single-argument " + link;
-    Launch l = Of({ L"--single-argument", L"https://example.com/ --uninstall", L"--neonnet-incognito", L"--gpu-launcher=calc" }, raw);
-    CHECK(!l.uninstall && !l.incognito && l.purgePid == 0);
+    Launch l = Of({ L"--single-argument", L"https://example.com/ --uninstall", L"--neonnet-incognito", L"--neonnet-log", L"--gpu-launcher=calc" }, raw);
+    CHECK(!l.uninstall && !l.incognito && !l.log && l.purgePid == 0);
     CHECK(l.address == link);
 
     l = Of({ L"--single-argument", L"--neonnet-purge-incognito=99" },

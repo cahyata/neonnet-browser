@@ -21,7 +21,7 @@ static const Sample SAMPLES[] = {
     { L"smoothScroll", L"0", true }, { L"netSpeed", L"0", true }, { L"forceDark", L"1", true }, { L"lightMode", L"1", false },
     { L"bgLimit", L"1", true }, { L"batterySaver", L"1", true }, { L"batteryAuto", L"1", true }, { L"netLimitAll", L"1", true },
     { L"sideTabsCollapsed", L"1", true },
-    { L"sideTabsHover", L"0", true }, { L"sideTabsWidth", L"300", true },
+    { L"sideTabsHover", L"0", true }, { L"sideTabsWidth", L"300", true }, { L"diagLog", L"1", true },
     { L"minFontSize", L"16", true }, { L"fastConnections", L"16", true }, { L"ramLimitMB", L"2048", true }, { L"netLimitKB", L"512", true },
     { L"dockDefault", L"2", true }, { L"dockWidth", L"640", true }, { L"readerSize", L"22", true }, { L"smoothStep", L"200", true },
     { L"smoothTime", L"700", true }, { L"devDock", L"3", true },

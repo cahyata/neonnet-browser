@@ -96,6 +96,7 @@ constexpr Row ROWS[] = {
     OnOff(Id::NetLimitAll,      L"netLimitAll",      L"NetLimitAll",      false),
     OnOff(Id::SideTabsCollapsed, L"sideTabsCollapsed", L"SideTabsCollapsed", false),
     OnOff(Id::SideTabsHover,     L"sideTabsHover",     L"SideTabsHover",     true),
+    OnOff(Id::DiagLog,           L"diagLog",           L"DiagLog",           false),   // read once, at start
 
     Num(Id::MinFontSize,     L"minFontSize",     L"MinFontSize",     0,   [](int v) { return v == 0 || v == 12 || v == 14 || v == 16 || v == 18 || v == 20; }),
     Num(Id::FastConnections, L"fastConnections", L"FastConnections", 8,   [](int v) { return v == 4 || v == 8 || v == 16; }),

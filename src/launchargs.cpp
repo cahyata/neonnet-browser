@@ -50,6 +50,7 @@ Launch Parse(const std::vector<std::wstring>& argv, std::wstring_view raw) {
         }
         if (IsSwitch(arg, UNINSTALL)) launch.uninstall = true;
         else if (IsSwitch(arg, INCOGNITO)) launch.incognito = true;
+        else if (IsSwitch(arg, LOG)) launch.log = true;
         else if (const uint32_t pid = PurgePid(arg)) { if (!launch.purgePid) launch.purgePid = pid; }
         else if (!arg.empty() && arg[0] != L'-' && launch.address.empty()) launch.address = arg;
     }

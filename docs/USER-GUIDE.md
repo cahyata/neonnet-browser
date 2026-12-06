@@ -338,6 +338,7 @@ Toggle **Scanlines** in the `≡` menu or **Settings > LOOK** for a thin CRT lin
 ## Downloads
 
 By default, NeonNet uses **Turbo Multi-Connection Downloads** (up to `4`, `8`, or `16` parallel `HTTP 206` byte-range connections with dynamic segment splitting) and automatically organizes files into categorized subfolders inside `Downloads\NeonNet Download` (`Compressed`, `Programs`, `Video`, `Music`, `Documents`, `Images`, and `General`). You can customize connection count, subfolder grouping, or enable **Ask where to save each file** in **Settings > FILES & APPEARANCE**.
+| **Diagnostic log** | Off by default. When on, the browser engine's warnings and errors go to `%LOCALAPPDATA%\NeonNet\debug.log` (`debug.prev.log` when rotated at 1 MB). It applies after you restart NeonNet, or for one run with `NeonNet.exe --neonnet-log`. Addresses can appear in it, and an incognito window never writes it. Crashes always go to `crash.log`, whatever this says. |
 
 Click the `⬇` button on the toolbar for a quick **Recent Downloads** popover with live segmented progress bars, or press Ctrl+J (`neonnet://downloads`) for the full Downloads manager with category filter pills (`ALL`, `COMPRESSED`, `PROGRAMS`, `VIDEO`, `MUSIC`, `DOCUMENTS`, `IMAGES`, `GENERAL`) and **OPEN DOWNLOAD FOLDER**:
 
@@ -399,6 +400,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 - A file it cannot fully understand is copied to the same name with `.bad` at the end (`.bad2` and so on) before NeonNet writes a new one. To go back, close NeonNet and put the copy in place of the file.
 - Saved passwords and proxy profiles that Windows cannot decrypt (after moving the profile to another Windows account, for example) are not listed, but stay in the file. **DELETE ALL SAVED PASSWORDS** on the passwords page, shown when at least one password is listed, also removes the passwords among them.
 
+| Diagnostic log (only with **Diagnostic log** on or `--neonnet-log`) | `%LOCALAPPDATA%\NeonNet\debug.log` (and `debug.prev.log` when rotated) |
 Session cookies (cookies without an expiry date) are cleared when NeonNet closes, as in Chrome's default setup. Normal sign-in cookies are kept.
 
 ## Uninstalling

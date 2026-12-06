@@ -723,6 +723,12 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
         <button class="tog" id="autoUpdate" data-setting="autoUpdate">ON</button>
       </div>
 
+      <h2 class="subhead">DIAGNOSTICS</h2>
+      <div class="row">
+        <div class="lab"><b>Diagnostic log</b><span>Writes the browser engine's warnings and errors to debug.log in NeonNet's data folder (older one: debug.prev.log). Applies after you restart NeonNet. Addresses can appear in it, so leave it off unless you are chasing a problem. Never written in incognito windows. Crashes always go to crash.log.</span></div>
+        <button class="tog" id="diagLog" data-setting="diagLog">OFF</button>
+      </div>
+
       <h2 class="subhead">ABOUT</h2>
       <div class="about" id="about"></div>
     </section>
@@ -1037,6 +1043,9 @@ pageLanguage({
   'Checks GitHub once a day and installs a new version when you restart.': 'Memeriksa GitHub sekali sehari dan memasang versi baru saat Anda memulai ulang.',
   'Only the installed copy updates itself. This copy was started from another folder.':
     'Hanya salinan yang terpasang yang memperbarui diri. Salinan ini dijalankan dari folder lain.',
+  'DIAGNOSTICS': 'DIAGNOSTIK', 'Diagnostic log': 'Log diagnostik',
+  "Writes the browser engine's warnings and errors to debug.log in NeonNet's data folder (older one: debug.prev.log). Applies after you restart NeonNet. Addresses can appear in it, so leave it off unless you are chasing a problem. Never written in incognito windows. Crashes always go to crash.log.":
+    'Menulis peringatan dan error mesin browser ke debug.log di folder data NeonNet (yang lebih lama: debug.prev.log). Berlaku setelah NeonNet dimulai ulang. Alamat situs bisa ikut tercatat, jadi biarkan mati kecuali sedang mencari masalah. Tidak pernah ditulis di jendela incognito. Crash selalu masuk ke crash.log.',
   '{0} (bundled)': '{0} (disertakan)', 'Your data': 'Data Anda'
 }, () => {
   if(!clearing && !clrArm) $('#clrGo').textContent = tr('CLEAR');

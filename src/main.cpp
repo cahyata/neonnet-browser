@@ -6548,3 +6548,20 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
 CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE hInstance, LPWSTR, int nCmdShow, void* sandbox_info, cef_version_info_t*) {
     return RunMain(hInstance, nCmdShow, sandbox_info);
 }
+// The engine appends to its log file for ever: past `limit` bytes, the old log becomes `prev` (replacing
+// the one before it) and a new one starts.
+static void RotateLog(const std::wstring& path, const std::wstring& prev, unsigned long long limit) {
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) return;
+    const unsigned long long size = ((unsigned long long)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    if (size > limit) MoveFileExW(path.c_str(), prev.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
+    // The engine's own log (warnings and errors) is off unless asked for: with the "Diagnostic log"
+    // setting or --neonnet-log. Never in an incognito window: the log holds addresses.
+    if (!g.incognito && (launch.log || On(Setting::DiagLog))) {
+        const std::wstring logPath = crashDir + L"\\debug.log";
+        RotateLog(logPath, crashDir + L"\\debug.prev.log", 1024 * 1024);
+        settings.log_severity = LOGSEVERITY_WARNING;
+        CefString(&settings.log_file) = logPath;
+    }

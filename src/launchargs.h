@@ -23,10 +23,12 @@ inline constexpr wchar_t SINGLE_ARGUMENT[] = L"--single-argument";
 inline constexpr wchar_t INCOGNITO[] = L"--neonnet-incognito";
 inline constexpr wchar_t PURGE_INCOGNITO[] = L"--neonnet-purge-incognito=";
 inline constexpr wchar_t UNINSTALL[] = L"--uninstall";
+inline constexpr wchar_t LOG[] = L"--neonnet-log";
 
 struct Launch {
     bool uninstall = false;
     bool incognito = false;
+    bool log = false;        // write the engine's warnings and errors to debug.log for this run
     uint32_t purgePid = 0;   // the incognito window to clean up after; 0 when this is not the helper
     std::wstring address;    // the first argument that is not a switch, as given; empty when none
 };

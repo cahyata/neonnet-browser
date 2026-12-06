@@ -548,6 +548,10 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 `src/crash.cpp` (`crash::Install` called in `RunMain` before and after `CefInitialize`) registers a Win32 unhandled-exception filter (`SetUnhandledExceptionFilter`) and `SIGABRT` handler in the browser process. On crash it writes a plain-text report (timestamp, NeonNet/Chromium/Windows versions, exception code, module+offset, and stack frames resolved via dynamically loaded `dbghelp.dll` with `RtlCaptureStackBackTrace` fallback) to `%LOCALAPPDATA%\NeonNet\crash.log` (rotated to `crash.prev.log` above 256 KB). `OnRenderProcessTerminated` also records unexpected renderer exits through `crash::LogSubprocess`.
 
+## Diagnostic log
+
+The engine's own log is off (`log_severity = LOGSEVERITY_DISABLE`) unless the `DiagLog` setting (**Settings > Updates & About > Diagnostics**) or the `--neonnet-log` switch (`launchargs::Launch::log`) is on. Then `RunMain` sets `LOGSEVERITY_WARNING` and `log_file` to `%LOCALAPPDATA%\NeonNet\debug.log`, after `RotateLog()` has moved a log above 1 MB to `debug.prev.log`. CEF hands the file to its sub-processes, so renderer, GPU and utility warnings land in the same file. The level cannot change after `CefInitialize`, so the setting applies at the next start (its notice says so). An incognito window never turns it on, because the log holds addresses. `crash.log` is separate and always on.
+
 
 ## Chromium settings and why
 
