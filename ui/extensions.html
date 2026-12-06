@@ -15,13 +15,6 @@ a{color:var(--accent-secondary);text-decoration:none}
 a:hover{color:var(--highlight);text-decoration:underline}
 
 /* Sticky top bar (matches Settings HUD) */
-.badge{
-  padding:1px 6px;
-  border:1px solid var(--success);
-  color:var(--success);
-  font-size:11px;
-  letter-spacing:1px;
-}
 .top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
 button,.btn{
@@ -334,7 +327,7 @@ textarea#code:focus-visible{outline:2px solid var(--accent-secondary);outline-of
 <a class="skip" href="#main">Skip to main content</a>
 <header class="topbar">
   <div class="top-row">
-    <div class="brand">&#9632; <b>NEON</b>NET // EXTENSIONS <span class="badge" id="summary">0 ACTIVE</span></div>
+    <div class="brand">&#9632; <b>NEON</b>NET // EXTENSIONS <span class="tbadge" id="summary">0 ACTIVE</span></div>
     <div class="addr">
       <span>&gt;&gt;</span>
       <input id="q" spellcheck="false" autocomplete="off" placeholder="filter extensions, userscripts or websites (Ctrl+K)">

@@ -18,13 +18,6 @@ a:hover{color:var(--highlight);text-decoration:underline}
 /* Sticky top bar with search filter */
 html.light .hero{background:linear-gradient(135deg,#ffffff 0%,#f0eafc 65%,#f9e1f0 100%);}
 html.light .hero h1{text-shadow:2px 2px 0 color-mix(in srgb,var(--accent-primary) 45%,transparent);}
-.badge{
-  padding:1px 6px;
-  border:1px solid var(--success);
-  color:var(--success);
-  font-size:11px;
-  letter-spacing:1px;
-}
 .addr input{min-width:auto}
 
 /* Layout */
@@ -292,7 +285,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
 
 <header class="topbar">
   <div class="top-row">
-    <div class="brand">&#9632; <b>NEON</b>NET // SETTINGS <span class="badge" id="verBadge">CONFIG</span></div>
+    <div class="brand">&#9632; <b>NEON</b>NET // SETTINGS <span class="tbadge" id="verBadge">CONFIG</span></div>
     <div class="addr">
       <span>&gt;&gt;</span>
       <input id="filter" spellcheck="false" autocomplete="off" placeholder="filter settings, toggles, or keywords (Ctrl+K)">
