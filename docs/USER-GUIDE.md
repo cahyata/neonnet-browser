@@ -231,7 +231,7 @@ A **user name and password** in a profile are sent to an HTTP or HTTPS proxy ser
 
 - **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Toggle NeonNet UI** in the command palette, switches between Dark Synthwave and Light Cyber Paper.
 - **Accent:** pick a neon preset or your own two colours in the same section.
-- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads, passwords, permissions, extensions and settings pages and the new tab page are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs, the performance panel, warning pages, shortcut names and most error messages are in English.
+- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads, passwords, permissions, extensions, settings, new tab and error pages are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs (including the crash alert), the performance panel, warning pages, shortcut names and most error messages are in English.
 
 ## Accessibility
 
@@ -388,7 +388,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 | Proxy profiles (passwords encrypted), search engines, new tab note and speed dial, site permissions, shortcuts, workspaces | `%LOCALAPPDATA%\NeonNet\proxies.dat`, `engines.dat`, `newtab.dat`, `sitepermissions.txt`, `keybindings.dat` and `workspaces.txt` |
 | Tabs of the last session | `%LOCALAPPDATA%\NeonNet\session.txt` |
 | History, bookmarks and downloads list | `%LOCALAPPDATA%\NeonNet\history.txt`, `bookmarks.txt` and `downloads.txt` (plain UTF-8 text) |
-| Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated) |
+| Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated); `crash.pending` triggers the startup crash alert on the next normal start (offering **Report problem** with a pre-filled GitHub issue without your log, paths or visited addresses, **Open crash log**, or **Close**) and is removed once read. On a tab crash, the error page offers **RELOAD** and **REPORT PROBLEM**. |
 | Userscripts (Extensions) | `%LOCALAPPDATA%\NeonNet\userscripts\` (`index.txt` and `<id>.user.js`) |
 | Downloaded updates (deleted after installing) | `%LOCALAPPDATA%\NeonNet\Updates` |
 | Settings, site exceptions and window position | Registry `HKEY_CURRENT_USER\Software\NeonNet` |

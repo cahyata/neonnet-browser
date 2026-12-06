@@ -526,7 +526,7 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 | Popup (`window.open`, `target=_blank`) | `OnBeforePopup` opens a `Tab` in the strip and allows the popup as a child window in the content area. `window.opener` keeps working, so OAuth sign-ins work. The popup browser is matched through the `g.pendingPopups` queue. A popup that is aborted is taken out again (`Strip::Withdraw()`). |
 | Title, URL, loading, back/forward | `OnTitleChange`, `OnAddressChange`, `OnLoadingStateChange` → `SendState()` |
 | Load failure | `OnLoadError` (except `ERR_ABORTED`) loads the "SIGNAL LOST" page, `https://neonnet.ui/error.html?code=<n>&url=<failed address>`, a NeonNet page like `warning.html` (so it takes the tokens, the theme and the scanline rule from the scheme handler; its RETRY opens only an http, https, ftp or file address). The failed URL is kept in `errorUrl`, so the address bar keeps showing it and reload retries it. |
-| Renderer crash | `OnRenderProcessTerminated` shows the same page |
+| Renderer crash | `OnRenderProcessTerminated` loads `https://neonnet.ui/error.html?code=<n>&crash=1&url=<url>`, which shows the error code, **RELOAD**, and **REPORT PROBLEM** (a GitHub new-issue link with version info and the code, never the crashed page's URL) |
 | Closing a tab | `CloseTab()` calls `CloseBrowser(false)` first so `onbeforeunload` can keep the tab if the user chooses Stay; `OnBeforeClose()` then clears `t->browser` and calls `CloseTab()` to remove the tab from the strip |
 | The page calls `window.close()` | `OnBeforeClose` removes the tab |
 | The last tab of the workspace on screen is closed | A new tab is created right away, so the window is never empty |
@@ -546,7 +546,9 @@ The HTML files are embedded as `RCDATA` in `NeonNet.dll`, so there are no loose 
 
 ## Crash log
 
-`src/crash.cpp` (`crash::Install` called in `RunMain` before and after `CefInitialize`) registers a Win32 unhandled-exception filter (`SetUnhandledExceptionFilter`) and `SIGABRT` handler in the browser process. On crash it writes a plain-text report (timestamp, NeonNet/Chromium/Windows versions, exception code, module+offset, and stack frames resolved via dynamically loaded `dbghelp.dll` with `RtlCaptureStackBackTrace` fallback) to `%LOCALAPPDATA%\NeonNet\crash.log` (rotated to `crash.prev.log` above 256 KB). `OnRenderProcessTerminated` also records unexpected renderer exits through `crash::LogSubprocess`.
+`src/crash.cpp` (`crash::Install` called in `RunMain` before and after `CefInitialize`) registers a Win32 unhandled-exception filter (`SetUnhandledExceptionFilter`) and `SIGABRT` handler in the browser process. On crash it writes a plain-text report (timestamp, NeonNet/Chromium/Windows versions, exception code, module+offset, and stack frames resolved via dynamically loaded `dbghelp.dll` with `RtlCaptureStackBackTrace` fallback) to `%LOCALAPPDATA%\NeonNet\crash.log` (rotated to `crash.prev.log` above 256 KB), and writes a small `crash.pending` marker (code, module+offset, timestamp) using plain Win32 file calls. `OnRenderProcessTerminated` also records unexpected renderer exits through `crash::LogSubprocess`.
+
+On the next normal start of the owning (non-incognito) process, `CheckPendingCrash()` (posted via `WM_APP_CRASHREPORT` once the window is up) reads and deletes `crash.pending`, parses it through `src/crashreport.h` / `src/crashreport.cpp` (`ParsePending`, `PercentEncode`, `IssueUrl` — pure C++, no CEF or Windows calls, tested by `tests/crashreport_test.cpp`), and shows a themed `winui::RunDialog` with the error code, location, and **REPORT PROBLEM** (opening `https://github.com/<UPDATE_REPO>/issues/new` with pre-filled `title` and `body`, without `crash.log`, local paths, or visited URLs), **OPEN CRASH LOG** (`ShellExecuteW` on `crash.log`), and **CLOSE**.
 
 ## Diagnostic log
 

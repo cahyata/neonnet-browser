@@ -7,6 +7,7 @@
 <head>
 <meta charset="utf-8">
 <title>SIGNAL LOST</title>
+<!--nn:common-->
 <style>
 html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:14px "Cascadia Mono",Consolas,monospace}
 body{display:flex;align-items:center;justify-content:center}
@@ -17,8 +18,12 @@ html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2
 h1{margin:0 0 6px;font:italic 900 40px Impact,"Arial Black",sans-serif;letter-spacing:3px;color:var(--accent-secondary);text-shadow:3px 3px 0 var(--accent-primary)}
 .y{color:var(--highlight)}
 .u{color:var(--text-muted);word-break:break-all;margin:14px 0 22px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 button{font:bold 14px "Cascadia Mono",Consolas,monospace;background:var(--accent-primary);color:var(--surface);border:0;padding:9px 22px;cursor:pointer}
 button:hover,button:focus{background:var(--accent-secondary);outline:0}
+a.rep{font:bold 14px "Cascadia Mono",Consolas,monospace;color:var(--accent-secondary);border:1px solid var(--accent-secondary);padding:8px 18px;text-decoration:none}
+a.rep:hover,a.rep:focus{background:var(--accent-secondary);color:var(--surface);outline:0}
+a.rep[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -26,13 +31,19 @@ button:hover,button:focus{background:var(--accent-secondary);outline:0}
   <h1>SIGNAL LOST</h1>
   <div class="y" id="why"></div>
   <div class="u" id="u"></div>
-  <button id="r" autofocus>RETRY</button>
+  <div class="row">
+    <button id="r" autofocus>RETRY</button>
+    <a id="rep" class="rep" target="_blank" rel="noopener noreferrer" hidden>REPORT PROBLEM</a>
+  </div>
 </main>
 <script>
 // The address and the error code come from the page's own address, which anyone can write: the address
-// is only shown, and RETRY opens it only when it is a web, file or ftp address.
+// is only shown, and RETRY/RELOAD opens it only when it is a web, file or ftp address. The report
+// link never includes the page address.
 const q = new URLSearchParams(location.search);
-const code = parseInt(q.get('code') || '0', 10);
+const rawCode = parseInt(q.get('code') || '0', 10);
+const code = Number.isNaN(rawCode) ? 0 : rawCode;
+const crashed = q.get('crash') === '1';
 const target = q.get('url') || '';
 const WHY = {
   '-105': 'HOST NOT FOUND - check the address', '-137': 'HOST NOT FOUND - check the address',
@@ -42,12 +53,59 @@ const WHY = {
   '-101': 'CONNECTION RESET',
   '-21': 'NETWORK CHANGED - try again'
 };
-const why = WHY[String(code)] || (code <= -200 && code > -300 ? 'INSECURE CONNECTION - certificate rejected' : 'SIGNAL INTERRUPTED (code ' + code + ')');
-document.getElementById('why').textContent = '> ' + why;
-document.getElementById('u').textContent = target;
-const r = document.getElementById('r');
+
+const r = $('#r');
+const rep = $('#rep');
+$('#u').textContent = target;
 if (/^(https?|ftp|file):\/\//i.test(target)) r.onclick = () => { location.href = target; };
 else r.hidden = true;
+
+if (crashed) {
+  const repo = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(window.__nnRepo || '') ? window.__nnRepo : 'cahyata/neonnet-browser';
+  const ver = String(window.__nnVersion || 'unknown');
+  const cr = String(window.__nnChromium || 'unknown');
+  const title = 'Renderer crash: code ' + code + ' (NeonNet ' + ver + ')';
+  const body =
+    '**Environment**\n' +
+    '- NeonNet: ' + ver + '\n' +
+    '- Chromium: ' + cr + '\n' +
+    '- Platform: ' + (navigator.platform || 'Windows') + '\n\n' +
+    '**Crash details**\n' +
+    '- Renderer exit code: ' + code + '\n\n' +
+    '**What were you doing when this happened?**\n' +
+    '(Please describe the steps. If crash.log has a matching entry, you may paste it below after checking it for anything you do not want to share.)';
+  rep.href = 'https://github.com/' + repo + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+  rep.hidden = false;
+}
+
+function render() {
+  let msg;
+  if (crashed) msg = tr('RENDERER CRASHED (code {0})', code);
+  else if (WHY[String(code)]) msg = tr(WHY[String(code)]);
+  else if (code <= -200 && code > -300) msg = tr('INSECURE CONNECTION - certificate rejected');
+  else msg = tr('SIGNAL INTERRUPTED (code {0})', code);
+  $('#why').textContent = '> ' + msg;
+  r.textContent = tr(crashed ? 'RELOAD' : 'RETRY');
+  rep.textContent = tr('REPORT PROBLEM');
+}
+
+pageLanguage({
+  'SIGNAL LOST': 'SINYAL TERPUTUS',
+  'RETRY': 'COBA LAGI',
+  'RELOAD': 'MUAT ULANG',
+  'REPORT PROBLEM': 'LAPORKAN MASALAH',
+  'RENDERER CRASHED (code {0})': 'PERENDER CRASH (kode {0})',
+  'HOST NOT FOUND - check the address': 'HOST TIDAK DITEMUKAN - periksa alamatnya',
+  'NO NETWORK - you appear to be offline': 'TIDAK ADA JARINGAN - Anda tampaknya sedang offline',
+  'TIMEOUT - the server took too long': 'WAKTU HABIS - server terlalu lama merespons',
+  'CONNECTION REFUSED - server unreachable': 'KONEKSI DITOLAK - server tidak dapat dijangkau',
+  'CONNECTION RESET': 'KONEKSI DIRESET',
+  'NETWORK CHANGED - try again': 'JARINGAN BERUBAH - coba lagi',
+  'INSECURE CONNECTION - certificate rejected': 'KONEKSI TIDAK AMAN - sertifikat ditolak',
+  'SIGNAL INTERRUPTED (code {0})': 'SINYAL TERPUTUS (kode {0})'
+}, render);
+
+render();
 </script>
 </body>
 </html>
