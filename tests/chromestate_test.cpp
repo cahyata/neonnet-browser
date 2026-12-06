@@ -347,14 +347,14 @@ void PaletteGolden() {
        "{\"type\":\"togglePalette\",\"data\":{\"tabs\":[{\"id\":1,\"title\":\"Docs \\\"v2\\\"\",\"url\":\"https://example.com/a?b=1&c=<x>\",\"wsId\":1,\"wsName\":\"Kerja\",\"wsColor\":\"#ff00aa\",\"pinned\":true,\"muted\":false,\"audible\":true,\"discarded\":false,\"split\":\"L\",\"active\":true},"
        "{\"id\":2,\"title\":\"New tab\",\"url\":\"https://x.test/\\u2028\\t\",\"wsId\":2,\"wsName\":\"\",\"wsColor\":\"#00e5ff\",\"pinned\":false,\"muted\":true,\"audible\":false,\"discarded\":true,\"split\":\"R\",\"active\":false},"
        "{\"id\":3,\"title\":\"Riset\\\\n\",\"url\":\"about:blank\",\"wsId\":2,\"wsName\":\"Riset\",\"wsColor\":\"#00e5ff\",\"pinned\":false,\"muted\":false,\"audible\":false,\"discarded\":false,\"split\":\"\",\"active\":false}],"
-       "\"activePinned\":true,\"activeMuted\":false,\"hasActive\":true,\"canReopen\":true,\"canStar\":true,\"starred\":false,\"forceDark\":true,\"darkHost\":\"example.com\",\"darkExempt\":true,"
+       "\"activePinned\":true,\"activeMuted\":false,\"hasActive\":true,\"splitPartner\":false,\"canReopen\":true,\"canStar\":true,\"starred\":false,\"forceDark\":true,\"darkHost\":\"example.com\",\"darkExempt\":true,"
        "\"blockAds\":true,\"blockTrackers\":false,\"proxyOn\":true,\"proxyName\":\"Kantor A\",\"scan\":false,\"bookmarksBar\":true,\"perf\":false,\"waOpen\":true,\"waUnread\":3,"
        "\"splitActive\":true,\"canReader\":false,\"readerMode\":true,\"incognito\":false,\"keys\":{\"newTab\":\"Ctrl+T\"},\"theme\":{\"preset\":\"plasma\"}}}");
 }
 
 void PaletteEmpty() {
     Is(Narrow(BuildPalette(PaletteView())),
-       "{\"type\":\"togglePalette\",\"data\":{\"tabs\":[],\"activePinned\":false,\"activeMuted\":false,\"hasActive\":false,\"canReopen\":false,\"canStar\":false,\"starred\":false,"
+       "{\"type\":\"togglePalette\",\"data\":{\"tabs\":[],\"activePinned\":false,\"activeMuted\":false,\"hasActive\":false,\"splitPartner\":false,\"canReopen\":false,\"canStar\":false,\"starred\":false,"
        "\"forceDark\":false,\"darkHost\":\"\",\"darkExempt\":false,\"blockAds\":false,\"blockTrackers\":false,\"proxyOn\":false,\"proxyName\":\"\",\"scan\":false,"
        "\"bookmarksBar\":false,\"perf\":false,\"waOpen\":false,\"waUnread\":0,\"splitActive\":false,\"canReader\":false,\"readerMode\":false,\"incognito\":false,"
        "\"keys\":{},\"theme\":{}}}");

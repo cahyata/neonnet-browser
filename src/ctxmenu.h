@@ -19,6 +19,7 @@ namespace ctxmenu {
 enum class Id {
     None,
     OpenLinkTab,
+    OpenLinkOtherPane,
     Inspect,
     OpenPlayer,
     ViewSource,
@@ -42,6 +43,7 @@ struct Facts {
     Media mediaKind = Media::None;
     std::wstring selectionText;   // GetSelectionText(), not shortened
     bool incognitoWindow = false;
+    bool splitActive = false;
     std::wstring engineName;  // the search engine's name, for the search item
     std::wstring pageUrl;     // the page's address, for View page source
     // One of NeonNet's own pages (IsOwnPageAddress() in main.cpp): the page and frame clicked on, the

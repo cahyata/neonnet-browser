@@ -122,9 +122,17 @@ body.dragging,body.dragging *{cursor:grabbing!important}
 #palb:hover,#palb.on{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 .tab.discarded{opacity:.55;font-style:italic}
 .tab.split:not(.active){border-color:var(--accent-secondary);background:rgba(0,229,255,.08)}
-.tab .sp{display:none;font-size:11px;font-weight:bold;padding:1px 4px;border:1px solid var(--accent-secondary);color:var(--accent-secondary);flex:none}
-.tab.split .sp{display:inline-block}
-.tab.active.split .sp{border-color:var(--accent-primary);color:var(--accent-primary)}
+.tab.split-group{width:260px;min-width:110px;flex:0 1 260px;gap:4px;padding:0 6px 0 8px;border-color:var(--accent-secondary);background:rgba(0,229,255,.08)}
+.tab.split-group.active{border-color:var(--accent-primary);background:var(--surface-active)}
+.tab.split-group .sp-half{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:5px;height:22px;padding:0 4px;border-radius:2px;cursor:pointer;position:relative;color:var(--text-muted)}
+.tab.split-group .sp-half:hover{background:rgba(0,229,255,.12);color:var(--accent-secondary)}
+.tab.split-group .sp-half.active{color:var(--accent-primary-soft);background:rgba(255,46,151,.14);box-shadow:inset 0 -2px 0 var(--accent-primary)}
+.tab.split-group .sp-half .ico{width:14px;height:14px;flex:none;display:none;object-fit:contain}
+.tab.split-group .sp-half.hasico .ico{display:block}
+.tab.split-group .sp-half.icook .n{display:none}
+.tab.split-group .sp-half.loading .ico,.tab.split-group .sp-half.loading .n{animation:blink .6s steps(2) infinite}
+.tab.split-group .sp-half .t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab.split-group .sp-sep{flex:none;width:1px;height:16px;background:var(--accent-secondary);opacity:.7}
 #menu{color:var(--accent-secondary);font-size:16px;width:32px;height:28px}
 #menu:hover{background:var(--accent-secondary);color:var(--surface)}
 #bar{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden;opacity:0;transition:opacity .2s}
@@ -232,6 +240,11 @@ body.bmbar #bmbar{display:flex}
 #find{height:34px;display:none;align-items:center;gap:6px;padding:0 12px 2px;border-bottom:1px solid var(--accent-secondary)}
 body.find #find{display:flex}
 #find .fl{color:var(--highlight);letter-spacing:1px}
+/* With the tabs on the side the find row is the top of the page area (Frames.find), right of the strip: the strip stays put. */
+html.side #find{position:absolute;top:46px;left:var(--sidew,240px);right:0;z-index:1;background:var(--surface)}
+html.side.sidecollapsed #find,html.side.sidehovermode #find{left:48px}
+html.side body.bmbar #find{top:74px}
+html.side #side{z-index:2}
 #fbox{width:min(420px,50%);height:24px;display:flex;align-items:center;border:1px solid var(--accent-primary);background:var(--surface-inset);
   clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,0 100%)}
 #fq{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--accent-secondary);padding:0 8px;font:12px "Cascadia Mono","Consolas",monospace;user-select:text}
@@ -280,16 +293,16 @@ body.find #find{display:flex}
 .sg .uu{color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0}
 .sg.bm .i{color:var(--highlight)}
 .sg.q .i{color:var(--accent-primary)}
-.sg:hover,.sg.sel{background:rgba(0,229,255,.14)}
-.sge{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid rgba(138,111,192,.25);cursor:default}
-.sge .sl{color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:1px;margin-right:2px}
-.sgc{height:22px;padding:0 8px;border:1px solid rgba(138,111,192,.4);color:var(--text);font-size:11px;font-weight:bold}
-.sgc:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 .sg.opentab .i{color:var(--accent-secondary)}
 .sg.opentab .tt{flex:1 1 0;min-width:0;max-width:none}
 .sg.opentab .uu{display:none}
 .sgt{flex:none;height:20px;padding:0 8px;border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-size:11px;font-weight:bold;pointer-events:none}
 .sg.opentab:hover .sgt,.sg.opentab.sel .sgt{background:var(--accent-secondary);color:var(--surface-inset)}
+.sg:hover,.sg.sel{background:rgba(0,229,255,.14)}
+.sge{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border-top:1px solid rgba(138,111,192,.25);cursor:default}
+.sge .sl{color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:1px;margin-right:2px}
+.sgc{height:22px;padding:0 8px;border:1px solid rgba(138,111,192,.4);color:var(--text);font-size:11px;font-weight:bold}
+.sgc:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 .sgc.on{border-color:var(--accent-primary);background:rgba(255,46,151,.14);color:var(--accent-primary-soft)}
 .sg:hover .tt,.sg.sel .tt{color:var(--accent-secondary)}
 
@@ -515,6 +528,13 @@ html.side #sideInd.on{display:block}
 #sideInd.still{transition:none}
 @media (prefers-reduced-motion:reduce){#sideInd{transition:none}}
 #sideTabs .tab.split:not(.active){border-left-color:var(--accent-secondary)}
+#sideTabs .tab.split-group{width:auto;min-width:0;flex:none;border-left:3px solid var(--accent-secondary);padding:0 6px}
+#sideTabs .tab.split-group.active{border-left-color:transparent}
+#sideTabs .tab.split-group .sp-half:not(.icook) .ico{display:none}
+html.sidecollapsed #sideTabs .tab.split-group{height:36px;padding:0 3px;gap:3px;justify-content:center}
+html.sidecollapsed #sideTabs .tab.split-group .sp-half{flex:0 0 auto;padding:0 2px;justify-content:center}
+html.sidecollapsed #sideTabs .tab.split-group .sp-half .t{display:none}
+html.sidecollapsed #sideTabs .tab.split-group .sp-sep{height:14px}
 #sideTabs .tab.dragging{border-left-color:var(--accent-secondary)}
 /* auto-collapse: keep the icons and the + on the 48 DIP column's centre line while it is open */
 html.sidehovermode:not(.sidecollapsed) #sideTop{justify-content:flex-start;padding:6px 10px 4px}
@@ -898,17 +918,113 @@ function render(){
   renderWorkspaces();
   const box = tabStrip();
   const prevById = new Map();
-  for(const el of box.children) prevById.set(Number(el.dataset.id), el);
+  let prevGroup = null;
+  for(const el of box.children){
+    if(el.classList.contains('split-group')) prevGroup = el;
+    else prevById.set(Number(el.dataset.id), el);
+  }
+  const splitL = state.splitActive ? state.tabs.find(x => x.id === state.splitLeft) : null;
+  const splitR = state.splitActive ? state.tabs.find(x => x.id === state.splitRight) : null;
+  const hasSplitGroup = !!(splitL && splitR && splitL.id !== splitR.id);
+  let splitEmitted = false;
+  const isId = curChromeLang === 'id';
+
+  const syncSplitHalf = (halfEl, paneTab, isLeft) => {
+    halfEl.dataset.id = paneTab.id;
+    const wantIcon = paneTab.icon && state.favicons ? paneTab.icon : '';
+    const ico = halfEl.querySelector('.ico');
+    if((ico.dataset.src || '') !== wantIcon){
+      ico.dataset.src = wantIcon; ico.dataset.ok = '';
+      if(wantIcon) ico.src = wantIcon;
+      else ico.removeAttribute('src');
+    }
+    halfEl.className = 'sp-half ' + (isLeft ? 'sp-left' : 'sp-right') + (paneTab.id === state.active ? ' active' : '') +
+      (paneTab.loading ? ' loading' : '') + (paneTab.discarded ? ' discarded' : '') +
+      (wantIcon ? ' hasico' : '') + (wantIcon && ico.dataset.ok === '1' ? ' icook' : '');
+    const nEl = halfEl.querySelector('.n');
+    const wantMark = (!paneTab.url || paneTab.url.startsWith(NEWTAB) || paneTab.url.startsWith(NN_BASE)) ? 'nn' : 'web';
+    if(nEl.dataset.k !== wantMark){ nEl.dataset.k = wantMark; nEl.innerHTML = wantMark === 'nn' ? NNMARK : GLOBE; }
+    const titleTxt = (paneTab.title || (isId ? 'TAB BARU' : 'NEW TAB')).toUpperCase();
+    const tEl = halfEl.querySelector('.t');
+    if(tEl.textContent !== titleTxt) tEl.textContent = titleTxt;
+    halfEl.setAttribute('aria-selected', paneTab.id === state.active ? 'true' : 'false');
+    halfEl.setAttribute('aria-label', (isId ? (isLeft ? 'Panel kiri: ' : 'Panel kanan: ') : (isLeft ? 'Left pane: ' : 'Right pane: ')) + titleTxt);
+  };
 
   const desired = [];
   state.tabs.forEach((t, i) => {
+    if(hasSplitGroup && (t.id === splitL.id || t.id === splitR.id)){
+      if(splitEmitted) return;
+      splitEmitted = true;
+      let g = prevGroup;
+      if(!g){
+        g = document.createElement('div');
+        g.setAttribute('role', 'group');
+        g.tabIndex = 0;
+        g.innerHTML = '<div class="sp-half sp-left" role="tab"><span class="n"></span><img class="ico" alt="" draggable="false"><span class="t"></span></div><span class="sp-sep" aria-hidden="true"></span><div class="sp-half sp-right" role="tab"><span class="n"></span><img class="ico" alt="" draggable="false"><span class="t"></span></div><button class="x" title="Close tab (Ctrl+W)" aria-label="Close tab">&#10005;</button>';
+        for(const h of g.querySelectorAll('.sp-half')){
+          const ico = h.querySelector('.ico');
+          ico.onerror = () => { ico.dataset.ok = ''; h.classList.remove('hasico', 'icook'); };
+          ico.onload = () => { ico.dataset.ok = '1'; h.classList.add('icook'); };
+        }
+        g.onkeydown = e => {
+          if(e.target.classList.contains('x')) return;
+          const actPane = (state.active === Number(g.dataset.id) || state.active === Number(g.dataset.splitRight)) ? state.active : Number(g.dataset.id);
+          if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); send('select', actPane); }
+          else if(e.key === 'Delete'){ e.preventDefault(); send('close', actPane); }
+          else if(e.key === 'ArrowRight' && g.nextElementSibling){ e.preventDefault(); g.nextElementSibling.focus(); }
+          else if(e.key === 'ArrowLeft' && g.previousElementSibling){ e.preventDefault(); g.previousElementSibling.focus(); }
+          else if(e.key === 'ArrowDown' && g.nextElementSibling){ e.preventDefault(); g.nextElementSibling.focus(); }
+          else if(e.key === 'ArrowUp' && g.previousElementSibling){ e.preventDefault(); g.previousElementSibling.focus(); }
+        };
+        g.onpointerdown = e => {
+          hideTabTip();
+          if(e.button !== 0 || e.target.classList.contains('x')) return;
+          const half = e.target.closest('.sp-half');
+          const selId = half ? Number(half.dataset.id) : Number(g.dataset.id);
+          const was = state.active;
+          send('select', selId, 'nofocus');
+          drag = {id: Number(g.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, prev: was};
+        };
+        g.onmouseenter = () => scheduleTabTip(g);
+        g.onmouseleave = hideTabTip;
+        g.onauxclick = e => {
+          if(e.button !== 1) return;
+          const half = e.target.closest('.sp-half');
+          if(half) send('close', Number(half.dataset.id));
+        };
+        g.oncontextmenu = e => {
+          e.preventDefault();
+          const half = e.target.closest('.sp-half');
+          const ctxId = half ? Number(half.dataset.id) : Number(g.dataset.id);
+          send('tabmenu', ctxId, Math.round(e.clientX), Math.round(e.clientY), window.devicePixelRatio || 1);
+        };
+        g.querySelector('.x').onclick = e => {
+          e.stopPropagation();
+          const closeId = (state.active === Number(g.dataset.id) || state.active === Number(g.dataset.splitRight)) ? state.active : Number(g.dataset.id);
+          send('close', closeId);
+        };
+      }
+      g.dataset.id = splitL.id;
+      g.dataset.splitRight = splitR.id;
+      g.className = 'tab split split-group' + ((splitL.id === state.active || splitR.id === state.active) ? ' active' : '');
+      syncSplitHalf(g.querySelector('.sp-left'), splitL, true);
+      syncSplitHalf(g.querySelector('.sp-right'), splitR, false);
+      const lName = splitL.title || (isId ? 'Tab baru' : 'New tab');
+      const rName = splitR.title || (isId ? 'Tab baru' : 'New tab');
+      g.setAttribute('aria-label', (isId ? 'Grup bagi: ' : 'Split group: ') + lName + ' | ' + rName);
+      const gx = g.querySelector('.x'), gxTip = withKey(isId ? 'Tutup tab' : 'Close tab', 'closetab');
+      if(gx.title !== gxTip) gx.title = gxTip;
+      desired.push(g);
+      return;
+    }
     let d = prevById.get(t.id);
     if(!d){
       d = document.createElement('div');
       d.dataset.id = t.id;
       d.setAttribute('role', 'tab');
       d.tabIndex = 0;
-      d.innerHTML = '<span class="pin"></span><span class="n"></span><img class="ico" alt="" draggable="false"><span class="spk"></span><span class="t"></span><span class="sp"></span><button class="x" title="Close tab (Ctrl+W)" aria-label="Close tab">&#10005;</button>';
+      d.innerHTML = '<span class="pin"></span><span class="n"></span><img class="ico" alt="" draggable="false"><span class="spk"></span><span class="t"></span><button class="x" title="Close tab (Ctrl+W)" aria-label="Close tab">&#10005;</button>';
       d.onkeydown = e => {
         if(e.target.classList.contains('x')) return;
         if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); send('select', Number(d.dataset.id)); }
@@ -925,11 +1041,12 @@ function render(){
       const spk = d.querySelector('.spk');
       spk.onmousedown = e => { e.stopPropagation(); };
       spk.onclick = e => { e.stopPropagation(); send('mute', Number(d.dataset.id)); };
-      d.onmousedown = e => {
+      d.onpointerdown = e => {
         hideTabTip();
         if(e.button !== 0 || e.target.classList.contains('x')) return;
+        const was = state.active;   // the press selects this tab at once; a drag to the page edge splits it with this one
         send('select', Number(d.dataset.id), 'nofocus');
-        drag = {id: Number(d.dataset.id), x0: e.clientX, y0: e.clientY, on: false};
+        drag = {id: Number(d.dataset.id), x0: e.clientX, y0: e.clientY, pid: e.pointerId, on: false, prev: was};
       };
       d.onmouseenter = () => scheduleTabTip(d);
       d.onmouseleave = hideTabTip;
@@ -949,9 +1066,6 @@ function render(){
     d.className = 'tab' + (t.id === state.active ? ' active' : '') + (isSplitL || isSplitR ? ' split' : '') +
       (t.loading ? ' loading' : '') + (t.discarded ? ' discarded' : '') +
       (t.audible ? ' snd' : '') + (t.muted ? ' muted' : '') + (t.pinned ? ' pinned' : '') + (wantIcon ? ' hasico' : '') + (wantIcon && ico.dataset.ok === '1' ? ' icook' : '');
-    const spEl = d.querySelector('.sp');
-    const spTxt = isSplitL ? 'L' : (isSplitR ? 'R' : '');
-    if(spEl.textContent !== spTxt) spEl.textContent = spTxt;
     if(d.title) d.removeAttribute('title');
     const spk = d.querySelector('.spk');
     const wantMuted = t.muted ? '1' : '0';
@@ -959,17 +1073,18 @@ function render(){
       spk.dataset.m = wantMuted;
       spk.innerHTML = t.muted ? SPK_OFF : SPK_ON;
     }
-    const wantSpkTitle = t.muted ? 'Sound is muted. Click to unmute this tab' : 'This tab is playing sound. Click to mute it';
+    const wantSpkTitle = t.muted ? (isId ? 'Suara dibisukan. Klik untuk membunyikan tab ini' : 'Sound is muted. Click to unmute this tab')
+                                 : (isId ? 'Tab ini memutar suara. Klik untuk membisukan' : 'This tab is playing sound. Click to mute it');
     if(spk.title !== wantSpkTitle) spk.title = wantSpkTitle;
     const nEl = d.querySelector('.n');
     const wantMark = (!t.url || t.url.startsWith(NEWTAB) || t.url.startsWith(NN_BASE)) ? 'nn' : 'web';
     if(nEl.dataset.k !== wantMark){ nEl.dataset.k = wantMark; nEl.innerHTML = wantMark === 'nn' ? NNMARK : GLOBE; }
-    const titleTxt = (t.title || 'NEW TAB').toUpperCase();
+    const titleTxt = (t.title || (isId ? 'TAB BARU' : 'NEW TAB')).toUpperCase();
     const tEl = d.querySelector('.t');
     if(tEl.textContent !== titleTxt) tEl.textContent = titleTxt;
     d.setAttribute('aria-selected', t.id === state.active ? 'true' : 'false');
-    d.setAttribute('aria-label', titleTxt + (t.pinned ? ', pinned' : '') + (t.muted ? ', muted' : t.audible ? ', playing audio' : ''));
-    const x = d.querySelector('.x'), xTip = withKey('Close tab', 'closetab');
+    d.setAttribute('aria-label', titleTxt + (t.pinned ? (isId ? ', disematkan' : ', pinned') : '') + (t.muted ? (isId ? ', bisu' : ', muted') : t.audible ? (isId ? ', memutar audio' : ', playing audio') : ''));
+    const x = d.querySelector('.x'), xTip = withKey(isId ? 'Tutup tab' : 'Close tab', 'closetab');
     if(x.title !== xTip) x.title = xTip;
     desired.push(d);
   });
@@ -1245,7 +1360,7 @@ function dragMove(px, py){
     else break;
   }
 }
-document.addEventListener('mousemove', e => {
+document.addEventListener('pointermove', e => {
   if(!drag) return;
   if(e.buttons !== 1){ endDrag(); return; }   // the release happened somewhere we did not see
   if(!drag.on){
@@ -1256,28 +1371,44 @@ document.addEventListener('mousemove', e => {
     drag.on = true; drag.el = el; drag.w = r.width; drag.h = r.height;
     drag.grab = isSide() ? drag.y0 - r.top : drag.x0 - r.left;
     el.classList.add('dragging'); document.body.classList.add('dragging');
+    try{ document.documentElement.setPointerCapture(drag.pid); }catch(_){}
+    // The press selected the dragged tab. While it is dragged the tab that was shown stays selected, so
+    // the page (and a split view of it) is what the tab is dropped on; a drop elsewhere selects it again.
+    if(drag.prev && drag.prev !== drag.id && state.tabs.some(t => t.id === drag.prev)){
+      drag.reverted = true; send('select', drag.prev, 'nofocus');
+    }
   }
   dragMove(e.clientX, e.clientY);
+  send('splitdrag', 1);
 });
-function endDrag(){
+function endDrag(cancel){
   const d = drag; drag = null;
   if(!d || !d.on) return;
+  try{ document.documentElement.releasePointerCapture(d.pid); }catch(_){}
+  send('splitdrag', 0);
+  if(d.reverted && !d.dropSent) send('select', d.id, 'nofocus');   // cancelled: the dragged tab is the one selected
   document.body.classList.remove('dragging');
   d.el.classList.remove('dragging'); d.el.style.transform = '';
-  const idx = [...tabStrip().children].indexOf(d.el), was = state.tabs.findIndex(t => t.id === d.id);
-  if(idx >= 0 && was >= 0 && idx !== was){
-    state.tabs.splice(idx, 0, state.tabs.splice(was, 1)[0]);   // show the new order at once; the host confirms it
-    send('move', d.id, idx);
+  if(!cancel){
+    const idx = [...tabStrip().children].indexOf(d.el), was = state.tabs.findIndex(t => t.id === d.id);
+    if(idx >= 0 && was >= 0 && idx !== was){
+      state.tabs.splice(idx, 0, state.tabs.splice(was, 1)[0]);   // show the new order at once; the host confirms it
+      send('move', d.id, idx);
+    }
   }
   render();
 }
-document.addEventListener('mouseup', e => {
+document.addEventListener('pointerup', e => {
   if(e.button !== 0) return;
   const pressed = !!drag;
+  if(drag && drag.on){ drag.dropSent = true; send('splitdrop', drag.id); }
   endDrag();
   if(pressed) send('focusPage');
 });
-window.addEventListener('blur', () => endDrag());
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && drag && drag.on){ e.preventDefault(); endDrag(true); }
+});
+window.addEventListener('blur', () => endDrag(true));
 
 fq.addEventListener('input', () => { send('find', fq.value); if(!fq.value) showCount(0, 0); });
 fq.addEventListener('keydown', e => {
@@ -1337,11 +1468,6 @@ function renderSug(){
   const target = toUrl(typed);
   const isSearch = target && target === buildSearchUrl(state.search, typed);
   row('q', '>>', typed, isSearch ? ('search with ' + (state.searchName || 'search')) : 'go to this address', -1);
-  sugItems.forEach((s, i) => row(s.bookmark ? 'bm' : '', s.bookmark ? '★' : '⏱', s.title || bareUrl(s.url), s.title ? bareUrl(s.url) : '', i));
-  const engines = Array.isArray(state.engines) ? state.engines : [];
-  if(engines.length > 1){
-    const bar = document.createElement('div'); bar.className = 'sge';
-    const lb = document.createElement('span'); lb.className = 'sl'; lb.textContent = curChromeLang === 'id' ? 'CARI DENGAN' : 'SEARCH WITH';
   // open tabs that match what was typed: a button jumps to the tab instead of opening the page again
   const needle = typed.toLowerCase();
   const openTabs = needle.length < 2 ? [] : (state.tabs || []).filter(t => t.id !== state.active && t.url && !t.url.startsWith(NEWTAB) &&
@@ -1358,6 +1484,11 @@ function renderSug(){
     d.onmousedown = e => { e.preventDefault(); closeSug(); editing = false; url.blur(); send('select', t.id); };
     sug.appendChild(d);
   }
+  sugItems.forEach((s, i) => row(s.bookmark ? 'bm' : '', s.bookmark ? '★' : '⏱', s.title || bareUrl(s.url), s.title ? bareUrl(s.url) : '', i));
+  const engines = Array.isArray(state.engines) ? state.engines : [];
+  if(engines.length > 1){
+    const bar = document.createElement('div'); bar.className = 'sge';
+    const lb = document.createElement('span'); lb.className = 'sl'; lb.textContent = curChromeLang === 'id' ? 'CARI DENGAN' : 'SEARCH WITH';
     bar.appendChild(lb);
     for(const e of engines){
       const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1;
@@ -1925,19 +2056,22 @@ function scheduleTabTip(el){
   if(zoomOpen || dlOpen || extOpen || tabListOpen || shieldOpen || palOpen || siteOpen || vpnOpen) return;
   tabTipTmr = setTimeout(() => {
     if(drag && drag.on) return;
-    const t = (state.tabs || []).find(x => x.id === Number(el.dataset.id));
+    const hovHalf = el.classList.contains('split-group') ? el.querySelector('.sp-half:hover') : null;
+    const tipId = hovHalf ? Number(hovHalf.dataset.id) : (el.classList.contains('split-group') && (state.active === Number(el.dataset.id) || state.active === Number(el.dataset.splitRight)) ? state.active : Number(el.dataset.id));
+    const t = (state.tabs || []).find(x => x.id === tipId);
     if(!t) return;
+    const isId = curChromeLang === 'id';
     tabTip.textContent = '';
     const mk = (tag, cls, txt) => { const e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
-    tabTip.appendChild(mk('div', 'tt-t', t.title || 'New tab'));
+    tabTip.appendChild(mk('div', 'tt-t', t.title || (isId ? 'Tab baru' : 'New tab')));
     tabTip.appendChild(mk('div', 'tt-u', shownUrl(t.url) || 'neonnet://newtab'));
     const badges = [];
-    if(t.pinned) badges.push('PINNED');
-    if(t.discarded) badges.push('SLEEPING');
-    if(state.splitActive && t.id === state.splitLeft) badges.push('SPLIT LEFT');
-    if(state.splitActive && t.id === state.splitRight) badges.push('SPLIT RIGHT');
-    if(t.muted) badges.push('MUTED');
-    else if(t.audible) badges.push('PLAYING AUDIO');
+    if(t.pinned) badges.push(isId ? 'DISEMATKAN' : 'PINNED');
+    if(t.discarded) badges.push(isId ? 'TIDUR' : 'SLEEPING');
+    if(state.splitActive && t.id === state.splitLeft) badges.push(isId ? 'PANEL KIRI' : 'SPLIT LEFT');
+    if(state.splitActive && t.id === state.splitRight) badges.push(isId ? 'PANEL KANAN' : 'SPLIT RIGHT');
+    if(t.muted) badges.push(isId ? 'BISU' : 'MUTED');
+    else if(t.audible) badges.push(isId ? 'MEMUTAR AUDIO' : 'PLAYING AUDIO');
     if(badges.length){
       const row = mk('div', 'tt-b');
       badges.forEach(b => row.appendChild(mk('span', '', b)));
@@ -2424,6 +2558,9 @@ function buildPalCommands(d){
     d.hasActive ? { kind:'CMD', title: d.activeMuted ? 'Unmute current tab' : 'Mute current tab', sub:'Silence or restore audio on active tab', aliases:'silence audio sound suara bisu', badge: d.activeMuted ? 'MUTED' : k('mute',''), badgeOn: !!d.activeMuted, run:() => send('exec', 'mute') } : null,
     { kind:'CMD', title: d.splitActive ? 'Exit Split View' : 'Toggle Split View', sub:'View 2 tabs side by side in the same window', aliases:'split view dual pane side by side berdampingan bagi dua', badge: d.splitActive ? 'ON' : k('split','Ctrl+Alt+S'), badgeOn: !!d.splitActive, run:() => send('exec', 'split') },
     d.splitActive ? { kind:'CMD', title:'Swap Split View Panes', sub:'Swap left and right tabs in Split View', aliases:'swap tukar split pane kiri kanan', badge:k('splitswap',''), run:() => send('exec', 'splitswap') } : null,
+    d.splitActive ? { kind:'CMD', title:'Rotate Split View Layout', sub:'Switch Split View between side-by-side and stacked', aliases:'rotate flip orientation stacked vertical horizontal putar rotasi split', badge:k('splitrotate',''), run:() => send('exec', 'splitrotate') } : null,
+    d.splitActive ? { kind:'CMD', title:'Focus Left Split Pane', sub:'Move focus to the left pane in Split View', aliases:'focus fokus split pane kiri left', badge:k('splitleft','Ctrl+Alt+Left'), run:() => send('exec', 'splitleft') } : null,
+    d.splitActive ? { kind:'CMD', title:'Focus Right Split Pane', sub:'Move focus to the right pane in Split View', aliases:'focus fokus split pane kanan right', badge:k('splitright','Ctrl+Alt+Right'), run:() => send('exec', 'splitright') } : null,
     d.canReader ? { kind:'CMD', title: d.readerMode ? 'Exit Reader Mode' : 'Toggle Reader Mode', sub:'Clean distraction-free article view with NeonNet typography', aliases:'reader mode baca artikel clean view tipografi', badge: d.readerMode ? 'ON' : k('reader','Ctrl+Alt+R'), badgeOn: !!d.readerMode, run:() => send('exec', 'reader') } : null,
     d.canStar ? { kind:'CMD', title: d.starred ? 'Remove bookmark' : 'Bookmark this page', sub:'Save or remove current URL', aliases:'star favorite save page', badge:k('bookmark','Ctrl+D'), badgeOn: !!d.starred, run:() => send('exec', 'bookmark') } : null,
     { kind:'CMD', title:'Toggle Force Dark Mode', sub:'Auto dark mode on light websites (Blink)', aliases:'dark theme night mode gelap', badge: d.forceDark ? 'ON' : (k('forcedark','') || 'OFF'), badgeOn: !!d.forceDark, run:() => send('exec', 'forcedark') },
@@ -2702,13 +2839,37 @@ function palTabBadges(t){
 function renderPal(){
   if(!palOpen) return;
   const raw = palIn.value.trim();
-  const cmdOnly = raw.startsWith('>');
-  const tabOnly = !cmdOnly && raw.startsWith('@');
+  const isId = curChromeLang === 'id';
+  const splitMode = !!palData.splitPartner;   // choosing the partner tab for a new split: open tabs only
+  const cmdOnly = !splitMode && raw.startsWith('>');
+  const tabOnly = !splitMode && !cmdOnly && raw.startsWith('@');
   const q = ((cmdOnly || tabOnly) ? raw.slice(1) : raw).trim().toLowerCase();
   const out = [];
-  const recentUsed = !raw ? palPrependRecent(out) : null;
+  if(splitMode){
+    if(!q || palScore(q, 'new tab baru')){
+      out.push({
+        kind:'TAB', cls:'tab',
+        title: isId ? 'Tab baru' : 'New tab',
+        sub: isId ? 'Buka tab baru di pane kanan' : 'Open a new tab in the right pane',
+        badge:'NEW', run: () => send('splitwith', 0)
+      });
+    }
+    for(const { tab: t, count } of palTabRows(palData.tabs || [])){
+      if(t.active) continue;
+      const sc = palScore(q, (t.title || '') + ' ' + (t.url || '') + ' ' + (t.wsName || ''));
+      if(!sc) continue;
+      out.push({
+        id: t.id, tabId: t.id, score: sc,
+        kind:'TAB', cls:'tab', title: t.title || (isId ? 'Tab baru' : 'New tab'),
+        sub: shownUrl(t.url) || 'neonnet://newtab',
+        count, sleep: !!t.discarded, badges: palTabBadges(t),
+        run: () => send('splitwith', t.id)
+      });
+    }
+  }
+  const recentUsed = (!raw && !splitMode) ? palPrependRecent(out) : null;
 
-  if(!cmdOnly){
+  if(!cmdOnly && !splitMode){
     const tabMatches = [];
     for(const { tab: t, count } of palTabRows(palData.tabs || [])){
       const sc = palScore(q, (t.title || '') + ' ' + (t.url || '') + ' ' + (t.wsName || ''));
@@ -2736,7 +2897,7 @@ function renderPal(){
     }
   }
 
-  if(!tabOnly){
+  if(!tabOnly && !splitMode){
     const cmdMatches = [];
     for(const c of buildPalCommands(palData)){
       if(recentUsed && recentUsed.has(c.title)) continue;
@@ -2749,7 +2910,7 @@ function renderPal(){
     out.push(...cmdMatches.slice(0, cmdOnly ? 24 : (q ? 12 : 7)));
   }
 
-  if(!cmdOnly && !tabOnly && q.length >= 2){
+  if(!cmdOnly && !tabOnly && !splitMode && q.length >= 2){
     const dls = [];
     for(const d of palDl){
       const sc = palScore(q, d.name || '');
@@ -2773,7 +2934,7 @@ function renderPal(){
     }
   }
 
-  if(!cmdOnly && !tabOnly && q && !/^[>@]/.test(raw)){
+  if(!cmdOnly && !tabOnly && !splitMode && q && !/^[>@]/.test(raw)){
     const u = toUrl(raw);
     if(u) out.push({ kind:'WEB', cls:'tab', title: raw, sub: u, badge:'GO', url: u, run: () => send('navigate', u) });
   }
@@ -2781,7 +2942,7 @@ function renderPal(){
   palItems = out;
   if(palSel >= palItems.length) palSel = Math.max(0, palItems.length - 1);
   palList.textContent = '';
-  if(!raw) palList.appendChild(palMakeHint());
+  if(!raw && !splitMode) palList.appendChild(palMakeHint());
   if(!palItems.length){
     const em = document.createElement('div'); em.className = 'pal-empty'; em.textContent = 'No matching tabs or commands';
     palList.appendChild(em);

@@ -40,6 +40,8 @@ Plan For(const Facts& facts) {
         const size_t before = plan.top.size();
         if (MayOpenLink(facts)) {
             plan.top.push_back({ Id::OpenLinkTab, L"Open link in new tab" });
+            if (facts.splitActive)
+                plan.top.push_back({ Id::OpenLinkOtherPane, L"Open link in other pane" });
             if (!facts.incognitoWindow && Http(facts.linkUrl))
                 plan.top.push_back({ Id::OpenLinkIncognito, L"Open link in incognito window" });
         }
@@ -65,6 +67,7 @@ Action Command(Id id, const Facts& facts) {
     action.action = id;
     switch (id) {
     case Id::OpenLinkTab:
+    case Id::OpenLinkOtherPane:
         action.handled = true;
         if (facts.linkUrl.rfind(L"http", 0) == 0 && MayOpenLink(facts)) action.url = facts.linkUrl;
         break;

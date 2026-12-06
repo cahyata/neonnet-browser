@@ -67,6 +67,9 @@ Region Compute(const Cover& cover, const Frame& frame) {
         out.shapes.push_back(Shape{ Rect{ 0, navH, std::min(w, sideW),
                                           std::min(h, std::max(navH, frame.sideBottom)) }, 0 });
     }
+    const int fl = std::max(0, frame.findLeft), fr = std::min(w, frame.findRight);
+    const int ft = std::max(0, frame.findTop), fb = std::min(h, frame.findBottom);
+    if (fr > fl && fb > ft) out.shapes.push_back(Shape{ Rect{ fl, ft, fr, fb }, 0 });
     out.raise = sideOver;
 
     if (cover.DropdownOpen()) {

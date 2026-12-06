@@ -47,6 +47,7 @@ struct Default { Id id; int mods; int key; const wchar_t* text; };
 const Default kDefaults[] = {
     { Id::NewTab, C, 'T', L"Ctrl+T" }, { Id::CloseTab, C, 'W', L"Ctrl+W" }, { Id::Reopen, C | S, 'T', L"Ctrl+Shift+T" },
     { Id::NextTab, C, VK_TAB, L"Ctrl+Tab" }, { Id::PrevTab, C | S, VK_TAB, L"Ctrl+Shift+Tab" }, { Id::SplitView, C | A, 'S', L"Ctrl+Alt+S" },
+    { Id::SplitFocusLeft, C | A, VK_LEFT, L"Ctrl+Alt+Left" }, { Id::SplitFocusRight, C | A, VK_RIGHT, L"Ctrl+Alt+Right" },
     { Id::Palette, C, 'K', L"Ctrl+K" }, { Id::FocusAddress, C, 'L', L"Ctrl+L" }, { Id::Reload, C, 'R', L"Ctrl+R" },
     { Id::Back, A, VK_LEFT, L"Alt+Left" }, { Id::Forward, A, VK_RIGHT, L"Alt+Right" }, { Id::Home, A, VK_HOME, L"Alt+Home" },
     { Id::Find, C, 'F', L"Ctrl+F" }, { Id::FindNext, 0, VK_F3, L"F3" }, { Id::FindPrev, S, VK_F3, L"Shift+F3" },
@@ -86,7 +87,7 @@ void HeldKeys() {
         for (const Default& d : kDefaults)
             if (d.id == id) CHECK(Runs(Press(d.mods, d.key, true), id));
     // commands without a default shortcut
-    const char* once[] = { "pin", "mute", "splitswap", "sidetabs", "sidecollapse", "proxy", "forcedark", "lightmode", "darkexempt", "blockads", "blocktrackers", "scan" };
+    const char* once[] = { "pin", "mute", "splitswap", "splitrotate", "sidetabs", "sidecollapse", "proxy", "forcedark", "lightmode", "darkexempt", "blockads", "blocktrackers", "scan" };
     for (const char* name : once) {
         CHECK(Rebind(name, L"Ctrl+Alt+G"));
         CHECK(Press(C | A, 'G', true).kind == Action::Swallow);

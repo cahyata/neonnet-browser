@@ -176,7 +176,7 @@ static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_N
 
 enum DlAction { DLA_CANCEL = 1, DLA_OPEN, DLA_SHOW, DLA_RETRY, DLA_ROOT_FOLDER };
 
-enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_INSPECT, MENU_OPEN_PLAYER,
+enum { MENU_OPEN_LINK_TAB = MENU_ID_USER_FIRST, MENU_OPEN_LINK_OTHER_PANE, MENU_INSPECT, MENU_OPEN_PLAYER,
        MENU_VIEW_SOURCE, MENU_OPEN_IMAGE_TAB, MENU_OPEN_LINK_INCOGNITO, MENU_SEARCH_SELECTION, MENU_COPY_CLEAN_LINK };
 
 // A tab's page and everything about it. Its id, its workspace and whether it is pinned are the
@@ -278,8 +278,14 @@ struct App {
     std::deque<int> pendingPopups;  // tab ids waiting for their popup browser
     int creatingTab = 0;            // tab id while CreateBrowserSync runs
     bool creatingChrome = false;
-    double splitRatio = 0.5;        // split view: the left pane's share of the width
+    double splitRatio = 0.5;        // split view: the left (or top) pane's share of the content size
+    bool splitStacked = false;      // split view: true = top/bottom, false = side by side
+    int prevTabId = 0;              // the tab that was active before the active one
     bool splitDragging = false;
+    bool splitHover = false;
+    int splitHoverBtn = -1;
+    HWND splitDim = nullptr, splitActiveBar = nullptr, splitDiv = nullptr, splitDropPreview = nullptr;
+    geometry::SplitDropSide splitDropSide = geometry::SplitDropSide::None;
     overlay::Cover chromeOverlay;   // what the toolbar covers over the page: the side strip's reach and the dropdown (overlay.h)
     bool fsUser = false, fsElement = false, fullscreen = false;
     WINDOWPLACEMENT fsPrev{ sizeof(WINDOWPLACEMENT) };
@@ -619,6 +625,7 @@ static geometry::Inputs GeometryInputs() {
     in.panelShown = g.panelShown;
     in.dockShown = g.dockShown;
     in.split = g.strip.SplitView() ? true : false;
+    in.splitStacked = g.splitStacked;
     in.splitRatio = g.splitRatio;
     return in;
 }
@@ -733,6 +740,9 @@ static void UpdateChromeRegion() {
     f.chromeH = nav.bottom - nav.top;
     f.sideW = std::max(0, (int)(side.right - side.left));
     f.sideBottom = (int)(side.bottom - r.top);
+    const geometry::Rect fnd = Frames().find;
+    f.findLeft = fnd.left - r.left; f.findRight = fnd.right - r.left;
+    f.findTop = fnd.top - r.top; f.findBottom = fnd.bottom - r.top;
     f.dpi = (int)g.dpi;
     const overlay::Region reg = overlay::Compute(g.chromeOverlay, f);
     if (!reg.apply) return;
@@ -776,6 +786,7 @@ static void Place(CefRefPtr<CefBrowser> b, const RECT& r, bool visible, bool rai
 }
 
 static winui::Env UiEnv();
+static void SyncSplitOverlays();
 
 static void Layout() {
     if (!g.hwnd) return;
@@ -835,6 +846,7 @@ static void Layout() {
             Place(g.dockBrowsers[i], WaBrowserRect(), vis, vis);
         }
     }
+    SyncSplitOverlays();
     if (g.chrome) {
         Place(g.chrome, ChromeHostRect(), !g.fullscreen, true);
         UpdateChromeRegion();
@@ -1045,7 +1057,7 @@ static void SendState() {
         v.enginesJson = Wide(engines::Json(false));
     }
     v.siteJson = SiteJson(v.url);
-    const tabs::Panes split = g.strip.SplitView();
+    const tabs::Panes split = g.strip.Held();   // the pill stays while the split waits behind another tab
     v.splitLeft = split.left;
     v.splitRight = split.right;
     v.canReader = a && CanReaderUrl(v.url);
@@ -1726,9 +1738,12 @@ static void RestoreTab(Tab* t);   // below: gives an unloaded tab its page back
 static void ShowActiveTab(int previous, bool focus) {
     Tab* sel = Active();
     if (!sel) return;
+    if (sel->id() != previous && previous) g.prevTabId = previous;
     if (sel->id() != previous) { HideFind(FindTab(previous)); g_kbCapturing = false; ExtPopupEvent(extpopup::Event::TabSelected); }
     sel->lastActive = GetTickCount64();
     if (sel->discarded) RestoreTab(sel);
+    if (const tabs::Panes on = g.strip.SplitView())   // a split coming back: its other pane may be asleep
+        if (Tab* o = FindTab(on.left == sel->id() ? on.right : on.left)) if (o->discarded) RestoreTab(o);
     if (g.fsElement) { g.fsElement = false; UpdateFullscreen(); }
     g.hoverText.clear();
     Layout();
@@ -1761,20 +1776,25 @@ static void Follow(const tabs::Change& c) {
 static void SplitWithTab(int otherId) {
     Tab* cur = Active();
     if (!cur) return;
+    if (otherId == 0) otherId = CreateTab(NEWTAB, false);
     Tab* other = FindTab(otherId);
     if (!other || other == cur) return;
     const int curId = cur->id();
     if (cur->discarded) RestoreTab(cur);
     if (other->discarded) RestoreTab(other);
     if (!g.strip.Split(curId, otherId)) return;
+    g.splitStacked = false;
     g.splitRatio = 0.5;
     Layout();
     SendState();
     FocusPage();
 }
 
+static void OpenPalette(bool splitPartner);
+
 static void ToggleSplitView() {
     if (g.strip.EndSplit()) {
+        g.splitStacked = false;
         Layout();
         SendState();
         FocusPage();
@@ -1783,6 +1803,10 @@ static void ToggleSplitView() {
     Tab* cur = Active();
     if (!cur) return;
     const int curId = cur->id();
+    if (g.strip.Others(curId).size() >= 2) {
+        OpenPalette(true);
+        return;
+    }
     int otherId = g.strip.Neighbour(1);   // the next tab of the workspace, or a new one
     if (!otherId) otherId = CreateTab(NEWTAB, false);
     if (otherId && otherId != curId) SplitWithTab(otherId);
@@ -1792,6 +1816,519 @@ static void SwapSplitPanes() {
     if (!g.strip.SwapPanes()) return;
     Layout();
     SendState();
+}
+
+static void RotateSplitLayout() {
+    if (!g.strip.SplitView()) return;
+    g.splitStacked = !g.splitStacked;
+    g.splitHover = false;
+    g.splitHoverBtn = -1;
+    Layout();
+    SendState();
+}
+
+static LRESULT CALLBACK SplitBarProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
+static void UpdateSplitDropPreview(bool dragging) {
+    if (!dragging || !g.hwnd || g.fullscreen) {
+        g.splitDropSide = geometry::SplitDropSide::None;
+        if (g.splitDropPreview) ShowWindow(g.splitDropPreview, SW_HIDE);
+        return;
+    }
+    POINT pt{};
+    GetCursorPos(&pt);
+    ScreenToClient(g.hwnd, &pt);
+    const RECT cr = ContentRect();
+    const geometry::Rect gr{ cr.left, cr.top, cr.right, cr.bottom };
+    const tabs::Panes curSplit = g.strip.SplitView();
+    const auto side = geometry::HitTestSplitDrop(pt.x, pt.y, gr, g.dpi, (bool)curSplit, g.splitStacked, g.splitRatio);
+    if (side == g.splitDropSide && (side == geometry::SplitDropSide::None || (g.splitDropPreview && IsWindowVisible(g.splitDropPreview)))) {
+        return;
+    }
+    g.splitDropSide = side;
+    if (side == geometry::SplitDropSide::None) {
+        if (g.splitDropPreview) ShowWindow(g.splitDropPreview, SW_HIDE);
+        return;
+    }
+    if (!g.splitDropPreview) {
+        static bool regDrop = false;
+        const HINSTANCE inst = GetModuleHandleW(nullptr);
+        if (!regDrop) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = SplitBarProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetSplitDropPreview";
+            RegisterClassW(&wc);
+            regDrop = true;
+        }
+        g.splitDropPreview = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT, L"NeonNetSplitDropPreview", L"", WS_CHILD,
+                                             0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+        if (g.splitDropPreview) SetLayeredWindowAttributes(g.splitDropPreview, 0, 72, LWA_ALPHA);
+    }
+    if (g.splitDropPreview) {
+        RECT pr{};
+        if (side == geometry::SplitDropSide::ReplaceLeft || side == geometry::SplitDropSide::ReplaceRight) {
+            RECT leftR{}, rightR{}, divR{};
+            SplitRects(cr, leftR, rightR, divR);
+            pr = (side == geometry::SplitDropSide::ReplaceLeft) ? leftR : rightR;
+        } else if (side == geometry::SplitDropSide::Top || side == geometry::SplitDropSide::Bottom) {
+            const int midY = (cr.top + cr.bottom) / 2;
+            pr = (side == geometry::SplitDropSide::Top) ? RECT{ cr.left, cr.top, cr.right, midY }
+                                                        : RECT{ cr.left, midY, cr.right, cr.bottom };
+        } else {
+            const int midX = (cr.left + cr.right) / 2;
+            pr = (side == geometry::SplitDropSide::Left) ? RECT{ cr.left, cr.top, midX, cr.bottom }
+                                                         : RECT{ midX, cr.top, cr.right, cr.bottom };
+        }
+        SetWindowPos(g.splitDropPreview, HWND_TOP, pr.left, pr.top, pr.right - pr.left, pr.bottom - pr.top,
+                     SWP_NOACTIVATE | (IsWindowVisible(g.splitDropPreview) ? 0 : SWP_SHOWWINDOW));
+        InvalidateRect(g.splitDropPreview, nullptr, FALSE);
+    }
+}
+
+static void SplitDropTab(int tabId) {
+    const auto side = g.splitDropSide;
+    UpdateSplitDropPreview(false);
+    Tab* dragged = FindTab(tabId);
+    if (!dragged) return;
+    if (side == geometry::SplitDropSide::None) {   // dropped elsewhere: the dragged tab is the one to show
+        if (g.strip.Active() != tabId) SelectTab(tabId, false);
+        return;
+    }
+    if (dragged->discarded) RestoreTab(dragged);
+    if (side == geometry::SplitDropSide::ReplaceLeft || side == geometry::SplitDropSide::ReplaceRight) {
+        const bool isLeft = (side == geometry::SplitDropSide::ReplaceLeft);
+        if (!g.strip.ReplacePane(isLeft, tabId)) return;
+        Layout();
+        SendState();
+        SyncSplitOverlays();
+        FocusPage();
+        return;
+    }
+    Tab* cur = Active();
+    if (cur == dragged) {   // the active tab itself was dragged: its partner is the tab shown before it
+        Tab* prev = FindTab(g.prevTabId);
+        if (!prev || prev == dragged || prev->workspace() != dragged->workspace()) return;
+        cur = prev;
+    }
+    if (!cur) return;
+    if (cur->discarded) RestoreTab(cur);
+    const bool stacked = (side == geometry::SplitDropSide::Top || side == geometry::SplitDropSide::Bottom);
+    const bool draggedFirst = (side == geometry::SplitDropSide::Left || side == geometry::SplitDropSide::Top);
+    const int leftId = draggedFirst ? tabId : cur->id();
+    const int rightId = draggedFirst ? cur->id() : tabId;
+    g.splitStacked = stacked;
+    g.splitRatio = 0.5;
+    if (!g.strip.Split(leftId, rightId)) return;
+    Layout();
+    SendState();
+    FocusPage();
+}
+
+static bool SplitDivPillAvailable(const RECT& rc) {
+    return g.splitStacked ? ((rc.right - rc.left) >= S(120)) : ((rc.bottom - rc.top) >= S(120));
+}
+
+static RECT SplitDivPillRect(const RECT& rc) {
+    const int btnW = S(24), btnH = S(22), pad = S(3), gap = S(2);
+    const int cx = (rc.left + rc.right) / 2;
+    const int cy = (rc.top + rc.bottom) / 2;
+    if (g.splitStacked) {
+        const int pillW = 4 * btnW + 3 * gap + 2 * pad;
+        const int pillH = btnH + 2 * pad;
+        const int left = std::max((int)rc.left, cx - pillW / 2);
+        const int right = std::min((int)rc.right, left + pillW);
+        return { left, cy - pillH / 2, right, cy + pillH / 2 };
+    }
+    const int pillW = btnW + 2 * pad;
+    const int pillH = 4 * btnH + 3 * gap + 2 * pad;
+    const int top = std::max((int)rc.top, cy - pillH / 2);
+    const int bot = std::min((int)rc.bottom, top + pillH);
+    return { cx - pillW / 2, top, cx + pillW / 2, bot };
+}
+
+static void SplitDivBtnRects(const RECT& rc, RECT out[4]) {
+    const RECT pill = SplitDivPillRect(rc);
+    const int pad = S(3), gap = S(2), btnW = S(24), btnH = S(22);
+    for (int i = 0; i < 4; i++) {
+        if (g.splitStacked) {
+            int x = pill.left + pad + i * (btnW + gap);
+            out[i] = { x, pill.top + pad, x + btnW, pill.bottom - pad };
+        } else {
+            int y = pill.top + pad + i * (btnH + gap);
+            out[i] = { pill.left + pad, y, pill.right - pad, y + btnH };
+        }
+    }
+}
+
+static void UpdateSplitDivRegion() {
+    if (!g.splitDiv) return;
+    RECT rc{}; GetClientRect(g.splitDiv, &rc);
+    if (rc.right <= rc.left || rc.bottom <= rc.top) return;
+    RECT lR{}, rR{}, dR{}; SplitRects(ContentRect(), lR, rR, dR);
+    HRGN rgn = nullptr;
+    if (g.splitStacked) {
+        const int divH = std::max(1, (int)(dR.bottom - dR.top));
+        const int cy = (rc.top + rc.bottom) / 2;
+        rgn = CreateRectRgn(rc.left, cy - divH / 2, rc.right, cy - divH / 2 + divH);
+    } else {
+        const int divW = std::max(1, (int)(dR.right - dR.left));
+        const int cx = (rc.left + rc.right) / 2;
+        rgn = CreateRectRgn(cx - divW / 2, rc.top, cx - divW / 2 + divW, rc.bottom);
+    }
+    if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
+        const RECT pill = SplitDivPillRect(rc);
+        HRGN pr = CreateRectRgn(pill.left, pill.top, pill.right, pill.bottom);
+        CombineRgn(rgn, rgn, pr, RGN_OR);
+        DeleteObject(pr);
+    }
+    SetWindowRgn(g.splitDiv, rgn, TRUE);
+}
+
+static LRESULT CALLBACK SplitDimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        HBRUSH br = CreateSolidBrush(RGB(0, 0, 0));
+        FillRect(hdc, &rc, br);
+        DeleteObject(br);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static LRESULT CALLBACK SplitBarProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        HBRUSH br = CreateSolidBrush(Accent());
+        FillRect(hdc, &rc, br);
+        DeleteObject(br);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static LRESULT CALLBACK SplitDivProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        HDC mem = CreateCompatibleDC(hdc);
+        HBITMAP bmp = CreateCompatibleBitmap(hdc, std::max(1L, rc.right), std::max(1L, rc.bottom));
+        HGDIOBJ ob = SelectObject(mem, bmp);
+        HBRUSH bg = CreateSolidBrush(BgCol());
+        FillRect(mem, &rc, bg);
+        DeleteObject(bg);
+
+        HPEN dp = CreatePen(PS_SOLID, std::max(1, S(1)), g.splitDragging ? Accent() : SecondaryAccent());
+        HGDIOBJ op = SelectObject(mem, dp);
+        if (g.splitStacked) {
+            const int cy = (rc.top + rc.bottom) / 2;
+            MoveToEx(mem, rc.left, cy, nullptr);
+            LineTo(mem, rc.right, cy);
+        } else {
+            const int cx = (rc.left + rc.right) / 2;
+            MoveToEx(mem, cx, rc.top, nullptr);
+            LineTo(mem, cx, rc.bottom);
+        }
+        SelectObject(mem, op);
+        DeleteObject(dp);
+
+        if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
+            const RECT pill = SplitDivPillRect(rc);
+            HBRUSH pbg = CreateSolidBrush(MenuBgCol());
+            FillRect(mem, &pill, pbg);
+            DeleteObject(pbg);
+            HBRUSH pbr = CreateSolidBrush(SecondaryAccent());
+            FrameRect(mem, &pill, pbr);
+            DeleteObject(pbr);
+
+            RECT btns[4]; SplitDivBtnRects(rc, btns);
+            for (int i = 0; i < 4; i++) {
+                const bool hov = (g.splitHoverBtn == i);
+                const COLORREF hi = (i <= 1) ? SecondaryAccent() : Accent();
+                if (hov) {
+                    HBRUSH hb = CreateSolidBrush(hi);
+                    FillRect(mem, &btns[i], hb);
+                    DeleteObject(hb);
+                }
+                const COLORREF fg = hov ? BgCol() : (i <= 1 ? SecondaryAccent() : TextCol());
+                HPEN ip = CreatePen(PS_SOLID, std::max(1, S(1)), fg);
+                HGDIOBJ oip = SelectObject(mem, ip);
+                const int bx = (btns[i].left + btns[i].right) / 2;
+                const int by = (btns[i].top + btns[i].bottom) / 2;
+                const int r = S(5);
+                if (i == 0) {
+                    // Swap panes: two arrows (horizontal or vertical)
+                    int a = S(3);
+                    if (g.splitStacked) {
+                        int x1 = bx - S(3), x2 = bx + S(3);
+                        MoveToEx(mem, x1, by + r, nullptr); LineTo(mem, x1, by - r);
+                        MoveToEx(mem, x1 - a, by - r + a, nullptr); LineTo(mem, x1, by - r); LineTo(mem, x1 + a, by - r + a);
+                        MoveToEx(mem, x2, by - r, nullptr); LineTo(mem, x2, by + r);
+                        MoveToEx(mem, x2 - a, by + r - a, nullptr); LineTo(mem, x2, by + r); LineTo(mem, x2 + a, by + r - a);
+                    } else {
+                        int y1 = by - S(3), y2 = by + S(3);
+                        MoveToEx(mem, bx - r, y1, nullptr); LineTo(mem, bx + r, y1);
+                        MoveToEx(mem, bx + r - a, y1 - a, nullptr); LineTo(mem, bx + r, y1); LineTo(mem, bx + r - a, y1 + a);
+                        MoveToEx(mem, bx + r, y2, nullptr); LineTo(mem, bx - r, y2);
+                        MoveToEx(mem, bx - r + a, y2 - a, nullptr); LineTo(mem, bx - r, y2); LineTo(mem, bx - r + a, y2 + a);
+                    }
+                } else if (i == 1) {
+                    // Rotate layout: clockwise loop with arrowhead
+                    const int d = S(4), a = S(2);
+                    MoveToEx(mem, bx - d, by, nullptr);
+                    LineTo(mem, bx - d, by - d);
+                    LineTo(mem, bx + d, by - d);
+                    LineTo(mem, bx + d, by + d);
+                    LineTo(mem, bx, by + d);
+                    MoveToEx(mem, bx + a, by + d - a, nullptr); LineTo(mem, bx, by + d); LineTo(mem, bx + a, by + d + a);
+                } else if (i == 2) {
+                    // Close active pane: X
+                    int d = S(4);
+                    MoveToEx(mem, bx - d, by - d, nullptr); LineTo(mem, bx + d + 1, by + d + 1);
+                    MoveToEx(mem, bx + d, by - d, nullptr); LineTo(mem, bx - d - 1, by + d + 1);
+                } else {
+                    // Exit split: split box with slash
+                    HBRUSH nb = (HBRUSH)GetStockObject(NULL_BRUSH);
+                    HGDIOBJ onb = SelectObject(mem, nb);
+                    Rectangle(mem, bx - r, by - S(4), bx + r + 1, by + S(5));
+                    SelectObject(mem, onb);
+                    MoveToEx(mem, bx, by - S(4), nullptr); LineTo(mem, bx, by + S(4));
+                    MoveToEx(mem, bx - S(4), by + S(4), nullptr); LineTo(mem, bx + S(5), by - S(5));
+                }
+                SelectObject(mem, oip);
+                DeleteObject(ip);
+            }
+        }
+
+        BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, ob); DeleteObject(bmp); DeleteDC(mem);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (msg == WM_SETCURSOR) {
+        POINT pt; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        if (g.splitHover && !g.splitDragging && SplitDivPillAvailable(rc)) {
+            const RECT pill = SplitDivPillRect(rc);
+            if (PtInRect(&pill, pt)) {
+                SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+                return TRUE;
+            }
+        }
+        SetCursor(LoadCursorW(nullptr, g.splitStacked ? IDC_SIZENS : IDC_SIZEWE));
+        return TRUE;
+    }
+    if (msg == WM_MOUSEMOVE) {
+        if (g.splitDragging && g.strip.SplitView()) {
+            POINT pt; GetCursorPos(&pt); ScreenToClient(g.hwnd, &pt);
+            RECT c = ContentRect();
+            if (g.splitStacked) {
+                int h = std::max(1, (int)(c.bottom - c.top));
+                g.splitRatio = geometry::ClampSplitRatio((double)(pt.y - c.top) / (double)h, h, g.dpi, 160);
+            } else {
+                int w = std::max(1, (int)(c.right - c.left));
+                g.splitRatio = geometry::ClampSplitRatio((double)(pt.x - c.left) / (double)w, w, g.dpi);
+            }
+            Layout();
+            return 0;
+        }
+        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        bool wasHover = g.splitHover;
+        int wasBtn = g.splitHoverBtn;
+        g.splitHover = true;
+        if (!wasHover) UpdateSplitDivRegion();
+        TRACKMOUSEEVENT tme{ sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        int hit = -1;
+        if (SplitDivPillAvailable(rc)) {
+            RECT btns[4]; SplitDivBtnRects(rc, btns);
+            for (int i = 0; i < 4; i++) if (PtInRect(&btns[i], pt)) { hit = i; break; }
+        }
+        g.splitHoverBtn = hit;
+        if (hit != wasBtn || !wasHover) {
+            static constexpr const wchar_t* kHints[4] = { L"Swap split panes", L"Rotate split layout", L"Close active pane", L"Exit split view" };
+            g.hoverText = (hit >= 0) ? kHints[hit] : L"Drag to resize, double-click to reset 50/50";
+            InvalidateStatus();
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
+    if (msg == WM_MOUSELEAVE) {
+        g.splitHover = false;
+        g.splitHoverBtn = -1;
+        UpdateSplitDivRegion();
+        g.hoverText.clear();
+        InvalidateStatus();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
+    if (msg == WM_LBUTTONDOWN) {
+        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        if (g.splitHover && SplitDivPillAvailable(rc)) {
+            RECT btns[4]; SplitDivBtnRects(rc, btns);
+            if (PtInRect(&btns[0], pt)) { SwapSplitPanes(); return 0; }
+            if (PtInRect(&btns[1], pt)) { RotateSplitLayout(); return 0; }
+            if (PtInRect(&btns[2], pt)) { if (Tab* a = Active()) CloseTab(a->id()); return 0; }
+            if (PtInRect(&btns[3], pt)) { ToggleSplitView(); return 0; }
+        }
+        g.splitDragging = true;
+        g.splitHover = false;
+        g.splitHoverBtn = -1;
+        UpdateSplitDivRegion();
+        SetCapture(hwnd);
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
+    if (msg == WM_LBUTTONDBLCLK) {
+        POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
+        RECT rc{}; GetClientRect(hwnd, &rc);
+        if (g.splitHover && SplitDivPillAvailable(rc)) {
+            const RECT pill = SplitDivPillRect(rc);
+            if (PtInRect(&pill, pt)) return 0;
+        }
+        g.splitDragging = false;
+        if (GetCapture() == hwnd) ReleaseCapture();
+        g.splitRatio = geometry::ResetSplitRatio();
+        Layout();
+        return 0;
+    }
+    if (msg == WM_LBUTTONUP || msg == WM_CAPTURECHANGED) {
+        if (g.splitDragging) {
+            g.splitDragging = false;
+            if (msg == WM_LBUTTONUP) ReleaseCapture();
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void EnsureSplitOverlays() {
+    if (!g.hwnd) return;
+    HINSTANCE inst = GetModuleHandleW(nullptr);
+    if (!g.splitDim) {
+        static bool regDim = false;
+        if (!regDim) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = SplitDimProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetSplitDim";
+            RegisterClassW(&wc);
+            regDim = true;
+        }
+        g.splitDim = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT, L"NeonNetSplitDim", L"", WS_CHILD,
+                                     0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+        if (g.splitDim) SetLayeredWindowAttributes(g.splitDim, 0, 42, LWA_ALPHA);
+    }
+    if (!g.splitActiveBar) {
+        static bool regBar = false;
+        if (!regBar) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = SplitBarProc;
+            wc.hInstance = inst;
+            wc.lpszClassName = L"NeonNetSplitBar";
+            RegisterClassW(&wc);
+            regBar = true;
+        }
+        g.splitActiveBar = CreateWindowExW(WS_EX_TRANSPARENT, L"NeonNetSplitBar", L"", WS_CHILD,
+                                           0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+    }
+    if (!g.splitDiv) {
+        static bool regDiv = false;
+        if (!regDiv) {
+            WNDCLASSW wc{};
+            wc.style = CS_DBLCLKS;
+            wc.lpfnWndProc = SplitDivProc;
+            wc.hInstance = inst;
+            wc.hCursor = LoadCursorW(nullptr, IDC_SIZEWE);
+            wc.lpszClassName = L"NeonNetSplitDiv";
+            RegisterClassW(&wc);
+            regDiv = true;
+        }
+        g.splitDiv = CreateWindowExW(0, L"NeonNetSplitDiv", L"", WS_CHILD,
+                                     0, 0, 0, 0, g.hwnd, nullptr, inst, nullptr);
+    }
+}
+
+static void SyncSplitOverlays() {
+    if (!g.hwnd) return;
+    const tabs::Panes split = g.strip.SplitView();
+    if (!split || g.fullscreen) {
+        g.splitHover = false;
+        g.splitHoverBtn = -1;
+        if (g.splitDim) ShowWindow(g.splitDim, SW_HIDE);
+        if (g.splitActiveBar) ShowWindow(g.splitActiveBar, SW_HIDE);
+        if (g.splitDiv) ShowWindow(g.splitDiv, SW_HIDE);
+        return;
+    }
+    EnsureSplitOverlays();
+    RECT leftR{}, rightR{}, divR{};
+    SplitRects(ContentRect(), leftR, rightR, divR);
+    const bool rightActive = (g.strip.Active() == split.right);
+    const RECT actR = rightActive ? rightR : leftR;
+    const RECT inactR = rightActive ? leftR : rightR;
+    if (g.splitDim) {
+        if (inactR.right > inactR.left && inactR.bottom > inactR.top) {
+            SetWindowPos(g.splitDim, HWND_TOP, inactR.left, inactR.top, inactR.right - inactR.left, inactR.bottom - inactR.top,
+                         SWP_NOACTIVATE | (IsWindowVisible(g.splitDim) ? 0 : SWP_SHOWWINDOW));
+            InvalidateRect(g.splitDim, nullptr, FALSE);
+        } else {
+            ShowWindow(g.splitDim, SW_HIDE);
+        }
+    }
+    if (g.splitActiveBar) {
+        const int barH = std::max(2, S(2));
+        if (actR.right > actR.left && actR.bottom > actR.top) {
+            SetWindowPos(g.splitActiveBar, HWND_TOP, actR.left, actR.top, actR.right - actR.left, std::min((int)(actR.bottom - actR.top), barH),
+                         SWP_NOACTIVATE | (IsWindowVisible(g.splitActiveBar) ? 0 : SWP_SHOWWINDOW));
+            InvalidateRect(g.splitActiveBar, nullptr, FALSE);
+        } else {
+            ShowWindow(g.splitActiveBar, SW_HIDE);
+        }
+    }
+    if (g.splitDiv) {
+        if (g.splitStacked) {
+            const int halfH = S(16);
+            const int mid = (divR.top + divR.bottom) / 2;
+            const int dw = std::max(0, (int)(divR.right - divR.left));
+            const int dh = 2 * halfH;
+            if (dw > 0) {
+                SetWindowPos(g.splitDiv, HWND_TOP, divR.left, mid - halfH, dw, dh,
+                             SWP_NOACTIVATE | (IsWindowVisible(g.splitDiv) ? 0 : SWP_SHOWWINDOW));
+                UpdateSplitDivRegion();
+                InvalidateRect(g.splitDiv, nullptr, FALSE);
+            } else {
+                ShowWindow(g.splitDiv, SW_HIDE);
+            }
+        } else {
+            const int halfW = S(16);
+            const int mid = (divR.left + divR.right) / 2;
+            const int dw = 2 * halfW;
+            const int dh = std::max(0, (int)(divR.bottom - divR.top));
+            if (dh > 0) {
+                SetWindowPos(g.splitDiv, HWND_TOP, mid - halfW, divR.top, dw, dh,
+                             SWP_NOACTIVATE | (IsWindowVisible(g.splitDiv) ? 0 : SWP_SHOWWINDOW));
+                UpdateSplitDivRegion();
+                InvalidateRect(g.splitDiv, nullptr, FALSE);
+            } else {
+                ShowWindow(g.splitDiv, SW_HIDE);
+            }
+        }
+    }
 }
 
 static CefWindowInfo ChildInfo(const RECT& r) {
@@ -2372,6 +2909,7 @@ static void CopyCleanUrlToClipboard(const std::wstring& url) {
 static int MenuIdFor(ctxmenu::Id id) {
     switch (id) {
     case ctxmenu::Id::OpenLinkTab: return MENU_OPEN_LINK_TAB;
+    case ctxmenu::Id::OpenLinkOtherPane: return MENU_OPEN_LINK_OTHER_PANE;
     case ctxmenu::Id::Inspect: return MENU_INSPECT;
     case ctxmenu::Id::OpenPlayer: return MENU_OPEN_PLAYER;
     case ctxmenu::Id::ViewSource: return MENU_VIEW_SOURCE;
@@ -2387,6 +2925,7 @@ static int MenuIdFor(ctxmenu::Id id) {
 static ctxmenu::Id MenuIdOf(int command) {
     switch (command) {
     case MENU_OPEN_LINK_TAB: return ctxmenu::Id::OpenLinkTab;
+    case MENU_OPEN_LINK_OTHER_PANE: return ctxmenu::Id::OpenLinkOtherPane;
     case MENU_INSPECT: return ctxmenu::Id::Inspect;
     case MENU_OPEN_PLAYER: return ctxmenu::Id::OpenPlayer;
     case MENU_VIEW_SOURCE: return ctxmenu::Id::ViewSource;
@@ -2417,6 +2956,7 @@ static ctxmenu::Facts MenuFacts(CefRefPtr<CefContextMenuParams> params) {
     }
     facts.selectionText = params->GetSelectionText().ToWString();
     facts.incognitoWindow = g.incognito;
+    facts.splitActive = (g.strip.SplitView() ? true : false);
     facts.engineName = engines::Current().name;
     const std::wstring frameUrl = params->GetFrameUrl().ToWString();
     facts.fromOwnPage = IsOwnPageAddress(params->GetPageUrl().ToWString()) && (frameUrl.empty() || IsOwnPageAddress(frameUrl));
@@ -2467,6 +3007,13 @@ public:
             if (Tab* t = TabOf(browser)) {
                 if (g.strip.FocusPane(t->id())) {
                     HideFind(Active());
+                    SyncSplitOverlays();
+                    if (g.chrome && !g.fullscreen) {
+                        if (HWND cw = g.chrome->GetHost()->GetWindowHandle()) {
+                            SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                        }
+                    }
+                    if (g.scrimOn) ScrimSync();
                     SendState();
                     InvalidateRect(g.hwnd, nullptr, FALSE);
                 }
@@ -3079,6 +3626,20 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         switch (action.action) {
         case ctxmenu::Id::OpenLinkTab:
             if (!action.url.empty()) CreateTab(action.url, false);
+            break;
+        case ctxmenu::Id::OpenLinkOtherPane:
+            if (!action.url.empty()) {
+                if (const tabs::Panes split = g.strip.SplitView()) {
+                    const int otherId = (g.strip.Active() == split.left) ? split.right : split.left;
+                    if (Tab* other = FindTab(otherId)) {
+                        if (other->discarded) RestoreTab(other);
+                        if (other->browser) {
+                            if (CefRefPtr<CefFrame> f = other->browser->GetMainFrame())
+                                f->LoadURL(action.url);
+                        }
+                    }
+                }
+            }
             break;
         case ctxmenu::Id::ViewSource:
             if (!action.url.empty()) CreateTab(action.url, true);
@@ -4350,7 +4911,7 @@ static void ToggleReaderMode() {
     SendState();
 }
 
-static void OpenPalette() {
+static void OpenPalette(bool splitPartner) {
     if (!g.chrome) return;
     if (g.fullscreen) { g.fsUser = false; g.fsElement = false; UpdateFullscreen(); }
     Tab* a = Active();
@@ -4359,8 +4920,9 @@ static void OpenPalette() {
     bool starred = canStar && store::FindBookmark(curUrl);
 
     chromestate::PaletteView p;
+    p.splitPartner = splitPartner;
     const std::vector<Tab*> all = AllTabs();
-    const tabs::Panes split = g.strip.SplitView();
+    const tabs::Panes split = g.strip.Held();
     for (Tab* t : all) {
         const tabs::Workspace* w = g.strip.FindWorkspace(t->workspace());
         chromestate::PaletteTab pt;
@@ -4421,7 +4983,7 @@ static void ExecCmd(Cmd cmd) {
     CefRefPtr<CefBrowser> b = a ? a->browser : nullptr;
     switch (cmd) {
     case Cmd::NewTab: CreateTab(NEWTAB, true); break;
-    case Cmd::Palette: OpenPalette(); break;
+    case Cmd::Palette: OpenPalette(false); break;
     case Cmd::SearchTabs:
         if (!g.chrome) break;
         if (g.fullscreen) { g.fsUser = false; g.fsElement = false; UpdateFullscreen(); }
@@ -4432,6 +4994,13 @@ static void ExecCmd(Cmd cmd) {
     case Cmd::MuteTab: if (a) ToggleMute(a->id()); break;
     case Cmd::SplitView: ToggleSplitView(); break;
     case Cmd::SplitSwap: SwapSplitPanes(); break;
+    case Cmd::SplitRotate: RotateSplitLayout(); break;
+    case Cmd::SplitFocusLeft:
+        if (const tabs::Panes split = g.strip.Held(); split && split.left) SelectTab(split.left, true);
+        break;
+    case Cmd::SplitFocusRight:
+        if (const tabs::Panes split = g.strip.Held(); split && split.right) SelectTab(split.right, true);
+        break;
     case Cmd::ReaderMode: ToggleReaderMode(); break;
     case Cmd::ForceDark: Toggle(Setting::ForceDark); break;
     case Cmd::LightMode: Toggle(Setting::LightMode); break;
@@ -4731,7 +5300,7 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     add(Cmd::ZoomReset, L"Reset zoom", commands::Shortcut(Cmd::ZoomReset)); icon(L"\xE73F");
     sep();
     add(Cmd::Find, L"Find in page", commands::Shortcut(Cmd::Find)); icon(L"\xE721");
-    const bool split = (bool)g.strip.SplitView();
+    const bool split = (bool)g.strip.Held();
     add(Cmd::SplitView, split ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, split); icon(L"\xE745");
     {
         Tab* act = Active();
@@ -4779,7 +5348,7 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
     add(T_PIN, t->pinned() ? L"Unpin tab" : L"Pin tab");
     add(T_DUP, L"Duplicate tab", DisplayUrl(t).empty());
     add(T_MUTE, t->muted ? L"Unmute tab" : L"Mute tab");
-    const tabs::Panes split = g.strip.SplitView();
+    const tabs::Panes split = g.strip.Held();
     if (split.Has(id)) {
         add(T_SWAP, L"Swap split panes");
         add(T_SPLIT, L"Exit split view");
@@ -4817,7 +5386,7 @@ static void ShowTabMenu(int id, int cssX, int cssY, double ratio) {
     case T_MUTE: ToggleMute(id); break;
     case T_SWAP: SwapSplitPanes(); break;
     case T_SPLIT:
-        if (g.strip.SplitView() && g.strip.InUse(id)) ToggleSplitView();
+        if (g.strip.Held().Has(id)) ToggleSplitView();
         else if (id != g.strip.Active()) SplitWithTab(id);
         else ToggleSplitView();
         break;
@@ -5062,10 +5631,13 @@ static void OnChromeCommand(const std::wstring& msg) {
     case Kind::EngineSelect:
         if (engines::Select(r.text)) SendState();
         break;
-    case Kind::Palette: OpenPalette(); break;
+    case Kind::Palette: OpenPalette(false); break;
     case Kind::Split: ExecCmd(Cmd::SplitView); break;
     case Kind::SplitSwap: ExecCmd(Cmd::SplitSwap); break;
+    case Kind::SplitRotate: ExecCmd(Cmd::SplitRotate); break;
     case Kind::SplitWith: SplitWithTab(r.n[0]); break;
+    case Kind::SplitDrag: UpdateSplitDropPreview(r.flag); break;
+    case Kind::SplitDrop: SplitDropTab(r.n[0]); break;
     case Kind::Reader: ExecCmd(Cmd::ReaderMode); break;
     case Kind::Wa: SetWaOpen(!g.dockState.open); break;
     case Kind::DarkExempt: ToggleDarkExemptForActive(); break;
@@ -5556,11 +6128,17 @@ static void Paint(HDC hdc) {
         if (const tabs::Panes split = g.strip.SplitView()) {
             RECT leftR{}, rightR{}, divR{};
             SplitRects(ContentRect(), leftR, rightR, divR);
-            int mid = (divR.left + divR.right) / 2;
             HPEN dp = CreatePen(PS_SOLID, std::max(1, S(1)), SecondaryAccent());
             HGDIOBJ op = SelectObject(mem, dp);
-            MoveToEx(mem, mid, divR.top, nullptr);
-            LineTo(mem, mid, divR.bottom);
+            if (g.splitStacked) {
+                int mid = (divR.top + divR.bottom) / 2;
+                MoveToEx(mem, divR.left, mid, nullptr);
+                LineTo(mem, divR.right, mid);
+            } else {
+                int mid = (divR.left + divR.right) / 2;
+                MoveToEx(mem, mid, divR.top, nullptr);
+                LineTo(mem, mid, divR.bottom);
+            }
             SelectObject(mem, op);
             DeleteObject(dp);
             RECT actR = (g.strip.Active() == split.right) ? rightR : leftR;
@@ -5640,11 +6218,11 @@ static void BroadcastThemeAccent() {
         DarkenBrowserWindow(g.hwnd);
         InvalidateRect(g.hwnd, nullptr, TRUE);
     }
+    if (g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);   // the dock's header and grip paint themselves
+    if (g.waGrip) InvalidateRect(g.waGrip, nullptr, FALSE);
     winui::RepaintToast();
     SendState();
     std::wstring js = L"(()=>{document.documentElement.classList.toggle('light'," +
-    if (g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);   // the dock's header and grip paint themselves
-    if (g.waGrip) InvalidateRect(g.waGrip, nullptr, FALSE);
                       std::wstring(On(Setting::LightMode) ? L"true" : L"false") +
                       L");document.documentElement.classList.toggle('hc'," +
                       std::wstring(On(Setting::HighContrast) ? L"true" : L"false") +
@@ -6172,7 +6750,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             POINT pt; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
             RECT lR{}, rR{}, dR{}; SplitRects(ContentRect(), lR, rR, dR);
             if (g.splitDragging || PtInRect(&dR, pt)) {
-                SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+                SetCursor(LoadCursorW(nullptr, g.splitStacked ? IDC_SIZENS : IDC_SIZEWE));
                 return TRUE;
             }
         }
@@ -6192,8 +6770,13 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (g.splitDragging && g.strip.SplitView()) {
             POINT pt{ (short)LOWORD(lp), (short)HIWORD(lp) };
             RECT c = ContentRect();
-            int w = std::max(1, (int)(c.right - c.left));
-            g.splitRatio = std::max(0.25, std::min(0.75, (double)(pt.x - c.left) / (double)w));
+            if (g.splitStacked) {
+                int h = std::max(1, (int)(c.bottom - c.top));
+                g.splitRatio = geometry::ClampSplitRatio((double)(pt.y - c.top) / (double)h, h, g.dpi, 160);
+            } else {
+                int w = std::max(1, (int)(c.right - c.left));
+                g.splitRatio = geometry::ClampSplitRatio((double)(pt.x - c.left) / (double)w, w, g.dpi);
+            }
             Layout();
             return 0;
         }
@@ -6356,6 +6939,15 @@ static void PrefetchCefRuntime() {
     }
 }
 
+// The engine appends to its log file for ever: past `limit` bytes, the old log becomes `prev` (replacing
+// the one before it) and a new one starts.
+static void RotateLog(const std::wstring& path, const std::wstring& prev, unsigned long long limit) {
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) return;
+    const unsigned long long size = ((unsigned long long)info.nFileSizeHigh << 32) | info.nFileSizeLow;
+    if (size > limit) MoveFileExW(path.c_str(), prev.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     // What NeonNet is asked to do (launchargs.h): a link opened from another program arrives after
     // --single-argument, so nothing in it counts as a switch.
@@ -6488,7 +7080,15 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     // session" and re-opens old tabs as stray Chrome-style windows on every start.
     settings.persist_session_cookies = false;
     settings.background_color = CefBgCol();
+    // The engine's own log (warnings and errors) is off unless asked for: with the "Diagnostic log"
+    // setting or --neonnet-log. Never in an incognito window: the log holds addresses.
     settings.log_severity = LOGSEVERITY_DISABLE;
+    if (!g.incognito && (launch.log || On(Setting::DiagLog))) {
+        const std::wstring logPath = crashDir + L"\\debug.log";
+        RotateLog(logPath, crashDir + L"\\debug.prev.log", 1024 * 1024);
+        settings.log_severity = LOGSEVERITY_WARNING;
+        CefString(&settings.log_file) = logPath;
+    }
 
     auto showMainWindow = [&] {
         WINDOWPLACEMENT wp{ sizeof(wp) };

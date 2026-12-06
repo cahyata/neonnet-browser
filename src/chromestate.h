@@ -163,6 +163,7 @@ struct PaletteView {
     bool waOpen = false;
     int waUnread = 0;
     bool splitActive = false;
+    bool splitPartner = false;
     bool canReader = false, readerMode = false, incognito = false;
     std::wstring keysJson = L"{}";  // commands::KeysJson(): the badges show the user's own shortcuts
     std::wstring themeJson = L"{}"; // ThemeJson(...)

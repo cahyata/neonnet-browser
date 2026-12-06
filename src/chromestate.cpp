@@ -165,6 +165,7 @@ std::wstring BuildPalette(const PaletteView& p) {
     j += L"],\"activePinned\":" + Bool(p.activePinned) +
          L",\"activeMuted\":" + Bool(p.activeMuted) +
          L",\"hasActive\":" + Bool(p.hasActive) +
+         L",\"splitPartner\":" + Bool(p.splitPartner) +
          L",\"canReopen\":" + Bool(p.canReopen) +
          L",\"canStar\":" + Bool(p.canStar) +
          L",\"starred\":" + Bool(p.starred) +

@@ -11,7 +11,7 @@ namespace toolbarcmd {
 
 enum class Kind {
     Unknown, Ready, Navigate, Back, Forward, Reload, Stop, NewTab, Mute, ProxyToggle, ProxySelect, ProxyWebRtc,
-    EngineSelect, Palette, Split, SplitSwap, SplitWith, Reader, Wa, DarkExempt, ShieldRefresh, ShieldAds, ShieldTrackers,
+    EngineSelect, Palette, Split, SplitSwap, SplitRotate, SplitWith, SplitDrag, SplitDrop, Reader, Wa, DarkExempt, ShieldRefresh, ShieldAds, ShieldTrackers,
     ShieldSiteAds, ShieldSiteTrackers, Exec, ExtPopup, Perf, PerfCommand, Home, Dropdown, SitePerm, OpenTab, Close, Pin, Move,
     TabMenu, BmMenu, WsMenu, WsCreate, WsUpdate, WsSwitch, WsDelete, Select, Scan, Bookmark, TabLayout, SideCollapse, SideRegion,
     SideWidth, AddrWidth, Find, FindNext, FindPrev, FindCase, FindClose, FocusPage, Min, Max, Quit, Drag, Menu, Scrim
@@ -24,7 +24,7 @@ enum class Kind {
 //   text   = name, n0 = number:  ExtPopup (valid only with a second line)
 //   text, text2 = before / after the first line:  SitePerm (text2 keeps any later lines)
 //   text = arg, name = command word:  PerfCommand ("perf.<anything>")
-//   n0:  Mute, SplitWith, Close, Pin, WsSwitch, WsDelete, ProxySelect, SideWidth (valid only 160..400), SideRegion (0..400)
+//   n0:  Mute, SplitWith, SplitDrop, Close, Pin, WsSwitch, WsDelete, ProxySelect, SideWidth (valid only 160..400), SideRegion (0..400)
 //   n0, flag:  ProxyToggle (n0 = -1 empty, 1 for "1", else 0);  ProxyWebRtc (flag = arg is "1")
 //   flag:  Scrim (flag = arg is "1": dim the page behind the command palette; else take the dimming away)
 //   n0, flag:  Select (flag = no second line, the "nofocus" form)

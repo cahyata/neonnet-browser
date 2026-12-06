@@ -13,6 +13,8 @@
 //    bottom, `sideW` wide and at most the window's width; when the toolbar asked to reach over the
 //    page (`sideReach` > 0) the strip is that wide instead (never narrower than `sideW`), and the
 //    toolbar window is raised;
+//  - the find row beside the side strip (`findRight` > `findLeft` and `findBottom` > `findTop`), clamped
+//    to the window, is one more box;
 //  - a dropdown (`dropHeight` > 0) is `dropHeight` tall, never less than the chrome row nor more than
 //    the window; with x-extents (`dropX1` > `dropX0`) it is one box between them, clamped to the
 //    window, starting at `dropY0` when that is > 0 and at the chrome row otherwise, with its top-right
@@ -52,6 +54,7 @@ struct Frame {
     int chromeH = 0;            // the chrome row's height
     int sideW = 0;              // the side strip's width (0 when the strip is not shown)
     int sideBottom = 0;         // the side strip's bottom edge, from the top of the window
+    int findLeft = 0, findTop = 0, findRight = 0, findBottom = 0;  // the find row beside the side strip (empty = none)
     int dpi = 96;
 };
 

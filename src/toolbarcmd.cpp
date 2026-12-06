@@ -22,7 +22,8 @@ const WordRow WORDS[] = {
     { L"newtab", Kind::NewTab },           { L"mute", Kind::Mute },               { L"proxy.toggle", Kind::ProxyToggle },
     { L"proxy.select", Kind::ProxySelect }, { L"proxy.webrtc", Kind::ProxyWebRtc }, { L"engine.select", Kind::EngineSelect },
     { L"palette", Kind::Palette },         { L"split", Kind::Split },             { L"splitswap", Kind::SplitSwap },
-    { L"splitwith", Kind::SplitWith },     { L"reader", Kind::Reader },           { L"wa", Kind::Wa },
+    { L"splitrotate", Kind::SplitRotate }, { L"splitwith", Kind::SplitWith },     { L"splitdrag", Kind::SplitDrag },     { L"splitdrop", Kind::SplitDrop },
+    { L"reader", Kind::Reader },           { L"wa", Kind::Wa },
     { L"darkexempt", Kind::DarkExempt },   { L"shield.refresh", Kind::ShieldRefresh }, { L"shield.ads", Kind::ShieldAds },
     { L"shield.trackers", Kind::ShieldTrackers }, { L"shield.siteads", Kind::ShieldSiteAds },
     { L"shield.sitetrackers", Kind::ShieldSiteTrackers }, { L"exec", Kind::Exec },   { L"extpopup", Kind::ExtPopup },
@@ -95,6 +96,7 @@ Request Parse(const std::wstring& msg) {
         break;
     case Kind::Mute:
     case Kind::SplitWith:
+    case Kind::SplitDrop:
     case Kind::Close:
     case Kind::Pin:
     case Kind::WsSwitch:
@@ -110,6 +112,7 @@ Request Parse(const std::wstring& msg) {
         r.n[0] = arg.empty() ? -1 : (arg == L"1" ? 1 : 0);
         break;
     case Kind::ProxyWebRtc:
+    case Kind::SplitDrag:
     case Kind::Scrim:
         r.flag = arg == L"1";
         break;

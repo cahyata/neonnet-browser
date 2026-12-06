@@ -31,7 +31,7 @@ The installer adds NeonNet to the list too, so the button is only needed for a c
 | Part | What it does |
 |---|---|
 | Top row | Logo, workspace switcher (`MAIN`, `+`), tab strip (each tab shows its site's icon: a globe until it loads or when the site has none, and a pink N on NeonNet's own pages), `+` button, the `▾` button that opens **Tab search**, and the minimize, maximize and close buttons. A workspace is a group of tabs; Alt+1 … Alt+9 switch between them |
-| Navigation row | the sidebar icon (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, the globe icon (proxy tunnel, with a small dot while it is on), address bar (lock icon, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, `☆` bookmark star), the terminal-prompt icon (Command Palette), the gauge icon (Performance panel), `⬇` Downloads popover, the NeonNet logo with a blocked-count badge inside the address bar (Shield: Ad & Tracker Blocker), and `≡` menu. Press Enter in the address bar to open what you typed; there is no GO button |
+| Navigation row | the sidebar icon (Social Dock), `[◀]` back, `[▶]` forward, `[⟳]` reload (`[✕]` stop while loading), `[⌂]` home, the globe icon (proxy tunnel, with a small dot while it is on), address bar (lock icon, `DARK` exception toggle, `READ` Reader Mode, clickable zoom badge when not `100%`, the NeonNet logo with a blocked-count badge for Shield: Ad & Tracker Blocker, `☆` bookmark star), the terminal-prompt icon (Command Palette), the gauge icon (Performance panel), `⬇` Downloads popover, the puzzle icon (Extensions), and `≡` menu. Press Enter in the address bar to open what you typed; there is no GO button |
 | Find bar | Shown under the navigation row while you search the page (see [Find in page](#find-in-page)) |
 | Thin line under the address bar | Animated pink-cyan bar while a page is loading |
 | Status bar | Left: download and upload speed of the computer, then the status (LINK STABLE, LOADING..., SIGNAL LOST, the hovered link address, or download progress). Right: zoom (when not 100%), SCAN ON and the clock |
@@ -43,12 +43,13 @@ Moving and resizing:
 
 ## Side tabs
 
-To stand the tabs on the left edge instead of the top, open **Settings > LOOK > TOOLBAR** and set **Tab layout** to `SIDE`, or right-click the tab strip and choose the side layout. The tab strip becomes a 240 DIP column on the left, and the navigation buttons, address bar, extension icons and `≡` menu move up into the window title bar beside minimize, maximize and close, so the browser saves a row. `TOP` brings back the tab row.
+To stand the tabs on the left edge instead of the top, open **Settings > LOOK > TOOLBAR** and set **Tab layout** to `SIDE`, or right-click the tab strip and choose **Move tabs to the side**. The tab strip becomes a 240 DIP column on the left (drag its right edge to resize from 160 to 400 DIP, or double-click the edge to reset), and the navigation buttons, address bar, extension icons and `≡` menu move up into the window title bar beside minimize, maximize and close, so the browser saves a row. `TOP` (or **Move tabs to the top**) brings back the tab row.
 
-- **Collapse side tab strip:** shows the strip as a 48 DIP column of site icons instead of the full width.
-- **Address bar width:** `FULL` stretches the address bar across the toolbar; `SHORT` keeps it at most 560 DIP, centered, and the free space beside it moves the window.
+- **Collapse side tab strip:** shows the strip as a 48 DIP column of site icons instead of the full width (also via the `«`/`»` button at the top of the strip).
+- **Auto-collapse side tab strip:** on by default. Keeps the strip narrow and opens it over the page while the pointer is on it, without moving the page.
+- **Address bar width:** `FULL` stretches the address bar across the toolbar; `SHORT` keeps it at most 560 DIP, centered, and the free space beside it moves the window (also switchable by right-clicking the empty space of the address bar).
 
-The command palette's **Toggle side tabs** does the same, and both commands can be given a shortcut under Settings → Keybindings.
+The command palette's **Tabs: Move to the Side / Top** and **Tabs: Collapse or Expand Side Tab Strip** do the same, and both commands can be given a shortcut under Settings → Keybindings.
 
 ## Address bar
 
@@ -99,8 +100,9 @@ Sound is detected from audio and video elements on the page that are playing, no
 
 | Keys | Action |
 |---|---|
-| Ctrl+K | Command palette (`@` tabs across workspaces, `>` commands) |
+| Ctrl+K | Command palette (`@` tabs across workspaces, `>` commands, settings sections, search engines, proxy profiles, and downloads after typing 2+ letters) |
 | Ctrl+Alt+S | Toggle Split View (2 tabs side-by-side) |
+| Ctrl+Alt+Left / Right | Focus left / right pane in Split View |
 | Ctrl+Alt+R | Toggle Reader Mode (clean article view) |
 | Ctrl+Alt+W | Toggle Social Dock (WhatsApp, Instagram, Discord) |
 | Ctrl+Shift+M | Performance & Battery Saver panel |
@@ -115,7 +117,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 | Ctrl+Shift+B | Show or hide the bookmarks bar |
 | Ctrl+H | History |
 | Ctrl+J | Downloads |
-| Ctrl+Shift+E | Extensions (Userscripts) |
+| Ctrl+Shift+E | Extensions |
 | Ctrl+, | Settings |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
 | Ctrl+Shift+A | **Tab search**: list the tabs of this workspace (the `▾` button beside `+` does the same) with the search box focused. Type to filter by title or address, ↑/↓ to choose, Enter to switch, Esc to close. Rebind it under Settings → Keybindings |
@@ -128,6 +130,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 | Ctrl+= / Ctrl+- / Ctrl+0 | Zoom in / zoom out / reset zoom |
 | Ctrl+P | Print |
 | F1 | User guide (opens online documentation) |
+| F7 | Caret browsing |
 | F11 | Fullscreen (Esc to leave) |
 | F12 | Developer tools (docked in the window, press again to close; choose the position in the tools' three-dot menu > Dock side, or in Settings > DEVELOPER TOOLS) |
 | Middle-click a tab | Close that tab |
@@ -229,9 +232,9 @@ A **user name and password** in a profile are sent to an HTTP or HTTPS proxy ser
 
 ## Theme and language
 
-- **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Toggle NeonNet UI** in the command palette, switches between Dark Synthwave and Light Cyber Paper.
+- **Light or dark:** **Settings > LANGUAGE, THEME & ACCENT > UI theme mode**, or **Theme: Switch to Light / Dark Mode** in the command palette, switches between Dark Synthwave and Light Cyber Paper. The `SIGNAL LOST` error page and warning pages follow your chosen theme and accent too.
 - **Accent:** pick a neon preset or your own two colours in the same section.
-- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads, passwords, permissions, extensions and settings pages and the new tab page are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs, the performance panel, warning pages, shortcut names and most error messages are in English.
+- **Interface language:** English or Bahasa Indonesia, also switchable from the quick start tips on the new tab page. The history, bookmarks, downloads (including the toolbar popover), passwords, permissions, extensions and settings pages and the new tab page are translated. The toolbar is partly translated; menus, the command palette, notices, dialogs, the performance panel, warning pages, shortcut names and most error messages are in English.
 
 ## Accessibility
 
@@ -248,16 +251,24 @@ A card on the new tab page shows the main shortcuts. Dismiss it with **DISMISS**
 
 ## Split View, Reader Mode & Social Dock
 
-- **Split View (`Ctrl+Alt+S`):** View 2 tabs side-by-side with a draggable center divider. Also available from a tab's right-click menu (**Split with active tab**, **Swap split panes**, **Exit split view**) and the `≡` menu.
+- **Split View (`Ctrl+Alt+S`):** View 2 tabs side-by-side or stacked top/bottom in one combined tab-strip pill with a draggable center divider (minimum 320 DIP wide side-by-side, 160 DIP tall stacked; double-click to reset 50/50). Hovering the divider reveals buttons to swap panes, rotate layout (side-by-side / stacked, also in the command palette), close the active pane, or exit Split View; the active pane is marked with an accent edge while the inactive pane dims slightly. You can also drag a tab to the left, right, top, or bottom edge of the page area to start Split View, or drop onto a pane while Split View is active to replace that pane (press `Esc` to cancel). Also available from a tab's right-click menu (**Split with active tab**, **Swap split panes**, **Exit split view**) and the `≡` menu. Switching to another tab or opening a new one keeps Split View waiting in the tab strip: click either half of the pill to bring both panes back. Closing or moving one of the split tabs to another workspace, or switching workspace, exits Split View.
 - **Reader Mode (`Ctrl+Alt+R` / `READ` in address bar):** Strips ads, sidebars, and navigation into an isolated clean reading view with reading-time estimate, `A-`/`A+` font sizing, font family switcher (`SANS`/`SERIF`/`MONO`), and 4 themes (`NEON`, `DARK`, `SEPIA`, `LIGHT`). Default appearance can be set in **Settings**.
 - **Social Dock (`Ctrl+Alt+W` / the sidebar icon at the left of the navigation row):** Opens a resizable left side dock for **WhatsApp**, **Instagram**, and **Discord** with unread indicators, reload, and per-app mute. External links clicked inside the dock open in the main browser.
 
-## Extensions (Userscripts)
+## Extensions
 
-Open `≡` > **Extensions (Userscripts)**, press `Ctrl+Shift+E`, or go to `neonnet://extensions` (also linked from **Settings > EXTENSIONS**).
+Open `≡` > **Extensions**, press `Ctrl+Shift+E`, click **Manage extensions** at the bottom of the toolbar puzzle menu, or go to `neonnet://extensions` (also linked from **Settings > EXTENSIONS**).
 
-- **Why Chrome Web Store extensions are not used:** Chrome Web Store `.crx` extensions rely on Chrome's own toolbar buttons, popup windows, and `chrome.*` extension APIs. Because NeonNet uses its own custom Win32/synthwave window and toolbar (`disable-extensions` is kept on intentionally), Chrome extensions cannot run directly inside NeonNet without opening stray Chrome-style windows.
-- **What NeonNet supports instead — Userscripts (`.user.js`):** NeonNet includes a built-in `.user.js` engine (the same script format used by Tampermonkey and Violentmonkey). You can import or drag-and-drop `.user.js` files (for example from Greasy Fork), write scripts directly in the built-in editor, toggle them on/off, or export them.
+### Chrome Web Store extensions
+
+- **Installing:** Visit the Chrome Web Store (**Get extensions** on `neonnet://extensions`) and click **Add to Chrome**. A status bar notice confirms when the extension is added.
+- **Toolbar puzzle button:** Lists your installed browser extensions. Click one to open its popup as a panel over the current page (closes on a click outside, Esc, or switching tabs). Click **Manage extensions** at the bottom to open `neonnet://extensions`.
+- **Managing (`neonnet://extensions`):** Lists installed extensions with their icon, version and status. Click **Details** to inspect its source, ID, manifest, version, homepage, permissions (**What it can do**), website access (**Websites it can reach**), and date added, or to **Turn on** / **Turn off** the extension. Click **Options** to open its options page in a tab, or **Manage** (or **Remove in Chromium** inside Details) to open Chromium's extensions page where it can be removed.
+- **What stays excluded:** System-registered external extensions (such as Internet Download Manager), Chromium's built-in "Gemini in Chrome", and incognito windows stay out of this.
+
+### Userscripts (`.user.js`)
+
+- **Built-in engine:** NeonNet also runs `.user.js` userscripts (compatible with Tampermonkey, Violentmonkey and Greasy Fork). Import or drag-and-drop `.user.js` files onto `neonnet://extensions`, write scripts in the inline editor, or toggle them on/off.
 - **Supported headers and APIs:** `@name`, `@namespace`, `@version`, `@author`, `@description`, `@match`, `@include`, `@exclude`, `@run-at` (`document-start`, `document-end`, `document-idle`), `GM_addStyle`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_openInTab`, `GM_info`, `unsafeWindow`, and the Promise-based `GM.*` equivalents. Scripts only run on normal `http://` and `https://` web pages (never on NeonNet's internal pages).
 - **Incognito windows:** Existing enabled userscripts continue to run on sites, while adding, editing, toggling, or deleting scripts is disabled in incognito mode.
 
@@ -327,6 +338,7 @@ Ctrl+, , the `≡` menu (**Settings**), or **SETTINGS** on the new tab page open
 | **Clear browsing data** | Deletes cookies and site data, the cache and the browsing history, in any combination, for the last hour, 24 hours, 7 days, 4 weeks or all time. History goes by the time of the visit. Cookies and site data also sign you out of sites. Cookies go by the time they were created. Site data (local storage, offline data) is cleared for the sites that lost a cookie, the sites in your history for that period and the pages open now, so it can miss a site you have not visited recently. The cache is always cleared completely. Single visits, or everything at once, can also be removed on the history page. In an incognito window the incognito session is cleared. |
 | **Turbo multi-connection downloads**, **Auto-categorized folders**, **Ask where to save each file** | See [Downloads](#downloads). By default, files are downloaded using parallel connections (`4`, `8`, or `16`) and sorted into `Downloads\NeonNet Download\{Compressed,Programs,Video,Music,Documents,Images,General}` without a save prompt. Turn on **Ask where to save each file** to choose the folder manually for every download. |
 | **Scanlines** | The same switch as the `SCAN` button. |
+| **Diagnostic log** | Off by default. When on, the browser engine's warnings and errors go to `%LOCALAPPDATA%\NeonNet\debug.log` (`debug.prev.log` when rotated at 1 MB). It applies after you restart NeonNet, or for one run with `NeonNet.exe --neonnet-log`. Addresses can appear in it, and an incognito window never writes it. Crashes always go to `crash.log`, whatever this says. |
 | **Automatic updates** | See [Updates](#updates). Only the installed copy updates itself, so the switch is disabled in a copy started from another folder. |
 
 The page also shows the NeonNet and Chromium versions.
@@ -339,7 +351,7 @@ Toggle **Scanlines** in the `≡` menu or **Settings > LOOK** for a thin CRT lin
 
 By default, NeonNet uses **Turbo Multi-Connection Downloads** (up to `4`, `8`, or `16` parallel `HTTP 206` byte-range connections with dynamic segment splitting) and automatically organizes files into categorized subfolders inside `Downloads\NeonNet Download` (`Compressed`, `Programs`, `Video`, `Music`, `Documents`, `Images`, and `General`). You can customize connection count, subfolder grouping, or enable **Ask where to save each file** in **Settings > FILES & APPEARANCE**.
 
-Click the `⬇` button on the toolbar for a quick **Recent Downloads** popover with live segmented progress bars, or press Ctrl+J (`neonnet://downloads`) for the full Downloads manager with category filter pills (`ALL`, `COMPRESSED`, `PROGRAMS`, `VIDEO`, `MUSIC`, `DOCUMENTS`, `IMAGES`, `GENERAL`) and **OPEN DOWNLOAD FOLDER**:
+Click the `⬇` button on the toolbar for a quick **Recent Downloads** popover with live segmented progress bars (sharing the same status labels, sizes, buttons, and language as the full page), or press Ctrl+J (`neonnet://downloads`) for the full Downloads manager with category filter pills (`ALL`, `COMPRESSED`, `PROGRAMS`, `VIDEO`, `MUSIC`, `DOCUMENTS`, `IMAGES`, `GENERAL`) and **OPEN DOWNLOAD FOLDER**:
 
 - **CANCEL** stops a running download.
 - **RETRY** restarts a canceled or interrupted download.
@@ -388,6 +400,7 @@ Automatic updates only work for the copy installed for this user (in the folder 
 | Tabs of the last session | `%LOCALAPPDATA%\NeonNet\session.txt` |
 | History, bookmarks and downloads list | `%LOCALAPPDATA%\NeonNet\history.txt`, `bookmarks.txt` and `downloads.txt` (plain UTF-8 text) |
 | Crash log (written if NeonNet or a tab renderer crashes) | `%LOCALAPPDATA%\NeonNet\crash.log` (and `crash.prev.log` when rotated) |
+| Diagnostic log (only with **Diagnostic log** on or `--neonnet-log`) | `%LOCALAPPDATA%\NeonNet\debug.log` (and `debug.prev.log` when rotated) |
 | Userscripts (Extensions) | `%LOCALAPPDATA%\NeonNet\userscripts\` (`index.txt` and `<id>.user.js`) |
 | Downloaded updates (deleted after installing) | `%LOCALAPPDATA%\NeonNet\Updates` |
 | Settings, site exceptions and window position | Registry `HKEY_CURRENT_USER\Software\NeonNet` |
@@ -422,7 +435,7 @@ Yes, unless you turn off **Automatic updates** in the `≡` menu. See [Updates](
 NeonNet uses the same Chromium sandbox as Chrome. Its security depends on how recent the bundled Chromium is, so leave automatic updates on.
 
 **Can I install Chrome Web Store extensions?**
-Not `.crx` extensions from the Chrome Web Store, because they depend on Chrome's built-in toolbar and browser APIs. Instead, NeonNet has a built-in **Userscripts (`.user.js`)** manager (`Ctrl+Shift+E` or `neonnet://extensions`) that runs Tampermonkey/Greasy Fork-style `.user.js` scripts, plus built-in ad & tracker blocking and smooth scrolling in Settings.
+Yes. Choose **Add to Chrome** in the Chrome Web Store, open extension popups from the toolbar puzzle button, and inspect, toggle, or remove them from `neonnet://extensions` (`Ctrl+Shift+E`). NeonNet also includes a built-in **Userscripts (`.user.js`)** manager for Tampermonkey/Greasy Fork-style scripts, plus built-in ad & tracker blocking and smooth scrolling in Settings.
 
 **I have an older NeonNet installed. What happens when I install this one?**
 The installer uses the same folder and replaces the older version. Close the old NeonNet before installing.

@@ -28,7 +28,9 @@ const Word WORDS[] = {
     { L"proxy.toggle\n1", Kind::ProxyToggle },       { L"proxy.select\n2", Kind::ProxySelect },
     { L"proxy.webrtc\n1", Kind::ProxyWebRtc },       { L"engine.select\ngoogle", Kind::EngineSelect },
     { L"palette", Kind::Palette },                   { L"split", Kind::Split },
-    { L"splitswap", Kind::SplitSwap },               { L"splitwith\n3", Kind::SplitWith },
+    { L"splitswap", Kind::SplitSwap },               { L"splitrotate", Kind::SplitRotate },
+    { L"splitwith\n3", Kind::SplitWith },
+    { L"splitdrag\n1", Kind::SplitDrag },            { L"splitdrop\n3", Kind::SplitDrop },
     { L"reader", Kind::Reader },                     { L"wa", Kind::Wa },
     { L"darkexempt", Kind::DarkExempt },             { L"shield.refresh", Kind::ShieldRefresh },
     { L"shield.ads", Kind::ShieldAds },              { L"shield.trackers", Kind::ShieldTrackers },
@@ -56,14 +58,14 @@ const Word WORDS[] = {
 
 // Every kind is reached by a command word, and each word gives its kind and is valid as sent.
 static void EveryKindIsReachable() {
-    bool seen[(int)Kind::Menu + 1] = {};
+    bool seen[(int)Kind::Scrim + 1] = {};
     for (const Word& w : WORDS) {
         const Request r = Parse(w.msg);
         CHECK(r.kind == w.kind);
         CHECK(r.valid);
         seen[(int)r.kind] = true;
     }
-    for (int k = (int)Kind::Ready; k <= (int)Kind::Menu; ++k) CHECK(seen[k]);
+    for (int k = (int)Kind::Ready; k <= (int)Kind::Scrim; ++k) CHECK(seen[k]);
 }
 
 static void UnknownWord() {
