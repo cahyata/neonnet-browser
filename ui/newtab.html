@@ -23,6 +23,11 @@ html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:
 body{overflow-x:hidden;overflow-y:auto}
 #sky{position:fixed;inset:0 0 30% 0;background:linear-gradient(#12062c 0%,#2a0f55 55%,color-mix(in srgb,var(--accent-primary) 24%,#12062c) 100%);overflow:hidden;z-index:0}
 html.light #sky{background:linear-gradient(#f4f2fa 0%,#e7dff7 55%,color-mix(in srgb,var(--accent-primary) 16%,#f4f2fa) 100%);}
+/* Sky by time of day (set on <html data-tod> by the script). Dusk is the default sky above; the light and high-contrast themes keep their own. */
+html[data-tod=dawn]:not(.light):not(.hc) #sky{background:linear-gradient(#2b1a4a 0%,#7a3a6e 55%,color-mix(in srgb,var(--accent-primary) 40%,#2b1a4a) 100%)}
+html[data-tod=day]:not(.light):not(.hc) #sky{background:linear-gradient(#2a1f6b 0%,#4a3a9a 55%,color-mix(in srgb,var(--accent-secondary) 22%,#2a1f6b) 100%)}
+html[data-tod=night]:not(.light):not(.hc) #sky{background:linear-gradient(#040214 0%,#0e0630 60%,color-mix(in srgb,var(--accent-primary) 14%,#040214) 100%)}
+html[data-tod=night]:not(.light):not(.hc) #sun{background:linear-gradient(#e6e9ff 0%,#9fb3ff 55%,var(--accent-secondary) 100%)}
 html.light #scan{background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,0,0,.04) 2px 3px);}
 html.light #sun{background:linear-gradient(#e8a317 0%,#ff9a3c 45%,var(--accent-primary) 100%)}
 html.light #floor::after{background:linear-gradient(var(--surface-inset) 0%,rgba(255,255,255,.55) 18%,transparent 45%);}
@@ -52,7 +57,41 @@ html.idle #grid{animation-play-state:paused}
 main{position:relative;display:flex;flex-direction:column;align-items:center;z-index:2;padding:20px var(--space-6) 28px}
 h1{margin:0;font:italic 900 clamp(28px,5.2vw,58px) var(--font-display);letter-spacing:4px;color:var(--accent-secondary);
   text-shadow:3px 3px 0 var(--accent-primary),0 0 18px color-mix(in srgb,var(--accent-secondary) 55%,transparent)}
-.sub{margin:var(--space-2) 0 var(--space-5);color:var(--highlight);letter-spacing:3px}
+h1{text-align:center}
+.sub{margin:var(--space-2) 0 var(--space-5);color:var(--highlight);letter-spacing:1px;text-align:center;min-height:1.4em}
+
+/* The cat: a button so it can be reached and pressed from the keyboard */
+#catWrap{position:relative;display:flex;justify-content:center;margin-bottom:var(--space-2)}
+:root.incog #catWrap{display:none}
+#cat{width:92px;height:78px;padding:0;border:0;background:none;cursor:pointer;animation:bob 3.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px)}}
+#cat svg{width:100%;height:100%;overflow:visible}
+.c-fur{fill:var(--surface-inset);stroke:var(--accent-secondary);stroke-width:2.5;stroke-linejoin:round}
+.c-eye{fill:var(--text-strong)}
+.c-pupil{fill:var(--surface)}
+.c-lid{fill:var(--surface-inset);transform-origin:center;transform-box:fill-box;transform:scaleY(0)}
+.c-nose{fill:var(--accent-primary)}
+.c-mouth{fill:none;stroke:var(--highlight);stroke-width:2;stroke-linecap:round}
+.c-whisk{fill:none;stroke:var(--text-muted);stroke-width:1.5}
+.c-zzz{display:none;fill:var(--highlight);font:bold 11px var(--font-mono)}
+#cat.blink .c-lid{animation:blink .16s}
+@keyframes blink{50%{transform:scaleY(1)}}
+html.idle #cat{animation:none}
+html.idle .c-lid{transform:scaleY(1)}
+html.idle .c-zzz{display:block;animation:zzz 2s ease-in-out infinite}
+@keyframes zzz{50%{transform:translateY(-6px);opacity:.4}}
+#bubble{position:absolute;top:2px;left:calc(50% + 56px);max-width:220px;padding:5px 9px;background:var(--surface-inset);border:1px solid var(--accent-secondary);
+  color:var(--accent-secondary);font-size:11px;opacity:0;transform:translateX(-6px);transition:opacity .25s,transform .25s;pointer-events:none}
+#bubble.on{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#cat{animation:none}#cat.blink .c-lid,html.idle .c-zzz{animation:none}#bubble{transition:none}}
+
+/* "Continue where you left off" */
+#resume{display:none;width:min(640px,100%);margin-top:var(--space-4);align-items:center;justify-content:center;gap:var(--space-3);flex-wrap:wrap;color:var(--text-muted);font-size:11px}
+#resume.show{display:flex}
+:root.incog #resume{display:none!important}
+#resume a{max-width:240px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:4px 10px;border:1px solid var(--border);color:var(--accent-secondary);text-decoration:none;
+  background:color-mix(in srgb,var(--surface-inset) 85%,transparent)}
+#resume a:hover{background:var(--accent-secondary);color:var(--surface);border-color:var(--accent-secondary)}
 form{width:min(640px,100%);display:flex;border:1px solid var(--accent-secondary);background:color-mix(in srgb,var(--surface-inset) 92%,transparent);
   clip-path:polygon(0 0,calc(100% - var(--cut-md)) 0,100% var(--cut-md),100% 100%,var(--cut-md) 100%,0 calc(100% - var(--cut-md)))}
 form span{color:var(--accent-primary);padding:0 var(--space-3) 0 14px;align-self:center}
@@ -79,15 +118,22 @@ form button:hover{background:var(--accent-secondary)}
 #links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 .dial-tile{position:relative;display:flex;flex-direction:column;border:1px solid var(--accent-secondary);background:color-mix(in srgb,var(--surface) 88%,transparent);
   clip-path:polygon(0 0,calc(100% - var(--cut-sm)) 0,100% var(--cut-sm),100% 100%,0 100%)}
-.dial-link{display:block;padding:9px 10px;color:var(--accent-secondary);text-decoration:none;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px}
-.dial-link span{color:var(--highlight);margin-right:7px}
-.dial-tile:hover{background:var(--accent-secondary)}
-.dial-tile:hover .dial-link,.dial-tile:hover .dial-link span{color:var(--surface)}
+.dial-link{display:flex;align-items:center;gap:var(--space-3);padding:8px 10px;color:var(--accent-secondary);text-decoration:none;overflow:hidden;white-space:nowrap;font-size:12px}
+.dial-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dial-mono{flex:none;width:22px;height:22px;display:grid;place-items:center;background:var(--mono,var(--accent-primary));color:var(--surface);font:bold 12px var(--font-mono);
+  clip-path:polygon(0 0,calc(100% - 5px) 0,100% 5px,100% 100%,0 100%)}
+.dial-tile{transition:transform .15s}
+.dial-tile:hover{background:var(--accent-secondary);transform:translateY(-2px)}
+.dial-tile:hover .dial-link{color:var(--surface)}
+.dial-tile:hover .dial-mono{background:var(--surface);color:var(--accent-secondary)}
+#links.intro .dial-tile{animation:tileIn .4s both;animation-delay:calc(var(--i,0) * 60ms)}
+@keyframes tileIn{from{opacity:0;transform:translateY(8px)}}
+@media (prefers-reduced-motion:reduce){#links.intro .dial-tile{animation:none}.dial-tile,.dial-tile:hover{transition:none;transform:none}}
 .dial-ctl{display:none;gap:3px;padding:0 var(--space-2) var(--space-2);justify-content:flex-end}
 body.editing .dial-ctl{display:flex}
-body.editing .dial-tile:hover{background:color-mix(in srgb,var(--surface) 96%,transparent)}
+body.editing .dial-tile:hover{background:color-mix(in srgb,var(--surface) 96%,transparent);transform:none}
 body.editing .dial-tile:hover .dial-link{color:var(--accent-secondary)}
-body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
+body.editing .dial-tile:hover .dial-mono{background:var(--mono,var(--accent-primary));color:var(--surface)}
 .dial-ctl button{border:1px solid rgba(138,111,192,.6);background:var(--surface-inset);color:var(--text);font:inherit;font-size:11px;min-width:24px;min-height:24px;padding:1px 5px;cursor:pointer}
 .dial-ctl button:hover{border-color:var(--accent-primary);color:var(--accent-primary)}
 .dial-empty{grid-column:1 / -1;padding:var(--space-6);text-align:center;border:1px dashed var(--text-muted);color:var(--text-muted);font-size:12px}
@@ -140,6 +186,21 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
 <div id="floor"><div id="grid"></div></div>
 <div id="hud"><span><b>&#9632;</b> NEON//NET.OS &nbsp; NODE 2099</span><span id="clock"></span></div>
 <main>
+  <div id="catWrap">
+    <button type="button" id="cat" aria-label="Say hi to the cat">
+      <svg viewBox="0 0 92 78" aria-hidden="true" focusable="false">
+        <path class="c-fur" d="M14 30L16 6l20 14zM78 30L76 6 56 20z"/>
+        <ellipse class="c-fur" cx="46" cy="42" rx="36" ry="28"/>
+        <g data-eye="31,38"><ellipse class="c-eye" cx="31" cy="38" rx="9" ry="10"/><circle class="c-pupil" cx="31" cy="38" r="4.5"/><ellipse class="c-lid" cx="31" cy="38" rx="9.5" ry="10.5"/></g>
+        <g data-eye="61,38"><ellipse class="c-eye" cx="61" cy="38" rx="9" ry="10"/><circle class="c-pupil" cx="61" cy="38" r="4.5"/><ellipse class="c-lid" cx="61" cy="38" rx="9.5" ry="10.5"/></g>
+        <path class="c-nose" d="M43 52l3 3 3-3z"/>
+        <path class="c-mouth" d="M46 55q-4 6-9 4M46 55q4 6 9 4"/>
+        <path class="c-whisk" d="M8 46H20M8 52l12-2M84 46H72M84 52l-12-2"/>
+        <text class="c-zzz" x="72" y="10">z z</text>
+      </svg>
+    </button>
+    <div id="bubble" role="status" aria-live="polite"></div>
+  </div>
   <h1>WELCOME TO 2099</h1>
   <div class="sub">&gt; SEARCH THE GRID_</div>
   <form id="f" autocomplete="off">
@@ -147,6 +208,7 @@ body.editing .dial-tile:hover .dial-link span{color:var(--highlight)}
     <input id="q" spellcheck="false" placeholder="search or enter address" autofocus>
     <button>GO</button>
   </form>
+  <div id="resume"><span id="resumeLbl">CONTINUE:</span><span id="resumeLinks" style="display:contents"></span></div>
 
   <section id="board">
     <div class="panel" id="dialCard">
@@ -221,8 +283,11 @@ const NT_I18N = {
     ghostText: 'NeonNet does not save your history, cookies or site data from this window, and forgets them when it closes. Files you download and bookmarks stay where they are. Notes typed here stay in this incognito session only.',
     ghostNet: 'Websites, your network and your internet provider can still see where you go.',
     sub: '> SEARCH THE GRID_', ph: 'search or enter address', go: 'GO',
+    greet: { dawn: ['Good morning.', 'Hope today goes easy.'], day: ['Good afternoon.', 'Had lunch yet?'], dusk: ['Welcome back.', 'Where to next?'], night: ['Still up?', 'Do not forget to rest.'] },
+    catAria: 'Say hi to the cat', resume: 'Continue:', focusSay: 'What are we looking for?',
+    say: ['Hi there!', 'Just type, I will find it.', 'Ctrl+K jumps anywhere, fast.', 'You are doing great today.'],
     dialTitle: '// SPEED DIAL', add: '+ ADD', edit: 'EDIT', done: 'DONE', fromBm: 'FROM BOOKMARKS', reset: 'RESET',
-    dialEmpty: 'No speed dial shortcuts. Click + ADD above.',
+    dialEmpty: 'No shortcuts yet. Add your favourite sites with + ADD!',
     moveL: 'Move left', moveR: 'Move right', tEdit: 'Edit', tRemove: 'Remove',
     saveFail: 'Could not save dials.', noBm: 'No usable bookmarks found.', removed: 'REMOVED:', undo: 'UNDO', confirm: 'CONFIRM?',
     dmAdd: 'ADD SPEED DIAL', dmEdit: 'EDIT SPEED DIAL', lblTitle: 'TITLE', lblUrl: 'URL', dmPh: 'e.g. GitHub',
@@ -247,8 +312,11 @@ const NT_I18N = {
     ghostText: 'NeonNet tidak menyimpan riwayat, cookie, atau data situs dari jendela ini, dan melupakannya saat ditutup. Berkas yang Anda unduh dan markah tetap di tempatnya. Catatan yang diketik di sini hanya tersimpan selama sesi samaran ini.',
     ghostNet: 'Situs web, jaringan Anda, dan penyedia internet Anda tetap dapat melihat ke mana Anda pergi.',
     sub: '> TELUSURI JARINGAN_', ph: 'cari atau masukkan alamat web', go: 'BUKA',
+    greet: { dawn: ['Selamat pagi.', 'Semoga harimu ringan.'], day: ['Selamat siang.', 'Sudah makan belum?'], dusk: ['Selamat sore.', 'Mau ke mana hari ini?'], night: ['Masih melek?', 'Jangan lupa istirahat ya.'] },
+    catAria: 'Sapa kucingnya', resume: 'Lanjutkan:', focusSay: 'Mau cari apa?',
+    say: ['Halo!', 'Ketik saja, saya yang carikan.', 'Ctrl+K untuk loncat cepat.', 'Kamu hebat hari ini.'],
     dialTitle: '// PINTASAN CEPAT', add: '+ TAMBAH', edit: 'UBAH', done: 'SELESAI', fromBm: 'DARI MARKAH', reset: 'ATUR ULANG',
-    dialEmpty: 'Belum ada pintasan cepat. Klik + TAMBAH di atas.',
+    dialEmpty: 'Belum ada pintasan. Tambahkan situs favoritmu dengan + TAMBAH!',
     moveL: 'Geser ke kiri', moveR: 'Geser ke kanan', tEdit: 'Ubah', tRemove: 'Hapus',
     saveFail: 'Pintasan cepat tidak dapat disimpan.', noBm: 'Tidak ada markah yang bisa dipakai.', removed: 'DIHAPUS:', undo: 'BATALKAN', confirm: 'KONFIRMASI?',
     dmAdd: 'TAMBAH PINTASAN CEPAT', dmEdit: 'UBAH PINTASAN CEPAT', lblTitle: 'JUDUL', lblUrl: 'URL', dmPh: 'mis. GitHub',
@@ -270,13 +338,22 @@ const NT_I18N = {
   }
 };
 const T = () => NT_I18N[curLang];
+// Part of the day from the local hour: dawn 04-10, day 11-15, dusk 16-18, night 19-03
+function todOf(h){ return h >= 4 && h < 11 ? 'dawn' : h >= 11 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night'; }
+function applyGreeting(){
+  const t = T(), tod = todOf(new Date().getHours());
+  document.documentElement.dataset.tod = tod;
+  $('h1').textContent = curIncog ? t.ghostTitle : t.greet[tod][0];
+  $('.sub').textContent = curIncog ? t.sub : t.greet[tod][1];
+}
 function applyNtLang(l){
   curLang = (l === 'id') ? 'id' : 'en';
   const t = NT_I18N[curLang];
   document.documentElement.lang = curLang;
   document.title = curIncog ? t.incogTitle : t.title;
-  $('h1').textContent = curIncog ? t.ghostTitle : t.h1;
-  if(!curIncog){ $('.sub').textContent = t.sub; }
+  applyGreeting();
+  $('#cat').setAttribute('aria-label', t.catAria);
+  $('#resumeLbl').textContent = t.resume;
   $('#q').placeholder = t.ph;
   $('#f button').textContent = t.go;
   $('#ghostH').textContent = '> ' + t.ghostTitle;
@@ -349,6 +426,7 @@ fetch('/api/settings', {cache:'no-store'}).then(r => r.json()).then(s => {
   $('#tipsCard').classList.toggle('show', tipsOn);
   $('#tipsShow').style.display = (!tipsOn && !s.incognito) ? '' : 'none';
   if(s.incognito) document.documentElement.classList.add('incog');
+  loadResume();
 }).catch(() => {});
 
 function toUrl(v){
@@ -376,6 +454,7 @@ function tick(){
   const s = d.toLocaleDateString(loc,{weekday:'short',day:'2-digit',month:'short'}).toUpperCase() + '  ' +
     d.toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit'});
   if (s !== lastClock) { lastClock = s; $('#clock').textContent = s; }
+  if (document.documentElement.dataset.tod !== todOf(d.getHours())) applyGreeting();
 }
 let clockTimer = 0, idleTimer = 0, userIdle = false, lastAct = 0;
 function applyIdle(){ document.documentElement.classList.toggle('idle', document.hidden || userIdle); }
@@ -399,6 +478,7 @@ function syncVis(){
     applyIdle();
     wakeGrid();
     loadNewTab(true);
+    loadResume();
   }
 }
 document.addEventListener('visibilitychange', syncVis);
@@ -435,9 +515,12 @@ function dialMsg(txt, isErr, undo){
   }
 }
 
+const MONO_COLORS = ['var(--accent-primary)', 'var(--accent-secondary)', 'var(--highlight)', 'var(--success)'];
+let dialsIntro = false;
 function renderDials(){
   const t = T();
   const box = $('#links'); box.textContent = '';
+  if(!dialsIntro){ dialsIntro = true; box.classList.add('intro'); setTimeout(() => box.classList.remove('intro'), 1500); }   // the tiles slide in once, not on every save
   if(!dials.length){
     const em = document.createElement('div'); em.className = 'dial-empty';
     em.textContent = t.dialEmpty;
@@ -446,10 +529,15 @@ function renderDials(){
   }
   dials.forEach((d, i) => {
     const name = d.title || d.url;
-    const tile = document.createElement('div'); tile.className = 'dial-tile';
+    const tile = document.createElement('div'); tile.className = 'dial-tile'; tile.style.setProperty('--i', i);
     const a = document.createElement('a'); a.className = 'dial-link'; a.href = d.url; a.title = d.title + '\n' + d.url;
-    const n = document.createElement('span'); n.textContent = String(i + 1).padStart(2, '0');
-    a.append(n, document.createTextNode(name.toUpperCase()));
+    // The monogram: first letter of the name, in a colour picked from the name so it stays the same when tiles move
+    const mono = document.createElement('span'); mono.className = 'dial-mono'; mono.setAttribute('aria-hidden', 'true');
+    mono.textContent = (name.replace(/^[a-z]+:\/\/(www\.)?/i, '').charAt(0) || '?').toUpperCase();
+    let hsh = 0; for(const ch of name) hsh += ch.charCodeAt(0);
+    tile.style.setProperty('--mono', MONO_COLORS[hsh % MONO_COLORS.length]);
+    const nm = document.createElement('span'); nm.className = 'dial-name'; nm.textContent = name;
+    a.append(mono, nm);
     tile.appendChild(a);
 
     const ctl = document.createElement('div'); ctl.className = 'dial-ctl';
@@ -641,6 +729,59 @@ async function loadNewTab(fromVis){
       setNoteStatus(isIncog ? 'session' : 'saved');
     }
   } catch(e){}
+}
+
+// ---- The cat -----------------------------------------------------------------------------
+const catEl = $('#cat'), bubble = $('#bubble');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let sayIdx = 0, sayTimer = 0, touched = false, lookQueued = false, lookX = 0, lookY = 0;
+function catSay(txt){
+  bubble.textContent = txt; bubble.classList.add('on');
+  clearTimeout(sayTimer); sayTimer = setTimeout(() => bubble.classList.remove('on'), 2400);
+}
+catEl.onclick = () => { catSay(T().say[sayIdx++ % T().say.length]); };
+addEventListener('pointerdown', () => { touched = true; }, {once: true, passive: true});
+$('#q').addEventListener('focus', () => { if(touched && !curIncog) catSay(T().focusSay); });
+// The pupils follow the pointer, a few pixels at most
+function lookAt(){
+  lookQueued = false;
+  const r = catEl.getBoundingClientRect(), dx0 = lookX - (r.left + r.width / 2), dy0 = lookY - (r.top + r.height / 2);
+  const d = Math.hypot(dx0, dy0) || 1, k = Math.min(4, d / 40);
+  const tf = 'translate(' + (dx0 / d * k) + 'px,' + (dy0 / d * k) + 'px)';
+  for(const p of catEl.querySelectorAll('.c-pupil')) p.style.transform = tf;
+}
+addEventListener('pointermove', e => {
+  if(calm.matches || curIncog || document.hidden) return;
+  lookX = e.clientX; lookY = e.clientY;
+  if(!lookQueued){ lookQueued = true; requestAnimationFrame(lookAt); }
+}, {passive: true});
+setInterval(() => {
+  if(calm.matches || curIncog || document.hidden || document.documentElement.classList.contains('idle')) return;
+  catEl.classList.add('blink'); setTimeout(() => catEl.classList.remove('blink'), 180);
+}, 3400);
+
+// ---- Continue where you left off ---------------------------------------------------------
+async function loadResume(){
+  const box = $('#resume'), list = $('#resumeLinks');
+  if(curIncog){ box.classList.remove('show'); return; }
+  try {
+    const items = await (await fetch('/api/history?q=', {cache:'no-store'})).json();
+    const seen = new Set(), picks = [];
+    for(const it of items){
+      if(!/^https?:\/\//i.test(it.url || '') || /^https?:\/\/neonnet\.ui\//i.test(it.url)) continue;
+      const key = it.url.replace(/#.*$/, '');
+      if(seen.has(key)) continue;
+      seen.add(key); picks.push(it);
+      if(picks.length === 2) break;
+    }
+    list.textContent = '';
+    for(const it of picks){
+      const a = document.createElement('a'); a.href = it.url; a.title = it.title ? it.title + '\n' + it.url : it.url;
+      a.textContent = it.title || it.url;
+      list.appendChild(a);
+    }
+    box.classList.toggle('show', picks.length > 0);
+  } catch(e){ box.classList.remove('show'); }
 }
 
 syncVis();
