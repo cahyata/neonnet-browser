@@ -338,4 +338,49 @@ bool Pending::Take(int messageId, std::wstring& extId, bool& wantEnabled) {
 
 size_t Pending::Size() const { return items_.size(); }
 
+void Switcher::Request(Host& host, const std::wstring& id, bool on) {
+    queue_.emplace_back(id, on);
+    Flush(host);
+}
+
+void Switcher::Flush(Host& host) {
+    if (queue_.empty()) return;
+    if (!host.EnsurePage()) {
+        queue_.clear();
+        return;
+    }
+    if (!host.PageReady()) {
+        if (++tries_ > MAX_TRIES) {
+            queue_.clear();
+            tries_ = 0;
+        } else {
+            host.Retry(RETRY_MS);
+        }
+        return;
+    }
+    tries_ = 0;
+    for (const auto& q : queue_) {
+        const std::string script = SetEnabledScript(q.first, q.second);
+        if (script.empty()) continue;
+        const int messageId = host.Evaluate(script);
+        if (messageId) pending_.Add(messageId, q.first, q.second);
+    }
+    queue_.clear();
+}
+
+void Switcher::Answer(Host& host, int messageId, bool success, const std::string& text) {
+    std::wstring id;
+    bool wanted = false;
+    if (!pending_.Take(messageId, id, wanted)) return;
+    const Outcome o = success ? ParseOutcome(text) : Outcome();
+    if (!o.ok) return;   // the page keeps asking the list, sees no change and says so
+    host.Publish(id, o.enabled);
+}
+
+void Switcher::Closed() { queue_.clear(); }
+
+size_t Switcher::Queued() const { return queue_.size(); }
+
+size_t Switcher::Waiting() const { return pending_.Size(); }
+
 }  // namespace extctl

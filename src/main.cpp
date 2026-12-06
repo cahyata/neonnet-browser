@@ -250,9 +250,7 @@ struct App {
     CefRefPtr<CefBrowser> extCtl;
     bool creatingExtCtl = false;
     CefRefPtr<CefRegistration> extCtlReg;
-    std::vector<std::pair<std::wstring, bool>> extCtlQueue;   // switches waiting for the page to be ready
-    int extCtlTries = 0;
-    extctl::Pending extPending;
+    extctl::Switcher extSwitch;   // the switches waiting for the page, and those waiting for an answer
     CefRefPtr<CefBrowser> dockBrowsers[3];
     browserkinds::Registry kinds;   // which browser is the toolbar, the panel, an extension page or a dock app; any other is a tab
     DWORD dockPids[3]{};
@@ -2511,7 +2509,7 @@ public:
             [bid](const CefRefPtr<CefBrowser>& b) { return b->GetIdentifier() == bid; }), g_all.end());
         if (IsChrome(browser)) { g.chrome = nullptr; g.kinds.Unbind(browserkinds::Kind::Toolbar); }
         else if (IsPanel(browser)) { g.panel = nullptr; g.kinds.Unbind(browserkinds::Kind::Panel); }
-        else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtCtl); g.extCtlReg = nullptr; g.extCtlQueue.clear(); }
+        else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtCtl); g.extCtlReg = nullptr; g.extSwitch.Closed(); }
         else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtPopup); g.extSession.Closed(); }   // the page closed itself
         else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.kinds.Unbind(browserkinds::Kind::Dock, di); g.dockPids[di] = 0; dock::SetUnread(g.dockState, di, 0); }
         else if (Tab* t = TabOf(browser)) {
@@ -4103,20 +4101,44 @@ static void ExtPopupEvent(extpopup::Event e) {
 // through the DevTools protocol (chrome.management is there). It has no window of its own to see: it is
 // 0x0 and hidden, and out of the tab, focus and request-blocking logic like the popup panel.
 
+static void ExtCtlEnsure();
+
+// The window's side of extctl::Switcher (the sequencing itself is in src/extctl.cpp): the hidden page,
+// its Runtime.evaluate calls, the retry timer and the state the list page reads. Runs on the window thread.
+class ExtCtlHost : public extctl::Host {
+public:
+    bool EnsurePage() override { ExtCtlEnsure(); return g.extCtl != nullptr; }
+    bool PageReady() override {
+        if (!g.extCtl) return false;
+        CefRefPtr<CefFrame> frame = g.extCtl->GetMainFrame();
+        return frame && frame->GetURL().ToString().rfind("chrome://extensions", 0) == 0;
+    }
+    int Evaluate(const std::string& script) override {
+        CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
+        params->SetString("expression", script);
+        params->SetBool("returnByValue", true);
+        params->SetBool("awaitPromise", true);
+        return g.extCtl->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+    }
+    void Retry(unsigned ms) override { SetTimer(g.hwnd, TIMER_EXTCTL, ms, nullptr); }
+    void Publish(const std::wstring& id, bool enabled) override {
+        std::lock_guard<std::mutex> lk(g_extEnabledMu);
+        g_extEnabled[id] = enabled;
+    }
+};
+static ExtCtlHost g_extHost;
+
 // The answer of Runtime.evaluate comes back here, on the window thread.
 class ExtCtlObserver : public CefDevToolsMessageObserver {
 public:
     void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int messageId, bool success, const void* result, size_t size) override {
-        std::wstring id; bool wanted = false;
-        if (!g.extPending.Take(messageId, id, wanted)) return;
-        const extctl::Outcome o = (success && result && size) ? extctl::ParseOutcome(std::string(static_cast<const char*>(result), size)) : extctl::Outcome();
-        if (!o.ok) return;   // the page keeps asking the list, sees no change and says so
-        std::lock_guard<std::mutex> lk(g_extEnabledMu);
-        g_extEnabled[id] = o.enabled;
+        const std::string text = (result && size) ? std::string(static_cast<const char*>(result), size) : std::string();
+        g.extSwitch.Answer(g_extHost, messageId, success, text);
     }
     IMPLEMENT_REFCOUNTING(ExtCtlObserver);
 };
 
+// Makes the hidden browser on first use; the observer above hears its DevTools answers.
 static void ExtCtlEnsure() {
     if (g.extCtl) return;
     CefRefPtr<CefDictionaryValue> extra = CefDictionaryValue::Create();
@@ -4133,36 +4155,11 @@ static void ExtCtlEnsure() {
     g.extCtlReg = b->GetHost()->AddDevToolsMessageObserver(new ExtCtlObserver());
 }
 
-// Runs what is queued once the browser shows the extensions page (right after it is made it may still be
-// about:blank): until then a timer asks again, for 15 seconds.
-static void ExtCtlFlush() {
-    if (g.extCtlQueue.empty()) return;
-    ExtCtlEnsure();
-    if (!g.extCtl) { g.extCtlQueue.clear(); return; }
-    CefRefPtr<CefFrame> frame = g.extCtl->GetMainFrame();
-    if (!frame || frame->GetURL().ToString().rfind("chrome://extensions", 0) != 0) {
-        if (++g.extCtlTries > 60) { g.extCtlQueue.clear(); g.extCtlTries = 0; }
-        else SetTimer(g.hwnd, TIMER_EXTCTL, 250, nullptr);
-        return;
-    }
-    g.extCtlTries = 0;
-    for (const auto& q : g.extCtlQueue) {
-        const std::string script = extctl::SetEnabledScript(q.first, q.second);
-        if (script.empty()) continue;
-        CefRefPtr<CefDictionaryValue> params = CefDictionaryValue::Create();
-        params->SetString("expression", script);
-        params->SetBool("returnByValue", true);
-        params->SetBool("awaitPromise", true);
-        const int messageId = g.extCtl->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
-        if (messageId) g.extPending.Add(messageId, q.first, q.second);
-    }
-    g.extCtlQueue.clear();
-}
-
+// Queues the switch; it runs once the page shows the extensions page (right after it is made it may still be
+// about:blank): until then the timer asks again, for 15 seconds (extctl::Switcher::MAX_TRIES).
 static void SetExtensionEnabled(const std::wstring& id, bool on) {
     if (g.incognito || g.closing) return;
-    g.extCtlQueue.emplace_back(id, on);
-    ExtCtlFlush();
+    g.extSwitch.Request(g_extHost, id, on);
 }
 
 // A request from the toolbar. What is opened is built from an extension that is listed, never from an address
@@ -6155,7 +6152,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_AUDIO) OnAudioTimer();
         else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); SamplePerf(); PushPerf(); InvalidateStatus(); }
         else if (wp == TIMER_NET) OnNetTimer();
-        else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); ExtCtlFlush(); }
+        else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); g.extSwitch.Flush(g_extHost); }
         else if (wp == TIMER_UPDATE) MaybeAutoCheck();
         else if (wp == TIMER_SAVE) {
             // Off the UI thread: with a full history the text and the disk take about 13 ms. A save
