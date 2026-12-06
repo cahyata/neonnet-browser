@@ -14,7 +14,7 @@ enum class Kind {
     EngineSelect, Palette, Split, SplitSwap, SplitWith, Reader, Wa, DarkExempt, ShieldRefresh, ShieldAds, ShieldTrackers,
     ShieldSiteAds, ShieldSiteTrackers, Exec, ExtPopup, Perf, PerfCommand, Home, Dropdown, SitePerm, OpenTab, Close, Pin, Move,
     TabMenu, BmMenu, WsMenu, WsCreate, WsUpdate, WsSwitch, WsDelete, Select, Scan, Bookmark, TabLayout, SideCollapse, SideRegion,
-    SideWidth, AddrWidth, Find, FindNext, FindPrev, FindCase, FindClose, FocusPage, Min, Max, Quit, Drag, Menu
+    SideWidth, AddrWidth, Find, FindNext, FindPrev, FindCase, FindClose, FocusPage, Min, Max, Quit, Drag, Menu, Scrim
 };
 
 // What each kind reads. "f0", "f1" ... are the lines of the argument (split on every '\n').
@@ -26,6 +26,7 @@ enum class Kind {
 //   text = arg, name = command word:  PerfCommand ("perf.<anything>")
 //   n0:  Mute, SplitWith, Close, Pin, WsSwitch, WsDelete, ProxySelect, SideWidth (valid only 160..400), SideRegion (0..400)
 //   n0, flag:  ProxyToggle (n0 = -1 empty, 1 for "1", else 0);  ProxyWebRtc (flag = arg is "1")
+//   flag:  Scrim (flag = arg is "1": dim the page behind the command palette; else take the dimming away)
 //   n0, flag:  Select (flag = no second line, the "nofocus" form)
 //   n0..n4:  Dropdown: f0 bottom (0..2400), f1 x0, f2 x1, f3 y0 (each >= 0), f4 cut (0..40); all zero if n0 is 0
 //   n0, n1:  Move (valid if 2+ lines)

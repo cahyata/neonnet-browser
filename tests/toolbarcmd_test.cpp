@@ -51,7 +51,7 @@ const Word WORDS[] = {
     { L"findclose", Kind::FindClose },               { L"focusPage", Kind::FocusPage },
     { L"min", Kind::Min },                           { L"max", Kind::Max },
     { L"quit", Kind::Quit },                         { L"drag", Kind::Drag },
-    { L"menu\n10\n20\n1.5", Kind::Menu },
+    { L"menu\n10\n20\n1.5", Kind::Menu },            { L"scrim\n1", Kind::Scrim },
 };
 
 // Every kind is reached by a command word, and each word gives its kind and is valid as sent.

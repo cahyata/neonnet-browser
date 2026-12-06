@@ -37,7 +37,7 @@ const WordRow WORDS[] = {
     { L"findnext", Kind::FindNext },       { L"findprev", Kind::FindPrev },       { L"findcase", Kind::FindCase },
     { L"findclose", Kind::FindClose },     { L"focusPage", Kind::FocusPage },     { L"min", Kind::Min },
     { L"max", Kind::Max },                 { L"quit", Kind::Quit },               { L"drag", Kind::Drag },
-    { L"menu", Kind::Menu },
+    { L"menu", Kind::Menu },               { L"scrim", Kind::Scrim },
 };
 
 // The lines of the argument, split on every '\n'. Always at least one element.
@@ -110,6 +110,7 @@ Request Parse(const std::wstring& msg) {
         r.n[0] = arg.empty() ? -1 : (arg == L"1" ? 1 : 0);
         break;
     case Kind::ProxyWebRtc:
+    case Kind::Scrim:
         r.flag = arg == L"1";
         break;
     case Kind::ExtPopup: {

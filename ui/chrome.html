@@ -329,6 +329,9 @@ body.find #find{display:flex}
 #wsModal .wm-ft button.del:hover,#wsModal .wm-ft button.del.arm{background:var(--danger);color:var(--surface)}
 
 /* command palette */
+/* dims the toolbar's own rows; the host dims the page the same amount with a window of its own (SCRIM_ALPHA in main.cpp) */
+#palDim{position:fixed;inset:0;z-index:23;display:none;background:rgba(0,0,0,.55)}
+#palDim.on{display:block}
 #pal{position:absolute;z-index:24;display:none;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);
   box-shadow:0 16px 36px var(--shadow);clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
 #pal.on{display:block}
@@ -584,6 +587,7 @@ html.addrshort #addr{flex:0 1 560px;max-width:560px;min-width:240px;margin:0 aut
 <div id="layoutMenu" role="menu" aria-label="Layout"></div>
 <div id="extPop" role="menu" aria-label="Extensions"></div>
 <div id="tabTip"></div>
+<div id="palDim"></div>
 <div id="pal">
   <div class="pal-hd">
     <span class="pal-p">CMD&gt;&gt;</span>
@@ -2628,6 +2632,7 @@ function closePal(focusPg){
   if(!palOpen) return;
   palOpen = false; palItems = []; palSug = []; palDl = []; palDlReq++; palSel = 0;
   pal.classList.remove('on'); palList.textContent = ''; palIn.value = '';
+  $('#palDim').classList.remove('on'); send('scrim', 0);
   $('#palb').classList.remove('on');
   if(palNeed){ palNeed = 0; palTop = 0; syncDrop(0); }
   if(focusPg) send('focusPage');
@@ -2649,6 +2654,7 @@ function openPal(data){
   loadPalDownloads();
   palOpenedAt = performance.now();
   pal.classList.add('on');
+  $('#palDim').classList.add('on'); send('scrim', 1);
   $('#palb').classList.add('on');
   renderPal();
   palIn.focus(); palIn.select();

@@ -261,6 +261,8 @@ struct App {
     dock::State dockState;
     int dockCreating = -1;
     HWND waHeader = nullptr, waGrip = nullptr;
+    HWND scrim = nullptr;           // the dark layer under the toolbar window while the command palette is open
+    bool scrimOn = false;
     perf::Snapshot perfSnap;
     unsigned long long perfTotal = 0, perfBrowser = 0;   // bytes: all processes, the browser process alone
     double perfCpu = 0;
@@ -709,6 +711,8 @@ static void DarkenBrowserWindow(HWND root) {
     EnumChildWindows(root, DarkenEnumProc, 0);
 }
 
+static void ScrimSync();   // the dimming behind the command palette, below with RunInChrome
+
 static void UpdateChromeRegion() {
     if (!g.chrome || g.fullscreen) return;
     HWND cw = g.chrome->GetHost()->GetWindowHandle();
@@ -831,6 +835,7 @@ static void Layout() {
         Place(g.chrome, ChromeHostRect(), !g.fullscreen, true);
         UpdateChromeRegion();
     }
+    ScrimSync();
     UpdateRegion();
     InvalidateRect(g.hwnd, nullptr, FALSE);
     if (winui::ToastShown()) winui::PositionToast(UiEnv());
@@ -848,6 +853,54 @@ static void RunInChrome(const std::wstring& js) {
     CefRefPtr<CefFrame> frame = g.chrome->GetMainFrame();
     // the toolbar's state is for the toolbar's page only, never for whatever else it may show
     if (frame && requests::ShowsOwnPage(requests::Browser::Toolbar, frame->GetURL().ToWString())) frame->ExecuteJavaScript(js, CHROME_UI, 0);
+}
+
+// The dimming behind the command palette: a translucent black child window over the page browsers
+// and just under the toolbar window (the toolbar page dims its own rows the same amount, see #palDim
+// in ui/chrome.html). A click on it closes the palette.
+static const BYTE SCRIM_ALPHA = 140;   // keep equal to the alpha of #palDim (.55)
+
+static LRESULT CALLBACK ScrimProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        RunInChrome(L"if(typeof closePal==='function')closePal(true)");
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void ScrimSync() {
+    if (!g.hwnd) return;
+    const bool want = g.scrimOn && g.chrome && !g.fullscreen;
+    if (!want) {
+        if (g.scrim) ShowWindow(g.scrim, SW_HIDE);
+        return;
+    }
+    HWND cw = g.chrome->GetHost()->GetWindowHandle();
+    if (!cw) return;
+    if (!g.scrim) {
+        static bool reg = false;
+        if (!reg) {
+            WNDCLASSW wc{};
+            wc.lpfnWndProc = ScrimProc;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+            wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+            wc.lpszClassName = L"NeonNetScrim";
+            RegisterClassW(&wc);
+            reg = true;
+        }
+        g.scrim = CreateWindowExW(WS_EX_LAYERED, L"NeonNetScrim", L"", WS_CHILD, 0, 0, 0, 0, g.hwnd, nullptr,
+                                  GetModuleHandleW(nullptr), nullptr);
+        if (!g.scrim) return;
+        SetLayeredWindowAttributes(g.scrim, 0, SCRIM_ALPHA, LWA_ALPHA);
+    }
+    RECT rc; GetClientRect(g.hwnd, &rc);
+    // the toolbar window goes to the top, the dark layer right under it
+    SetWindowPos(cw, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowPos(g.scrim, cw, 0, 0, rc.right, rc.bottom, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
 static std::wstring SiteJson(const std::wstring& url);   // the site panel's data, below with the site permissions
@@ -4982,6 +5035,11 @@ static void OnChromeCommand(const std::wstring& msg) {
         if (g.chromeOverlay.SetDropdown(n, x0, x1, y0, cut)) UpdateChromeRegion();
         break;
     }
+    case Kind::Scrim:
+        // the command palette is open (1) or closed (0): dim the page behind it
+        g.scrimOn = r.flag;
+        ScrimSync();
+        break;
     case Kind::SitePerm: {
         // "<key>\n<0|1|2>" for the page that is shown (never for an address the toolbar names): 0 ask, 1 allow, 2 block;
         // key "*" forgets everything set for this site
