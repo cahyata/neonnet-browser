@@ -285,6 +285,11 @@ body.find #find{display:flex}
 .sge .sl{color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:1px;margin-right:2px}
 .sgc{height:22px;padding:0 8px;border:1px solid rgba(138,111,192,.4);color:var(--text);font-size:11px;font-weight:bold}
 .sgc:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
+.sg.opentab .i{color:var(--accent-secondary)}
+.sg.opentab .tt{flex:1 1 0;min-width:0;max-width:none}
+.sg.opentab .uu{display:none}
+.sgt{flex:none;height:20px;padding:0 8px;border:1px solid var(--accent-secondary);color:var(--accent-secondary);font-size:11px;font-weight:bold;pointer-events:none}
+.sg.opentab:hover .sgt,.sg.opentab.sel .sgt{background:var(--accent-secondary);color:var(--surface-inset)}
 .sgc.on{border-color:var(--accent-primary);background:rgba(255,46,151,.14);color:var(--accent-primary-soft)}
 .sg:hover .tt,.sg.sel .tt{color:var(--accent-secondary)}
 
@@ -1337,6 +1342,22 @@ function renderSug(){
   if(engines.length > 1){
     const bar = document.createElement('div'); bar.className = 'sge';
     const lb = document.createElement('span'); lb.className = 'sl'; lb.textContent = curChromeLang === 'id' ? 'CARI DENGAN' : 'SEARCH WITH';
+  // open tabs that match what was typed: a button jumps to the tab instead of opening the page again
+  const needle = typed.toLowerCase();
+  const openTabs = needle.length < 2 ? [] : (state.tabs || []).filter(t => t.id !== state.active && t.url && !t.url.startsWith(NEWTAB) &&
+    ((t.title || '').toLowerCase().includes(needle) || bareUrl(t.url).toLowerCase().includes(needle))).slice(0, 3);
+  for(const t of openTabs){
+    const d = document.createElement('div'); d.className = 'sg opentab';
+    const a = document.createElement('span'); a.className = 'i'; a.textContent = '▣';
+    const tt = document.createElement('span'); tt.className = 'tt'; tt.textContent = t.title || bareUrl(t.url);
+    const uu = document.createElement('span'); uu.className = 'uu'; uu.textContent = t.title ? bareUrl(t.url) : '';
+    const go = document.createElement('button'); go.type = 'button'; go.tabIndex = -1; go.className = 'sgt';
+    go.textContent = curChromeLang === 'id' ? 'Pindah ke tab →' : 'Switch to tab →';
+    d.title = t.title ? t.title + '\n' + bareUrl(t.url) : bareUrl(t.url);
+    d.append(a, tt, uu, go);
+    d.onmousedown = e => { e.preventDefault(); closeSug(); editing = false; url.blur(); send('select', t.id); };
+    sug.appendChild(d);
+  }
     bar.appendChild(lb);
     for(const e of engines){
       const b = document.createElement('button'); b.type = 'button'; b.tabIndex = -1;
