@@ -174,6 +174,8 @@ html.idle .tab.snd:not(.muted) .spk svg,html.idle .tab.loading .n,html.idle #bar
 #zoomb:hover,#zoomb.on{border-color:var(--accent-primary);color:var(--accent-primary)}
 #zoomPop{position:absolute;z-index:23;display:none;width:220px;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 26px var(--shadow);padding:10px 12px}
 #zoomPop.on{display:block}
+/* a live region for what a popup changes without redrawing (the zoom value): read aloud, never seen */
+#popStatus{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* the popup itself takes focus when it opens; its label is read, no ring needed around the whole box */
 :is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus,:is(#vpnPop,#shieldPop,#zoomPop,#dlPop,#tabListPop):focus-visible{outline:none}
 #zoomPop .zp-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -482,7 +484,8 @@ html.side #side{z-index:2}
 #extPop .ext-list{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-gutter:stable}
 #extPop .ext-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;box-sizing:border-box;text-align:left;color:var(--text);font-size:12px;background:var(--surface);border:1px solid rgba(138,111,192,.28)}
 #extPop .ext-row:not(.dis):hover,#extPop .ext-row:not(.dis):focus-visible{border-color:var(--accent-secondary);color:var(--accent-secondary);outline:none;box-shadow:none}
-#extPop .ext-row.dis{color:var(--text-disabled);opacity:.55;cursor:default}
+#extPop .ext-row.dis{color:var(--text-disabled);cursor:default}   /* no opacity on top: it took the text down to about 1.7:1 */
+#extPop .ext-row.dis .ext-ico{opacity:.55}
 #extPop .ext-row.dis:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--text-muted)}
 #extPop .ext-ico{width:16px;height:16px;flex:none;object-fit:contain}
 #extPop .ext-fb{width:16px;height:16px;flex:none;border-radius:3px;border:1px solid var(--text-muted);color:var(--accent-secondary);font-size:11px;font-weight:bold;display:inline-flex;align-items:center;justify-content:center;line-height:1}
@@ -634,6 +637,7 @@ html.addrshort #addr{flex:0 1 560px;max-width:560px;min-width:240px;margin:0 aut
 <div id="dlPop"></div>
 <div id="tabListPop"></div>
 <div id="layoutMenu" role="menu" aria-label="Layout"></div>
+<div id="popStatus" role="status" aria-live="polite"></div>
 <div id="extPop" role="menu" aria-label="Extensions"></div>
 <div id="tabTip"></div>
 <div id="palDim"></div>
@@ -1223,12 +1227,16 @@ function updateLock(){
     const bad = s.kind === 'insecure' || s.warn;
     lock.classList.toggle('bad', bad);
     lock.innerHTML = s.kind === 'insecure' || s.warn ? LOCK_OPEN : LOCK_SHUT;
-    lock.title = s.kind === 'internal' ? 'NeonNet page' : bad ? 'Not secure. Site information and permissions' : 'Site information and permissions';
+    lock.title = s.kind === 'internal' ? popTxt('NeonNet page', 'Halaman NeonNet')
+      : bad ? popTxt('Not secure. Site information and permissions', 'Tidak aman. Informasi dan izin situs')
+      : popTxt('Site information and permissions', 'Informasi dan izin situs');
+    lock.setAttribute('aria-label', lock.title);
   }
   if(siteOpen){ if(!s || s.origin !== siteOrigin) closeSite(); else renderSite(); }
 }
-function closeSite(){
+function closeSite(restore){
   if(!siteOpen) return;
+  popClosed(lock, sitePanel, restore);
   siteOpen = false; sitePanel.classList.remove('on'); sitePanel.textContent = '';
   siteKey = ''; popKeys.delete(sitePanel);
   if(siteNeed){ siteNeed = 0; dropDone(); }
@@ -1236,55 +1244,59 @@ function closeSite(){
 function openSite(){
   const s = siteShown(); if(!s) return;
   closeAllDrops('site'); siteOpen = true; siteOrigin = s.origin; siteChanged = false; renderSite();
+  popOpened(lock, sitePanel, popTxt('Site information and permissions', 'Informasi dan izin situs'));
 }
 function renderSite(){
   const s = siteShown(); if(!s){ closeSite(); return; }
   if(popWait(sitePanel, () => { if(siteOpen) renderSite(); })) return;
-  if(popSame(sitePanel, [s, siteChanged])) return;
+  if(popSame(sitePanel, [s, siteChanged, curChromeLang])) return;
   const fp = popFocusPath(sitePanel);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if(cls) e.className = cls; if(text !== undefined) e.textContent = text; return e; };
   sitePanel.textContent = '';
   const hd = mk('div', 'hd');
-  const x = mk('button', 'sx', '✕'); x.title = 'Close'; x.onclick = closeSite;
+  const x = mk('button', 'sx', '✕'); x.type = 'button'; x.title = popTxt('Close', 'Tutup'); x.setAttribute('aria-label', x.title); x.onclick = () => closeSite(true);
   hd.append(mk('span', 'host', s.host), x);
   sitePanel.appendChild(hd);
   const bad = s.kind === 'insecure' || s.warn;
   sitePanel.appendChild(mk('div', 'st' + (bad ? ' bad' : ''),
-    s.kind === 'internal' ? 'This is a NeonNet page. It is part of the browser and sends nothing to a website.' :
-    s.warn ? 'You opened this site although its certificate could not be verified.' :
-    s.kind === 'insecure' ? 'Connection is not secure (http). Other people on the network can read and change what you exchange with this site.' :
-    'Connection is secure (https).'));
+    s.kind === 'internal' ? popTxt('This is a NeonNet page. It is part of the browser and sends nothing to a website.', 'Ini halaman NeonNet. Halaman ini bagian dari browser dan tidak mengirim apa pun ke situs web.') :
+    s.warn ? popTxt('You opened this site although its certificate could not be verified.', 'Anda membuka situs ini walau sertifikatnya tidak dapat diverifikasi.') :
+    s.kind === 'insecure' ? popTxt('Connection is not secure (http). Other people on the network can read and change what you exchange with this site.', 'Koneksi tidak aman (http). Orang lain di jaringan dapat membaca dan mengubah data yang Anda tukar dengan situs ini.') :
+    popTxt('Connection is secure (https).', 'Koneksi aman (https).')));
   if(s.perms){
     if(state.forceDark && s.darkHost){
-      sitePanel.appendChild(mk('h3', '', 'FORCE DARK MODE'));
+      sitePanel.appendChild(mk('h3', '', popTxt('FORCE DARK MODE', 'MODE GELAP PAKSA')));
       const drow = mk('div', 'pm');
       drow.appendChild(mk('span', 'l', s.darkHost));
       const dseg = mk('span', 'seg');
-      [['ON', false, ''], ['EXCLUDED', true, 'blk']].forEach(([name, exVal, cls]) => {
+      [[popTxt('ON', 'AKTIF'), false, ''], [popTxt('EXCLUDED', 'DIKECUALIKAN'), true, 'blk']].forEach(([name, exVal, cls]) => {
         const b = mk('button', (!!s.darkExempt === exVal ? 'on ' : '') + cls, name);
+        b.type = 'button'; b.setAttribute('aria-pressed', !!s.darkExempt === exVal ? 'true' : 'false');
         b.onclick = () => { if(!!s.darkExempt !== exVal) send('darkexempt'); };
         dseg.appendChild(b);
       });
       drow.appendChild(dseg);
       sitePanel.appendChild(drow);
     }
-    sitePanel.appendChild(mk('h3', '', 'PERMISSIONS FOR THIS SITE'));
+    sitePanel.appendChild(mk('h3', '', popTxt('PERMISSIONS FOR THIS SITE', 'IZIN UNTUK SITUS INI')));
     let any = false;
     s.perms.forEach(p => {
       if(p.v) any = true;
       const row = mk('div', 'pm'); row.appendChild(mk('span', 'l', p.l));
       const seg = mk('span', 'seg');
-      [['ASK', 0, ''], ['ALLOW', 1, ''], ['BLOCK', 2, 'blk']].forEach(([name, v, cls]) => {
+      [[popTxt('ASK', 'TANYA'), 0, ''], [popTxt('ALLOW', 'IZINKAN'), 1, ''], [popTxt('BLOCK', 'BLOKIR'), 2, 'blk']].forEach(([name, v, cls]) => {
         const b = mk('button', (p.v === v ? 'on ' : '') + cls, name);
+        b.type = 'button'; b.setAttribute('aria-pressed', p.v === v ? 'true' : 'false');
+        b.setAttribute('aria-label', p.l + ': ' + name);
         b.onclick = () => { siteChanged = true; send('siteperm', p.k, v); };
         seg.appendChild(b);
       });
       row.appendChild(seg); sitePanel.appendChild(row);
     });
-    if(siteChanged) sitePanel.appendChild(mk('div', 'note', 'Reload the page for a change to reach what is already open.'));
+    if(siteChanged) sitePanel.appendChild(mk('div', 'note', popTxt('Reload the page for a change to reach what is already open.', 'Muat ulang halaman agar perubahan berlaku pada yang sudah terbuka.')));
     const ft = mk('div', 'ft');
-    if(any){ const r = mk('button', '', 'RESET THIS SITE'); r.onclick = () => { siteChanged = true; send('siteperm', '*', 0); }; ft.appendChild(r); }
-    const all = mk('button', '', 'ALL SITES'); all.onclick = () => { closeSite(); send('opentab', NN_BASE + 'permissions.html'); };
+    if(any){ const r = mk('button', '', popTxt('RESET THIS SITE', 'ATUR ULANG SITUS INI')); r.type = 'button'; r.onclick = () => { siteChanged = true; send('siteperm', '*', 0); }; ft.appendChild(r); }
+    const all = mk('button', '', popTxt('ALL SITES', 'SEMUA SITUS')); all.type = 'button'; all.onclick = () => { closeSite(); send('opentab', NN_BASE + 'permissions.html'); };
     ft.appendChild(all);
     sitePanel.appendChild(ft);
   }
@@ -1297,6 +1309,7 @@ function renderSite(){
   if(key !== siteKey){ siteKey = key; siteNeed = need; syncDrop(need, x0, x1); }
 }
 lock.onclick = () => { if(siteOpen) closeSite(); else openSite(); };
+popA11y(lock, sitePanel, closeSite);
 document.addEventListener('mousedown', e => { if(siteOpen && !sitePanel.contains(e.target) && !lock.contains(e.target)) closeSite(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && siteOpen){ e.preventDefault(); closeSite(); } });
 window.addEventListener('blur', closeSite);
@@ -1325,9 +1338,12 @@ function applyChromeLang(l){
   $('#extb').title = extLabel;
   $('#extb').setAttribute('aria-label', extLabel);
   $('#extPop').setAttribute('aria-label', extLabel);
-  updateVpnBtn(); updateShieldBtn(); updateZoomBtn();   // their tooltips and names follow the language
+  const bmMoreLabel = id ? 'Bookmark lainnya' : 'More bookmarks';
+  $('#bmMore').title = bmMoreLabel; $('#bmMore').setAttribute('aria-label', bmMoreLabel);
+  renderBmBar();
+  updateVpnBtn(); updateShieldBtn(); updateZoomBtn(); updateLock();   // their tooltips and names follow the language
   if(tabListOpen){ tabListIn = null; renderTabList(); }
-  if(dlOpen){ dlListEl = null; dlSig = ''; renderDl(); }
+  if(dlOpen){ dlListEl = null; dlSig = ''; dlRows.clear(); renderDl(); }
   if(zoomOpen) renderZoom();
   $('#palAlt').textContent = id ? 'Alt+1-9 lompat' : 'Alt+1-9 jump';
   $('#palHintClose').textContent = id ? 'Ctrl+W tutup tab' : 'Ctrl+W close tab';
@@ -1639,10 +1655,13 @@ const BM_STAR = '<svg viewBox="0 0 16 16" width="12" height="12"><path fill="cur
 const bmItems = $('#bmItems'), bmMore = $('#bmMore'), bmDrop = $('#bmdrop');
 let bmOpen = false, bmNeed = 0, bmAnchor = null, bmOverflow = [], bmPathStack = [], bmLastKey = '';
 
-function closeBmDrop(){
+function closeBmDrop(restore){
   if(!bmOpen) return;
+  // focus goes back to the folder button when Esc closed the menu, or when it was inside the menu being emptied
+  const back = bmAnchor && (restore === true || bmDrop.contains(document.activeElement)) ? bmAnchor : null;
   bmOpen = false; bmDrop.classList.remove('on'); bmDrop.textContent = '';
-  if(bmAnchor){ bmAnchor.classList.remove('open'); bmAnchor = null; }
+  if(bmAnchor){ bmAnchor.classList.remove('open'); bmAnchor.setAttribute('aria-expanded', 'false'); bmAnchor = null; }
+  if(back) back.focus({preventScroll: true});
   bmPathStack = [];
   if(bmNeed){ bmNeed = 0; dropDone(); }
 }
@@ -1650,6 +1669,8 @@ function closeBmDrop(){
 function makeBmBtn(item){
   const b = document.createElement('button');
   b.className = 'bm' + (item.folder ? ' dir' : '');
+  b.type = 'button';
+  if(item.folder){ b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); }
   b.title = item.folder ? item.title : (item.title ? item.title + '\n' + item.url : item.url);
   b.innerHTML = (item.folder ? BM_DIR : BM_STAR) + '<span class="bl"></span>';
   b.querySelector('.bl').textContent = item.title || item.url;
@@ -1699,14 +1720,16 @@ function layoutBmBar(){
 function renderBmBar(){
   if(!state.bookmarksBar){ closeBmDrop(); return; }
   const bar = state.bar || [];
-  const key = JSON.stringify([bar, keyOf('bookmark')]);
+  const key = JSON.stringify([bar, keyOf('bookmark'), curChromeLang]);
   if(key === bmLastKey) return;
   bmLastKey = key;
   closeBmDrop();
   bmItems.textContent = '';
   if(!bar.length){
     const s = document.createElement('span'); s.id = 'bmEmpty';
-    s.textContent = keyOf('bookmark') ? 'Press ' + keyOf('bookmark') + ' to bookmark a page' : 'Use the star in the address bar to bookmark a page';
+    s.textContent = keyOf('bookmark')
+      ? popTxt('Press ' + keyOf('bookmark') + ' to bookmark a page', 'Tekan ' + keyOf('bookmark') + ' untuk menandai halaman')
+      : popTxt('Use the star in the address bar to bookmark a page', 'Pakai bintang di bilah alamat untuk menandai halaman');
     bmItems.appendChild(s);
     bmMore.classList.remove('on');
     return;
@@ -1719,9 +1742,13 @@ function showBmDropList(anchor, items, canBack){
   closeAllDrops('bm');
   if(bmAnchor && bmAnchor !== anchor) bmAnchor.classList.remove('open');
   bmAnchor = anchor; bmAnchor.classList.add('open');
+  bmAnchor.setAttribute('aria-haspopup', 'menu'); bmAnchor.setAttribute('aria-expanded', 'true');
   bmDrop.textContent = '';
+  bmDrop.setAttribute('role', 'menu');
+  bmDrop.setAttribute('aria-label', anchor === bmMore ? popTxt('More bookmarks', 'Bookmark lainnya') : (anchor.title || popTxt('Bookmarks', 'Bookmark')));
   if(canBack){
     const bk = document.createElement('button');
+    bk.type = 'button'; bk.setAttribute('role', 'menuitem'); bk.setAttribute('aria-label', popTxt('Back', 'Kembali'));
     bk.className = 'bmd back';
     bk.innerHTML = '<span class="ar">&#9664;</span><span class="bt">..</span>';
     bk.onclick = () => {
@@ -1732,11 +1759,13 @@ function showBmDropList(anchor, items, canBack){
     bmDrop.appendChild(bk);
   }
   if(!items.length){
-    const em = document.createElement('div'); em.className = 'bmEmptyDrop'; em.textContent = 'EMPTY FOLDER';
+    const em = document.createElement('div'); em.className = 'bmEmptyDrop'; em.textContent = popTxt('EMPTY FOLDER', 'FOLDER KOSONG');
     bmDrop.appendChild(em);
   } else {
     items.forEach(it => {
       const r = document.createElement('button');
+      r.type = 'button'; r.setAttribute('role', 'menuitem');
+      if(it.folder) r.setAttribute('aria-haspopup', 'menu');
       r.className = 'bmd' + (it.folder ? ' dir' : '');
       r.title = it.folder ? it.title : (it.title ? it.title + '\n' + it.url : it.url);
       r.innerHTML = (it.folder ? BM_DIR : BM_STAR) + '<span class="bt"></span>' + (it.folder ? '<span class="ar">&#9656;</span>' : '');
@@ -1761,7 +1790,23 @@ function showBmDropList(anchor, items, canBack){
   const need = Math.ceil(bmDrop.getBoundingClientRect().bottom) + 8;
   bmNeed = need;
   syncDrop(need, Math.floor(left), Math.ceil(left + w));
+  const firstItem = bmDrop.querySelector('[role=menuitem]:not(.back)') || bmDrop.querySelector('[role=menuitem]');
+  if(firstItem) firstItem.focus({preventScroll: true});
 }
+// the bookmark menu is a menu: arrows move, Right opens a folder, Left or Back goes up, Esc closes
+bmDrop.addEventListener('keydown', e => {
+  const items = [...bmDrop.querySelectorAll('[role=menuitem]')];
+  const i = items.indexOf(document.activeElement);
+  const go = n => { e.preventDefault(); if(items.length) items[(n + items.length) % items.length].focus(); };
+  if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeBmDrop(true); }
+  else if(e.key === 'ArrowDown') go(i + 1);
+  else if(e.key === 'ArrowUp') go(i < 0 ? items.length - 1 : i - 1);
+  else if(e.key === 'Home') go(0);
+  else if(e.key === 'End') go(items.length - 1);
+  else if(e.key === 'ArrowRight' && i >= 0 && items[i].classList.contains('dir')){ e.preventDefault(); items[i].click(); }
+  else if(e.key === 'ArrowLeft'){ const bk = bmDrop.querySelector('.back'); if(bk){ e.preventDefault(); bk.click(); } else { e.preventDefault(); closeBmDrop(true); } }
+  else if(e.key === 'Tab'){ e.preventDefault(); closeBmDrop(true); }
+});
 
 function openBmFolder(anchor, stack){
   bmPathStack = stack.slice();
@@ -1794,12 +1839,15 @@ const WS_COLORS = ['#00e5ff', '#ff2e97', '#ffd600', '#35ffa0', '#b388ff'];
 const wsModal = $('#wsModal');
 let wsModalOpen = false;
 
-function closeWsModal(){
+let wsOpener = null;   // what had focus when the popover opened, to give it back on close
+function closeWsModal(restore){
   if(!wsModalOpen) return;
+  const back = (restore === true || wsModal.contains(document.activeElement)) && wsOpener && wsOpener.isConnected ? wsOpener : null;
   wsModalOpen = false;
   wsModal.classList.remove('on');
   wsModal.innerHTML = '';
   dropDone();
+  if(back) back.focus({preventScroll: true});
 }
 
 function openWsModal(id){
@@ -1809,45 +1857,56 @@ function openWsModal(id){
   let selIcon = existing ? existing.icon : WS_ICONS[list.length % WS_ICONS.length];
   let selColor = existing ? existing.color : WS_COLORS[list.length % WS_COLORS.length];
 
+  wsOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : $('#wsAdd');
   wsModal.innerHTML = '';
+  wsModal.setAttribute('role', 'dialog');
+  wsModal.setAttribute('aria-label', existing ? popTxt('Edit workspace', 'Ubah workspace') : popTxt('New workspace', 'Workspace baru'));
   const hd = document.createElement('div'); hd.className = 'wm-hd';
-  hd.innerHTML = '<span>' + (existing ? 'EDIT WORKSPACE' : 'NEW WORKSPACE') + '</span>';
-  const x = document.createElement('button'); x.textContent = '\u2715'; x.onclick = closeWsModal;
+  const ttl = document.createElement('span');
+  ttl.textContent = existing ? popTxt('EDIT WORKSPACE', 'UBAH WORKSPACE') : popTxt('NEW WORKSPACE', 'WORKSPACE BARU');
+  hd.appendChild(ttl);
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '\u2715';
+  x.setAttribute('aria-label', popTxt('Close', 'Tutup')); x.onclick = () => closeWsModal(true);
   hd.appendChild(x);
   wsModal.appendChild(hd);
 
-  const l1 = document.createElement('label'); l1.textContent = 'NAME'; wsModal.appendChild(l1);
-  const inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 24;
-  inp.value = existing ? existing.name : ''; inp.placeholder = 'e.g. GAMING, WORK, DEV';
+  const l1 = document.createElement('label'); l1.textContent = popTxt('NAME', 'NAMA'); l1.htmlFor = 'wsName'; wsModal.appendChild(l1);
+  const inp = document.createElement('input'); inp.type = 'text'; inp.maxLength = 24; inp.id = 'wsName';
+  inp.value = existing ? existing.name : ''; inp.placeholder = popTxt('e.g. GAMING, WORK, DEV', 'mis. GIM, KERJA, DEV');
   wsModal.appendChild(inp);
 
-  const l2 = document.createElement('label'); l2.textContent = 'ICON'; wsModal.appendChild(l2);
+  const l2 = document.createElement('label'); l2.textContent = popTxt('ICON', 'IKON'); wsModal.appendChild(l2);
   const ipicks = document.createElement('div'); ipicks.className = 'picks';
-  WS_ICONS.forEach(ic => {
-    const b = document.createElement('button'); b.className = 'pick' + (ic === selIcon ? ' on' : '');
+  ipicks.setAttribute('role', 'group'); ipicks.setAttribute('aria-label', l2.textContent);
+  WS_ICONS.forEach((ic, n) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pick' + (ic === selIcon ? ' on' : '');
     b.textContent = ic;
-    b.onclick = () => { selIcon = ic; ipicks.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', p === b)); };
+    b.setAttribute('aria-label', popTxt('Icon ', 'Ikon ') + (n + 1)); b.setAttribute('aria-pressed', ic === selIcon ? 'true' : 'false');
+    b.onclick = () => { selIcon = ic; ipicks.querySelectorAll('.pick').forEach(p => { p.classList.toggle('on', p === b); p.setAttribute('aria-pressed', p === b ? 'true' : 'false'); }); };
     ipicks.appendChild(b);
   });
   wsModal.appendChild(ipicks);
 
-  const l3 = document.createElement('label'); l3.textContent = 'COLOR'; wsModal.appendChild(l3);
+  const l3 = document.createElement('label'); l3.textContent = popTxt('COLOR', 'WARNA'); wsModal.appendChild(l3);
   const cpicks = document.createElement('div'); cpicks.className = 'picks';
-  WS_COLORS.forEach(col => {
-    const b = document.createElement('button'); b.className = 'cpick' + (col === selColor ? ' on' : '');
+  cpicks.setAttribute('role', 'group'); cpicks.setAttribute('aria-label', l3.textContent);
+  const colorNames = curChromeLang === 'id' ? ['Sian', 'Merah muda', 'Kuning', 'Hijau', 'Ungu'] : ['Cyan', 'Pink', 'Yellow', 'Green', 'Violet'];
+  WS_COLORS.forEach((col, n) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'cpick' + (col === selColor ? ' on' : '');
     b.style.background = col;
-    b.onclick = () => { selColor = col; cpicks.querySelectorAll('.cpick').forEach(p => p.classList.toggle('on', p === b)); };
+    b.setAttribute('aria-label', colorNames[n] || col); b.setAttribute('aria-pressed', col === selColor ? 'true' : 'false');
+    b.onclick = () => { selColor = col; cpicks.querySelectorAll('.cpick').forEach(p => { p.classList.toggle('on', p === b); p.setAttribute('aria-pressed', p === b ? 'true' : 'false'); }); };
     cpicks.appendChild(b);
   });
   wsModal.appendChild(cpicks);
 
   const ft = document.createElement('div'); ft.className = 'wm-ft';
   if(existing && list.length > 1){
-    const del = document.createElement('button'); del.className = 'del'; del.textContent = 'DELETE';
+    const del = document.createElement('button'); del.type = 'button'; del.className = 'del'; del.textContent = popTxt('DELETE', 'HAPUS');
     twoStep(del, () => { closeWsModal(); send('wsdelete', existing.id); });
     ft.appendChild(del);
   }
-  const save = document.createElement('button'); save.textContent = existing ? 'SAVE' : 'CREATE';
+  const save = document.createElement('button'); save.type = 'button'; save.textContent = existing ? popTxt('SAVE', 'SIMPAN') : popTxt('CREATE', 'BUAT');
   const submit = () => {
     const nm = inp.value.trim() || (existing ? existing.name : 'WS ' + (list.length + 1));
     closeWsModal();
@@ -1855,7 +1914,7 @@ function openWsModal(id){
     else send('wscreate', nm, selIcon, selColor);
   };
   save.onclick = submit;
-  inp.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); submit(); } else if(e.key === 'Escape'){ e.preventDefault(); closeWsModal(); } };
+  inp.onkeydown = e => { if(e.key === 'Enter'){ e.preventDefault(); submit(); } };
   ft.appendChild(save);
   wsModal.appendChild(ft);
 
@@ -1872,7 +1931,15 @@ function openWsModal(id){
 
 $('#wsAdd').onclick = () => { if(wsModalOpen) closeWsModal(); else openWsModal(0); };
 document.addEventListener('mousedown', e => { if(wsModalOpen && !wsModal.contains(e.target) && !$('#wsAdd').contains(e.target) && !$('#wsbar').contains(e.target)) closeWsModal(); });
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && wsModalOpen){ e.preventDefault(); closeWsModal(); } });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && wsModalOpen){ e.preventDefault(); closeWsModal(true); } });
+wsModal.addEventListener('keydown', e => {   // Tab wraps inside the popover
+  if(e.key !== 'Tab') return;
+  const f = popFocusables(wsModal);
+  if(!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if(e.shiftKey && i <= 0){ e.preventDefault(); f[f.length - 1].focus(); }
+  else if(!e.shiftKey && i === f.length - 1){ e.preventDefault(); f[0].focus(); }
+});
 window.addEventListener('blur', closeWsModal);
 
 // The host resizes this window itself to show the list, so only a change of width closes it.
@@ -2396,7 +2463,7 @@ window.addEventListener('blur', closeTabList);
 
 // ---- Address Bar Zoom Indicator & Popover --------------------------------------------
 const zoomBtn = $('#zoomb'), zoomPop = $('#zoomPop');
-let zoomOpen = false, zoomNeed = 0;
+let zoomOpen = false, zoomNeed = 0, zoomSaid = 0;
 
 function updateZoomBtn(){
   const z = state.zoom || 100;
@@ -2404,17 +2471,23 @@ function updateZoomBtn(){
   zoomBtn.textContent = z + '%';
   zoomBtn.title = popTxt('Page zoom: ' + z + '% (click for controls)', 'Zoom halaman: ' + z + '% (klik untuk kontrol)');
   zoomBtn.setAttribute('aria-label', zoomBtn.title);
+  // the popup is redrawn on each change, which a screen reader does not announce: say the value here
+  if(zoomOpen && zoomSaid && zoomSaid !== z) $('#popStatus').textContent = popTxt('Zoom ', 'Zoom ') + z + '%';
+  zoomSaid = zoomOpen ? z : 0;
   if(zoomOpen) renderZoom();
 }
 function closeZoom(restore){
   if(!zoomOpen) return;
   zoomBtn.classList.add('show');   // the button may be hidden at 100%; it must be shown to take focus back
   popClosed(zoomBtn, zoomPop, restore);
+  zoomSaid = 0;
   zoomOpen = false; zoomBtn.classList.remove('on');
   zoomPop.classList.remove('on'); zoomPop.textContent = ''; popKeys.delete(zoomPop);
-  zoomBtn.classList.toggle('show', (state.zoom || 100) !== 100);
+  zoomBtn.classList.toggle('show', (state.zoom || 100) !== 100 || document.activeElement === zoomBtn);   // it keeps focus, so it stays
   if(zoomNeed){ zoomNeed = 0; dropDone(); }
 }
+// at 100% the button is hidden; once it loses the focus it hides again
+zoomBtn.addEventListener('blur', () => { if(!zoomOpen) zoomBtn.classList.toggle('show', (state.zoom || 100) !== 100); });
 function renderZoom(){
   if(popWait(zoomPop, () => { if(zoomOpen) renderZoom(); })) return;
   if(popSame(zoomPop, [state.zoom || 100, curChromeLang])) return;
@@ -2473,7 +2546,7 @@ function ensureDlShell(){
   dlPop.textContent = '';
   const hd = mk('div', 'dl-hd');
   hd.appendChild(mk('span', 'dl-title', popTxt('RECENT DOWNLOADS', 'UNDUHAN TERBARU')));
-  const cls = mk('button', '', '✕'); cls.type = 'button'; cls.style.color = 'var(--text-muted)'; cls.setAttribute('aria-label', popTxt('Close', 'Tutup')); cls.onclick = () => closeDl(true);
+  const cls = mk('button', '', '✕'); cls.type = 'button'; cls.setAttribute('aria-label', popTxt('Close', 'Tutup')); cls.onclick = () => closeDl(true);
   hd.appendChild(cls);
   dlPop.appendChild(hd);
   dlListEl = mk('div', 'dl-list');
@@ -2564,6 +2637,7 @@ async function renderDl(){
   dlBusy = false;
   if(!dlOpen) return;
   ensureDlShell();
+  const fp = popFocusPath(dlPop);   // a row that is rebuilt below must not take the keyboard focus with it
   const top5 = (Array.isArray(items) ? items : []).slice(0, 6);
   const sig = top5.map(i => i.id).join(',');
   if(sig !== dlSig){
@@ -2587,6 +2661,7 @@ async function renderDl(){
     const row = dlRows.get(d.id);
     if(row) fillDlRow(row, d);
   }
+  if(fp && !dlPop.contains(document.activeElement)) popRestoreFocus(dlPop, fp);
 
   const r = dlBtn.getBoundingClientRect();
   const w = Math.min(346, Math.max(240, window.innerWidth - 16));
@@ -2640,7 +2715,6 @@ function renderExt(){
   cls.type = 'button';
   cls.textContent = '✕';
   cls.setAttribute('aria-label', curChromeLang === 'id' ? 'Tutup' : 'Close');
-  cls.style.color = 'var(--text-muted)';
   cls.onclick = () => closeExt(true);
   hd.append(ttl, cls);
   extPop.appendChild(hd);
@@ -3187,7 +3261,7 @@ function renderPal(){
   palList.textContent = '';
   if(!raw && !splitMode) palList.appendChild(palMakeHint());
   if(!palItems.length){
-    const em = document.createElement('div'); em.className = 'pal-empty'; em.textContent = 'No matching tabs or commands';
+    const em = document.createElement('div'); em.className = 'pal-empty'; em.setAttribute('role', 'presentation'); em.textContent = popTxt('No matching tabs or commands', 'Tidak ada tab atau perintah yang cocok');
     palList.appendChild(em);
   } else {
     let lastGrp = null;
@@ -3197,11 +3271,13 @@ function renderPal(){
         lastGrp = grp;
         const hd = document.createElement('div');
         hd.className = 'pal-grp';
+        hd.setAttribute('role', 'presentation');
         hd.textContent = grp;
         palList.appendChild(hd);
       }
       const row = document.createElement('div');
       row.className = 'pi' + (i === palSel ? ' sel' : '') + (it.sleep ? ' sleep' : '');
+      row.id = 'palRow' + i; row.setAttribute('role', 'option'); row.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
       if(i < 9){
         const pn = document.createElement('span'); pn.className = 'pn'; pn.textContent = String(i + 1);
         row.appendChild(pn);
@@ -3231,6 +3307,7 @@ function renderPal(){
   }
   layoutPal();
   const selEl = palList.querySelectorAll('.pi')[palSel];
+  if(selEl) palIn.setAttribute('aria-activedescendant', selEl.id); else palIn.removeAttribute('aria-activedescendant');
   if(palSel === 0) palList.scrollTop = 0;   // keeps the first heading in view
   else if(selEl && selEl.scrollIntoView) selEl.scrollIntoView({block:'nearest'});
 }
@@ -3261,6 +3338,11 @@ function openPal(data){
   palSug = []; palSel = 0;
   palIn.value = '';
   palOpen = true;
+  const palLabel = popTxt('Command palette', 'Palet perintah');
+  pal.setAttribute('role', 'dialog'); pal.setAttribute('aria-label', palLabel);
+  palIn.setAttribute('role', 'combobox'); palIn.setAttribute('aria-expanded', 'true'); palIn.setAttribute('aria-autocomplete', 'list');
+  palIn.setAttribute('aria-controls', 'palList'); palIn.setAttribute('aria-label', palLabel);
+  palList.setAttribute('role', 'listbox'); palList.setAttribute('aria-label', popTxt('Results', 'Hasil'));
   loadPalDownloads();
   palOpenedAt = performance.now();
   pal.classList.remove('alt');
@@ -3344,12 +3426,16 @@ function go(){ const u = toUrl(url.value); if(u){ closeSug(); editing = false; u
 // strings follow the chrome language (window.__nnSetLang pushes `theme.lang`).
 const layoutMenu = $('#layoutMenu');
 let layoutMenuNeed = 0;
-function closeLayoutMenu(){
+let layoutOpener = null;   // what had focus before the menu, to give it back when Esc closes the menu
+function closeLayoutMenu(restore){
   if(!layoutMenu.classList.contains('on')) return;
+  const back = restore === true && layoutOpener && layoutOpener.isConnected ? layoutOpener : null;
   layoutMenu.classList.remove('on'); layoutMenu.textContent = '';
   if(layoutMenuNeed){ layoutMenuNeed = 0; dropDone(); }
+  if(back) back.focus({preventScroll: true});
 }
 function openLayoutMenu(kind, x, y){
+  layoutOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   closeAllDrops('layout');
   const id = curChromeLang === 'id';
   const side = state.tabLayout === 'side';
@@ -3376,7 +3462,7 @@ layoutMenu.addEventListener('keydown', e => {
   if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); return; }
 });
 document.addEventListener('mousedown', e => { if(layoutMenu.classList.contains('on') && !layoutMenu.contains(e.target)) closeLayoutMenu(); });
-document.addEventListener('keydown', e => { if(e.key === 'Escape' && layoutMenu.classList.contains('on')){ e.preventDefault(); closeLayoutMenu(); } });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && layoutMenu.classList.contains('on')){ e.preventDefault(); closeLayoutMenu(true); } });
 window.addEventListener('blur', closeLayoutMenu);
 // Right click on the address bar (but not in its text field, which keeps the edit menu).
 $('#addr').addEventListener('contextmenu', e => {
