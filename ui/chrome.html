@@ -342,7 +342,9 @@ body.find #find{display:flex}
 #palIn::selection{background:var(--accent-primary);color:var(--surface)}
 #pal .pal-k{color:var(--text-muted);font-size:11px;border:1px solid rgba(138,111,192,.45);padding:2px 6px;flex:none}
 #palList{max-height:360px;overflow-y:auto;padding:4px 0}
-.pi{display:flex;align-items:center;gap:10px;padding:7px 12px;cursor:pointer;border-left:2px solid transparent}
+.pal-grp{display:flex;align-items:center;height:22px;padding:0 12px;margin-top:4px;font-size:10px;font-weight:bold;letter-spacing:.9px;text-transform:uppercase;color:var(--text-muted);border-left:2px solid transparent;pointer-events:none;user-select:none}
+.pal-grp:first-child{margin-top:0}
+.pi{display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;border-left:2px solid transparent}
 .pi:hover,.pi.sel{background:rgba(var(--accent-secondary-rgb,0,229,255),.14);border-left-color:var(--accent-secondary)}
 .pi .pk{flex:none;min-width:34px;text-align:center;font-size:11px;font-weight:bold;padding:2px 5px;border:1px solid var(--text-muted);color:var(--text-muted)}
 .pi .pk.k-tab{border-color:var(--accent-secondary);color:var(--accent-secondary)}
@@ -352,10 +354,15 @@ body.find #find{display:flex}
 .pi .pm{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .pi .pt{color:var(--text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pi.sel .pt{color:var(--accent-secondary)}
+.pi.sleep .pt{opacity:.6}
+.pi.sleep .pt::before{content:'☾ ';opacity:.85}
+.pi.sleep .ps{opacity:.7}
 .pi .ps{color:var(--text-muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pi .pc{flex:none;font-size:10px;color:var(--accent-secondary);border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.4);padding:1px 5px}
 .pi .pr{flex:none;color:var(--text-muted);font-size:11px;border:1px solid rgba(138,111,192,.35);padding:1px 6px}
 .pi .pr.on{border-color:var(--success);color:var(--success)}
 .pal-empty{padding:16px 12px;text-align:center;color:var(--text-muted);font-size:12px}
+.pal-hint{padding:5px 12px 6px;color:var(--text-muted);font-size:11px;border-bottom:1px solid rgba(138,111,192,.18)}
 .pal-ft{display:flex;gap:14px;padding:6px 12px;border-top:1px solid rgba(138,111,192,.25);color:var(--text-muted);font-size:11px;background:var(--surface)}
 
 /* built-in proxy / tunnel switcher (Opera GX style) */
@@ -2513,6 +2520,83 @@ function layoutPal(){
   }
 }
 
+const PAL_RECENT_KEY = 'nn_pal_recent';
+function palRecent(){
+  try{
+    const v = JSON.parse(localStorage.getItem(PAL_RECENT_KEY) || '[]');
+    return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 5) : [];
+  }catch(e){ return []; }
+}
+function palRemember(item){
+  if(!item || item.kind !== 'CMD' || !item.title) return;
+  try{
+    const list = palRecent().filter(t => t !== item.title);
+    list.unshift(item.title);
+    localStorage.setItem(PAL_RECENT_KEY, JSON.stringify(list.slice(0, 5)));
+  }catch(e){}
+}
+function palPrependRecent(out){
+  const recent = palRecent();
+  if(!recent.length) return null;
+  const byTitle = new Map();
+  for(const c of buildPalCommands(palData)) byTitle.set(c.title, c);
+  const used = new Set();
+  for(const title of recent){
+    const c = byTitle.get(title);
+    if(!c || used.has(title)) continue;
+    used.add(title);
+    out.push({ kind:'CMD', cls:'cmd', title: c.title, sub: c.sub, badge: c.badge, badgeOn: c.badgeOn, run: c.run, recent: true });
+  }
+  return used.size ? used : null;
+}
+function palMakeHint(){
+  const h = document.createElement('div');
+  h.className = 'pal-hint';
+  h.textContent = (curChromeLang === 'id')
+    ? 'Ketik untuk mencari \u00b7 > perintah \u00b7 @ tab'
+    : 'Type to search \u00b7 > commands \u00b7 @ tabs';
+  return h;
+}
+
+// The heading a row sits under; a heading is shown whenever it changes from the row before. Headings are not items.
+const PAL_GROUPS = {
+  RECENT: ['Recent', 'Terbaru'],
+  TAB: ['Open tabs', 'Tab terbuka'],
+  WS:  ['Workspaces', 'Workspace'],
+  CMD: ['Commands', 'Perintah'],
+  DL:  ['Downloads', 'Unduhan'],
+  BM:  ['Bookmarks', 'Markah'],
+  HIS: ['History', 'Riwayat'],
+  WEB: ['Search', 'Pencarian'],
+};
+function groupOf(it){
+  const pair = PAL_GROUPS[it && it.recent ? 'RECENT' : it && it.kind];
+  return pair ? (curChromeLang === 'id' ? pair[1] : pair[0]) : '';
+}
+
+function palTabRows(tabs){
+  const byUrl = new Map();
+  for(const t of tabs){
+    const key = t.url || '';
+    let g = byUrl.get(key);
+    if(!g){ g = { tab: t, count: 0 }; byUrl.set(key, g); }
+    else if(t.active && !g.tab.active){ g.tab = t; }
+    g.count++;
+  }
+  return Array.from(byUrl.values());
+}
+
+function palTabBadges(t){
+  const out = [];
+  if(t.active) out.push({ text:'ACTIVE', on:true });
+  if(t.split) out.push({ text:'SPLIT ' + t.split, on:true });
+  if(t.pinned) out.push({ text:'PIN', on:false });
+  if(t.muted) out.push({ text:'MUTED', on:false });
+  else if(t.audible) out.push({ text:'AUDIO', on:false });
+  if(t.wsName && t.wsId !== state.activeWs) out.push({ text:t.wsName, on:false });
+  return out.slice(0, 2);
+}
+
 function renderPal(){
   if(!palOpen) return;
   const raw = palIn.value.trim();
@@ -2520,24 +2604,17 @@ function renderPal(){
   const tabOnly = !cmdOnly && raw.startsWith('@');
   const q = ((cmdOnly || tabOnly) ? raw.slice(1) : raw).trim().toLowerCase();
   const out = [];
+  const recentUsed = !raw ? palPrependRecent(out) : null;
 
   if(!cmdOnly){
-    const tabs = palData.tabs || [];
     const tabMatches = [];
-    for(const t of tabs){
+    for(const { tab: t, count } of palTabRows(palData.tabs || [])){
       const sc = palScore(q, (t.title || '') + ' ' + (t.url || '') + ' ' + (t.wsName || ''));
       if(!sc) continue;
-      const flags = [];
-      if(t.wsName) flags.push(t.wsName);
-      if(t.split) flags.push('SPLIT ' + t.split);
-      if(t.pinned) flags.push('PIN');
-      if(t.discarded) flags.push('SLEEP');
-      if(t.muted) flags.push('MUTED');
-      else if(t.audible) flags.push('AUDIO');
       tabMatches.push({
         score: sc + (t.active ? 0.5 : 0),
         kind:'TAB', cls:'tab', title: t.title || 'New tab', sub: shownUrl(t.url) || 'neonnet://newtab',
-        badge: t.active ? 'ACTIVE' : flags.join(' · '), badgeOn: t.active || !!t.split,
+        count, sleep: !!t.discarded, badges: palTabBadges(t),
         run: () => send('select', t.id)
       });
     }
@@ -2560,6 +2637,7 @@ function renderPal(){
   if(!tabOnly){
     const cmdMatches = [];
     for(const c of buildPalCommands(palData)){
+      if(recentUsed && recentUsed.has(c.title)) continue;
       const scAll = palScore(q, c.title + ' ' + c.sub + ' ' + (c.aliases || ''));
       if(!scAll) continue;
       const scTitle = q ? palScore(q, c.title) * 1.2 : 1;
@@ -2601,20 +2679,39 @@ function renderPal(){
   palItems = out;
   if(palSel >= palItems.length) palSel = Math.max(0, palItems.length - 1);
   palList.textContent = '';
+  if(!raw) palList.appendChild(palMakeHint());
   if(!palItems.length){
     const em = document.createElement('div'); em.className = 'pal-empty'; em.textContent = 'No matching tabs or commands';
     palList.appendChild(em);
   } else {
+    let lastGrp = null;
     palItems.forEach((it, i) => {
+      const grp = groupOf(it);
+      if(grp && grp !== lastGrp){
+        lastGrp = grp;
+        const hd = document.createElement('div');
+        hd.className = 'pal-grp';
+        hd.textContent = grp;
+        palList.appendChild(hd);
+      }
       const row = document.createElement('div');
-      row.className = 'pi' + (i === palSel ? ' sel' : '');
+      row.className = 'pi' + (i === palSel ? ' sel' : '') + (it.sleep ? ' sleep' : '');
       const pk = document.createElement('span'); pk.className = 'pk k-' + it.cls; pk.textContent = it.kind;
       const pm = document.createElement('div'); pm.className = 'pm';
       const pt = document.createElement('div'); pt.className = 'pt'; pt.textContent = it.title;
       const ps = document.createElement('div'); ps.className = 'ps'; ps.textContent = it.sub || '';
       pm.append(pt, ps);
       row.append(pk, pm);
-      if(it.badge){
+      if(it.count > 1){
+        const pc = document.createElement('span'); pc.className = 'pc'; pc.textContent = 'x' + it.count;
+        row.appendChild(pc);
+      }
+      if(it.badges && it.badges.length){
+        for(const b of it.badges){
+          const pr = document.createElement('span'); pr.className = 'pr' + (b.on ? ' on' : ''); pr.textContent = b.text;
+          row.appendChild(pr);
+        }
+      } else if(it.badge){
         const pr = document.createElement('span'); pr.className = 'pr' + (it.badgeOn ? ' on' : ''); pr.textContent = it.badge;
         row.appendChild(pr);
       }
@@ -2623,8 +2720,9 @@ function renderPal(){
     });
   }
   layoutPal();
-  const selEl = palList.children[palSel];
-  if(selEl && selEl.scrollIntoView) selEl.scrollIntoView({block:'nearest'});
+  const selEl = palList.querySelectorAll('.pi')[palSel];
+  if(palSel === 0) palList.scrollTop = 0;   // keeps the first heading in view
+  else if(selEl && selEl.scrollIntoView) selEl.scrollIntoView({block:'nearest'});
 }
 
 function closePal(focusPg){
@@ -2641,6 +2739,7 @@ function closePal(focusPg){
 function execPal(i){
   const it = palItems[i];
   if(!it) return;
+  palRemember(it);
   closePal(false);
   it.run();
 }
