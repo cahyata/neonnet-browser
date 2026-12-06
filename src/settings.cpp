@@ -256,6 +256,23 @@ void AppendJson(std::string& json) {
     }
 }
 
+// The same walk over the table, but of its defaults: a flag as true/false, a number as a number, a
+// text quoted. The page compares a value with its default by name, so the names must be the ones
+// AppendJson() writes.
+void AppendDefaultsJson(std::string& json) {
+    json += "\"defaults\":{";
+    bool first = true;
+    for (const Row& r : ROWS) {
+        if (!first) json += ',';
+        first = false;
+        json += JsonUtf8(r.page) + ":";
+        if (r.kind == Kind::Flag) json += r.number ? "true" : "false";
+        else if (r.kind == Kind::Number) json += std::to_string(r.number);
+        else json += JsonUtf8(r.text);
+    }
+    json += "}";
+}
+
 bool Find(const std::wstring& pageName, Id& id) {
     for (const Row& r : ROWS) if (pageName == r.page) { id = r.id; return true; }
     return false;

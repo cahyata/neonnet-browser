@@ -2163,6 +2163,24 @@ function scheduleTabTip(el){
   }, 260);
 }
 
+// The tooltip every title turns into (tip.js) opens below the strip, so the window grows to hold it,
+// the way it does for the tab card. While a panel is open the window is already tall: the tip stays inside it.
+let btnTipNeed = 0;
+const anyPanelOpen = () => zoomOpen || dlOpen || extOpen || tabListOpen || shieldOpen || palOpen || siteOpen || vpnOpen;
+window.nnTipHooks = {
+  shown(left, right, bottom){
+    hideTabTip();
+    if(anyPanelOpen()) return;
+    btnTipNeed = Math.ceil(bottom) + 6;
+    syncDrop(btnTipNeed, Math.floor(left), Math.ceil(right));
+  },
+  hidden(){
+    if(!btnTipNeed) return;
+    btnTipNeed = 0;
+    if(!anyPanelOpen()) syncDrop(0);
+  }
+};
+
 function closeTabList(){
   if(!tabListOpen) return;
   tabListOpen = false; tabListBtn.classList.remove('on');

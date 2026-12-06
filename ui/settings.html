@@ -173,6 +173,18 @@ button{cursor:pointer;border:0}
 .tog.on{border-color:var(--success);color:var(--success);box-shadow:0 0 10px rgba(53,255,160,.16)}
 .tog:hover:not(:disabled){background:var(--accent-secondary);color:var(--surface);border-color:var(--accent-secondary)}
 .tog:disabled{opacity:.4;cursor:default}
+/* An option's reset: a small circular arrow after the label, there only while the value is not the
+   default. A hidden one keeps its space, so the label never moves when it appears or goes. */
+.reset{
+  width:18px;height:18px;padding:0;margin-left:8px;
+  border:0;background:none;color:var(--text-muted);
+  display:inline-flex;align-items:center;justify-content:center;
+  vertical-align:middle;cursor:pointer;
+}
+.reset svg{width:12px;height:12px;display:block}
+.reset:hover{color:var(--accent-secondary)}
+.reset:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-secondary)}
+.reset.off{visibility:hidden}
 .chip-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 8px;background:var(--surface-inset);border:1px solid rgba(var(--accent-secondary-rgb,0,229,255),.4);color:var(--text);font-size:11px}
 .chip .ctag{color:var(--accent-primary);font-weight:bold;font-size:11px}
@@ -753,6 +765,8 @@ pageLanguage({
   '> SYSTEM CONFIG // CHANGES APPLY AT ONCE': '> KONFIGURASI SISTEM // PERUBAHAN LANGSUNG BERLAKU',
   'No matching settings for "': 'Tidak ada pengaturan yang cocok dengan "',
   '". Clear the search bar to see all options.': '". Kosongkan kotak cari untuk melihat semua pilihan.',
+  // the reset button every option has (drawn by renderResets)
+  'Reset to default': 'Kembalikan ke bawaan',
   'SEARCH': 'PENCARIAN', '01 // ADDRESS BAR': '01 // BILAH ALAMAT',
   'START': 'MULAI', '02 // STARTUP & TABS': '02 // AWAL & TAB',
   'PRIVACY': 'PRIVASI',
@@ -1066,6 +1080,38 @@ function fillSettings(cfg){
   }
 }
 
+// One reset button per option, right after its label, shown only while the value differs from its
+// default (cfg.defaults, written by settings::AppendDefaultsJson). It has no text, so the search
+// filter's textContent test never counts it, and a hidden one keeps its space, so nothing moves.
+function renderResets(cfg){
+  const defaults = cfg.defaults || {}, targets = [];
+  for(const el of document.querySelectorAll('[data-setting]')) targets.push([el, el.dataset.setting]);
+  // These save themselves, not through the binder, so a reset calls the same set() their handler does.
+  targets.push([$('#home'), 'home'], [$('#lang'), 'lang'], [$('#lightMode'), 'lightMode']);
+  for(const [el, key] of targets){
+    const def = defaults[key];
+    const row = el && el.closest('.row'), lab = row && row.querySelector('.lab > b');
+    if(!lab || def === undefined) continue;   // no default sent for this one: nothing to go back to
+    let btn = lab.querySelector('.reset');
+    if(!btn){
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'reset';
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+      // A flag travels as '1'/'0', as the toggle and select binder sends it; the language and the theme
+      // then go through the app as they do from their own onchange, redrawing the page in the new one.
+      btn.onclick = async () => {
+        if(await set(key, typeof def === 'boolean' ? (def ? '1' : '0') : String(def))) load();
+      };
+      lab.appendChild(btn);
+    }
+    const words = tr('Reset to default');   // written here, so a change of language reaches it
+    btn.title = words; btn.setAttribute('aria-label', words);
+    const same = String(cfg[key]) === String(def);
+    btn.classList.toggle('off', same);
+    btn.disabled = same; btn.tabIndex = same ? -1 : 0;
+  }
+}
+
 async function load(){
   try { cfg = await (await fetch('/api/settings', {cache:'no-store'})).json(); } catch(e){ return; }
   fillSettings(cfg);
@@ -1174,6 +1220,7 @@ async function load(){
   renderTheme(cfg);
   await loadProxy();
   await loadKeybindings();
+  renderResets(cfg);
   if(filterInput.value.trim()) applyFilter();
 }
 
