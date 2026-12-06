@@ -26,9 +26,14 @@ html.light body::after{background:repeating-linear-gradient(0deg,transparent 0 2
 .addr button.show{display:block}
 .addr button:hover{color:var(--accent-primary)}
 .hud-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.hud-link{height:30px;padding:0 10px;border:1px solid var(--text-muted);color:var(--text-muted);font:bold 11px "Cascadia Mono","Consolas",monospace;letter-spacing:1px;display:inline-flex;align-items:center;text-decoration:none}
+.hud-link{height:32px;padding:0 10px;border:1px solid var(--text-muted);color:var(--text-muted);font:bold 11px "Cascadia Mono","Consolas",monospace;letter-spacing:1px;display:inline-flex;align-items:center;text-decoration:none}
 .hud-link:hover{border-color:var(--accent-secondary);color:var(--surface);background:var(--accent-secondary);text-decoration:none}
-.hud-link.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:rgba(0,229,255,.1)}
+.hud-link.on{border-color:var(--accent-secondary);color:var(--accent-secondary);background:color-mix(in srgb,var(--accent-secondary) 10%,transparent)}
 .skip{position:absolute;left:12px;top:-60px;z-index:100;padding:8px 14px;background:var(--accent-secondary);color:var(--surface);font-weight:bold;text-decoration:none}
 .skip:focus{top:8px}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* The app's own reduced motion setting adds the same rule at run time (ThemeRuleCss() in main.cpp); this one follows the system */
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}}
+/* A control that shows only on hover or focus is always there where there is no hover (touch) */
+@media (hover:none){.reveal{opacity:1!important}}
+.reveal:focus-within,.reveal:focus-visible{opacity:1}
