@@ -83,6 +83,7 @@
 #include "straywin.h"
 #include "settingspage.h"
 #include "dock.h"
+#include "dockicons.h"
 #include "tabs.h"
 #include "toolbarcmd.h"
 #include "uipages.h"
@@ -5380,46 +5381,10 @@ static void WaBtnRectsLocal(const RECT& h, RECT out[2]) {
     out[0] = { r - S(38), top, r, btm };                       // RLD
 }
 
-static void DrawDockLogo(HDC mem, int idx, const RECT& r, COLORREF col) {
-    int cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-    HPEN p = CreatePen(PS_SOLID, std::max(1, S(1)), col);
-    HGDIOBJ op = SelectObject(mem, p);
-    HGDIOBJ ob = SelectObject(mem, GetStockObject(NULL_BRUSH));
-    if (idx == 0) {
-        // WhatsApp: speech bubble + handset curve
-        int rad = S(6);
-        Ellipse(mem, cx - rad, cy - rad, cx + rad + 1, cy + rad + 1);
-        POINT tail[3] = { { cx - S(5), cy + S(3) }, { cx - S(6), cy + S(6) }, { cx - S(2), cy + S(5) } };
-        Polyline(mem, tail, 3);
-        POINT hs[3] = { { cx - S(2), cy - S(2) }, { cx - S(1), cy + S(1) }, { cx + S(2), cy + S(2) } };
-        Polyline(mem, hs, 3);
-    } else if (idx == 1) {
-        // Instagram: rounded camera + lens + viewfinder dot
-        int d = S(6);
-        RoundRect(mem, cx - d, cy - d, cx + d + 1, cy + d + 1, S(4), S(4));
-        int lr = S(3);
-        Ellipse(mem, cx - lr, cy - lr, cx + lr + 1, cy + lr + 1);
-        HBRUSH db = CreateSolidBrush(col);
-        RECT dot{ cx + S(3), cy - S(4), cx + S(5), cy - S(2) };
-        FillRect(mem, &dot, db);
-        DeleteObject(db);
-    } else {
-        // Discord: visor + two eyes
-        RoundRect(mem, cx - S(6), cy - S(4), cx + S(7), cy + S(4), S(4), S(4));
-        POINT lEar[2] = { { cx - S(5), cy + S(3) }, { cx - S(6), cy + S(5) } };
-        POINT rEar[2] = { { cx + S(5), cy + S(3) }, { cx + S(6), cy + S(5) } };
-        Polyline(mem, lEar, 2);
-        Polyline(mem, rEar, 2);
-        HBRUSH eb = CreateSolidBrush(col);
-        RECT e1{ cx - S(3), cy - S(1), cx - S(1), cy + S(2) };
-        RECT e2{ cx + S(2), cy - S(1), cx + S(4), cy + S(2) };
-        FillRect(mem, &e1, eb);
-        FillRect(mem, &e2, eb);
-        DeleteObject(eb);
-    }
-    SelectObject(mem, ob);
-    SelectObject(mem, op);
-    DeleteObject(p);
+// `a` mixed with `b`: t = 0 is all `a`, t = 100 all `b`.
+static COLORREF MixCol(COLORREF a, COLORREF b, int t) {
+    auto ch = [&](int x, int y) { return (x * (100 - t) + y * t) / 100; };
+    return RGB(ch(GetRValue(a), GetRValue(b)), ch(GetGValue(a), GetGValue(b)), ch(GetBValue(a), GetBValue(b)));
 }
 
 static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -5430,7 +5395,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         HDC mem = CreateCompatibleDC(hdc);
         HBITMAP bmp = CreateCompatibleBitmap(hdc, std::max(1L, h.right), std::max(1L, h.bottom));
         HGDIOBJ ob = SelectObject(mem, bmp);
-        HBRUSH hb = CreateSolidBrush(RGB(10, 4, 32));
+        HBRUSH hb = CreateSolidBrush(BgCol());
         FillRect(mem, &h, hb);
         DeleteObject(hb);
         HPEN wpPen = CreatePen(PS_SOLID, 1, Accent());
@@ -5445,11 +5410,11 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         for (int i = 0; i < 3; i++) {
             bool on = (i == g.dockState.active);
             if (on) {
-                HBRUSH ab = CreateSolidBrush(RGB(27, 11, 61));
+                HBRUSH ab = CreateSolidBrush(MixCol(BgCol(), SecondaryAccent(), 18));
                 FillRect(mem, &appR[i], ab);
                 DeleteObject(ab);
             }
-            COLORREF col = on ? SecondaryAccent() : C_MUTED;
+            COLORREF col = on ? SecondaryAccent() : MutedCol();
             HPEN bp = CreatePen(PS_SOLID, 1, col);
             HGDIOBJ obp = SelectObject(mem, bp);
             HGDIOBJ obr = SelectObject(mem, GetStockObject(NULL_BRUSH));
@@ -5457,7 +5422,7 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SelectObject(mem, obr);
             SelectObject(mem, obp);
             DeleteObject(bp);
-            DrawDockLogo(mem, i, appR[i], col);
+            dockicons::Draw(mem, i, appR[i], S(5));
             if (g.dockState.unread[i] > 0) {
                 RECT dot{ appR[i].right - S(5), appR[i].top + S(2), appR[i].right - S(2), appR[i].top + S(5) };
                 HBRUSH db = CreateSolidBrush(Accent());
@@ -5470,14 +5435,14 @@ static LRESULT CALLBACK WaHeaderProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         const wchar_t* txt[2] = { L"RLD", curMuted ? L"MUTED" : L"MUTE" };
         bool act[2] = { false, curMuted };
         for (int i = 0; i < 2; i++) {
-            HPEN bp = CreatePen(PS_SOLID, 1, act[i] ? Accent() : C_MUTED);
+            HPEN bp = CreatePen(PS_SOLID, 1, act[i] ? Accent() : MutedCol());
             HGDIOBJ obp = SelectObject(mem, bp);
             HGDIOBJ obr = SelectObject(mem, GetStockObject(NULL_BRUSH));
             Rectangle(mem, br[i].left, br[i].top, br[i].right, br[i].bottom);
             SelectObject(mem, obr);
             SelectObject(mem, obp);
             DeleteObject(bp);
-            SetTextColor(mem, act[i] ? Accent() : C_MUTED);
+            SetTextColor(mem, act[i] ? Accent() : MutedCol());
             DrawTextW(mem, txt[i], -1, &br[i], DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         BitBlt(hdc, 0, 0, h.right, h.bottom, mem, 0, 0, SRCCOPY);
@@ -5510,7 +5475,7 @@ static LRESULT CALLBACK WaGripProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_PAINT) {
         PAINTSTRUCT ps; HDC hdc = BeginPaint(hwnd, &ps);
         RECT r; GetClientRect(hwnd, &r);
-        HBRUSH bg = CreateSolidBrush(RGB(10, 4, 32));
+        HBRUSH bg = CreateSolidBrush(BgCol());
         FillRect(hdc, &r, bg);
         DeleteObject(bg);
         HPEN p = CreatePen(PS_SOLID, 1, Accent());
@@ -5678,6 +5643,8 @@ static void BroadcastThemeAccent() {
     winui::RepaintToast();
     SendState();
     std::wstring js = L"(()=>{document.documentElement.classList.toggle('light'," +
+    if (g.waHeader) InvalidateRect(g.waHeader, nullptr, FALSE);   // the dock's header and grip paint themselves
+    if (g.waGrip) InvalidateRect(g.waGrip, nullptr, FALSE);
                       std::wstring(On(Setting::LightMode) ? L"true" : L"false") +
                       L");document.documentElement.classList.toggle('hc'," +
                       std::wstring(On(Setting::HighContrast) ? L"true" : L"false") +
