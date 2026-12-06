@@ -1,7 +1,7 @@
 # Copyright (c) 2026 cahyata
 # SPDX-License-Identifier: MIT
 
-# Generates ui/tokens.css from design/tokens.json.
+# Generates ui/tokens.css and src/tokens.h from design/tokens.json.
 # Usage: powershell -ExecutionPolicy Bypass -File tools\gen_tokens.ps1
 # build.ps1 runs this first, so ui/tokens.css is always in step with design/tokens.json.
 $ErrorActionPreference = 'Stop'
@@ -38,3 +38,30 @@ foreach ($p in $t.type.families.PSObject.Properties) { [void]$o.Append("--font-$
 $out = Join-Path $root 'ui\tokens.css'
 [System.IO.File]::WriteAllText($out, $o.ToString(), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "wrote ui\tokens.css ($($t.color.tokens.Count) colours)"
+
+# The same colours for the code that paints the window itself (menus, dialogs, tab strip).
+# Only plain #rrggbb tokens; the ones with an alpha (border, shadow, scanline) stay CSS-only.
+# Values are COLORREF (0x00BBGGRR), one table per theme in the order of color.themes.
+$h = New-Object System.Text.StringBuilder
+[void]$h.Append("// NeonNet design tokens for native painting. Generated from design/tokens.json by tools/gen_tokens.ps1. Do not edit by hand.$nl#pragma once${nl}${nl}namespace tok {$nl")
+$hex = @($t.color.tokens | Where-Object { $_.value.PSObject.Properties[$themes[0].id].Value -match '^#[0-9a-fA-F]{6}$' })
+function Id($n) { $n -replace '-', '_' }
+[void]$h.Append("struct Palette {")
+foreach ($c in $hex) { [void]$h.Append(" unsigned long $(Id $c.name);") }
+[void]$h.Append(" };$nl")
+[void]$h.Append("enum Theme { Dark, Light, ContrastDark, ContrastLight };$nl")
+[void]$h.Append("static const Palette kPalette[] = {$nl")
+foreach ($th in $themes) {
+    [void]$h.Append("    {")
+    $vals = foreach ($c in $hex) {
+        $v = $c.value.PSObject.Properties[$th.id]
+        if ($null -eq $v) { $v = $c.value.PSObject.Properties[$themes[0].id] }
+        $r = $v.Value.Substring(1, 2); $g = $v.Value.Substring(3, 2); $b = $v.Value.Substring(5, 2)
+        " 0x$($b.ToUpper())$($g.ToUpper())$($r.ToUpper())"
+    }
+    [void]$h.Append(($vals -join ',') + " },$nl")
+}
+[void]$h.Append("};$nl} // namespace tok$nl")
+$hout = Join-Path $root 'src/tokens.h'
+[System.IO.File]::WriteAllText($hout, $h.ToString(), (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "wrote src/tokens.h ($($hex.Count) colours)"

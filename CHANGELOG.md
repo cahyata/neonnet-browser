@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - A tab now shows the site's icon where it used to show its number (01, 02, ...). Until the icon has loaded, or when a site has none, a small globe stands in; NeonNet's own pages (the new tab page, Settings and so on) show a pink square with an N.
 - **Drag a tab out of the strip**: past the strip's edge a tab now becomes a floating card that follows the pointer over the page, with its title in the theme's colours, and the tab itself stays in the strip, dimmed, as a placeholder where it came from. Coming back to the strip returns it to the reorder drag, so it never flickers at the edge. The card is drawn by a window of its own above the page, because a page's own window would cover it.
 
+### Changed
+- The colours of the `≡` menu, dialogs, tab strip and window now come from `design/tokens.json`, like the pages. `tools/gen_tokens.ps1` also writes `src/tokens.h`. The dimmed text in these menus is a little lighter than before (`#9378c8`).
+
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.
 - The close button on a narrow tab was squeezed and its corner cut off by the tab's slanted edge.

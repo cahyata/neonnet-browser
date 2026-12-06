@@ -75,6 +75,7 @@
 #include "secrets.h"
 #include "presets.h"
 #include "settings.h"
+#include "tokens.h"
 #include "sites.h"
 #include "webrules.h"
 #include "commands.h"
@@ -126,13 +127,15 @@
 static const int BORDER_DIP = 5;
 static const int CUT_DIP = 16;
 
-static const COLORREF C_BG = RGB(0x12, 0x06, 0x2c);
-static const COLORREF C_PINK = RGB(0xff, 0x2e, 0x97);
-static const COLORREF C_CYAN = RGB(0x00, 0xe5, 0xff);
-static const COLORREF C_YELLOW = RGB(0xff, 0xd6, 0x00);
-static const COLORREF C_MUTED = RGB(0x8a, 0x6f, 0xc0);
-static const COLORREF C_GREEN = RGB(0x35, 0xff, 0xa0);   // accent of an incognito window
-static const cef_color_t CEF_BG = 0xFF12062C;
+// Colours come from design/tokens.json (generated into tokens.h), the same source as ui/tokens.css.
+static const COLORREF C_BG = tok::kPalette[tok::Dark].surface;
+static const COLORREF C_PINK = tok::kPalette[tok::Dark].accent_primary;
+static const COLORREF C_CYAN = tok::kPalette[tok::Dark].accent_secondary;
+static const COLORREF C_YELLOW = tok::kPalette[tok::Dark].highlight;
+static const COLORREF C_MUTED = tok::kPalette[tok::Dark].text_muted;
+static const COLORREF C_GREEN = tok::kPalette[tok::Dark].success;   // accent of an incognito window
+// COLORREF is 0x00BBGGRR, Chromium's colour is 0xAARRGGBB.
+static cef_color_t ToCef(COLORREF c) { return 0xFF000000u | (GetRValue(c) << 16) | (GetGValue(c) << 8) | GetBValue(c); }
 
 static const wchar_t* UI_HOST = requests::PAGES_ADDRESS;
 static const wchar_t* NEWTAB = L"https://neonnet.ui/newtab.html";
@@ -379,50 +382,30 @@ static std::wstring HexOfCol(COLORREF c) {
     swprintf_s(buf, L"#%02x%02x%02x", GetRValue(c), GetGValue(c), GetBValue(c));
     return buf;
 }
-static COLORREF BgCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0xff, 0xff, 0xff) : RGB(0x00, 0x00, 0x00);
-    return On(Setting::LightMode) ? RGB(0xf4, 0xf2, 0xfa) : C_BG;
+// The palette of the theme in use: dark or light, each with a high-contrast variant.
+static const tok::Palette& Pal() {
+    bool light = On(Setting::LightMode);
+    if (On(Setting::HighContrast)) return tok::kPalette[light ? tok::ContrastLight : tok::ContrastDark];
+    return tok::kPalette[light ? tok::Light : tok::Dark];
 }
-static cef_color_t CefBgCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? 0xFFFFFFFF : 0xFF000000;
-    return On(Setting::LightMode) ? 0xFFF4F2FA : CEF_BG;
-}
-static COLORREF MenuBgCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0xff, 0xff, 0xff) : RGB(0x00, 0x00, 0x00);
-    return On(Setting::LightMode) ? RGB(0xff, 0xff, 0xff) : RGB(0x0a, 0x04, 0x20);
-}
-static COLORREF TextCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x00, 0x00, 0x00) : RGB(0xff, 0xff, 0xff);
-    return On(Setting::LightMode) ? RGB(0x1a, 0x10, 0x33) : RGB(0xe8, 0xd8, 0xff);
-}
-static COLORREF MutedCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x1a, 0x1a, 0x1a) : RGB(0xe0, 0xe0, 0xff);
-    return On(Setting::LightMode) ? RGB(0x63, 0x55, 0x8a) : C_MUTED;
-}
-static COLORREF DimCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x40, 0x40, 0x40) : RGB(0xb8, 0xb8, 0xd8);
-    return On(Setting::LightMode) ? RGB(0xa8, 0x9c, 0xc8) : RGB(0x4d, 0x3a, 0x73);
-}
-static COLORREF YellowCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x7a, 0x38, 0x00) : RGB(0xff, 0xff, 0x00);
-    return On(Setting::LightMode) ? RGB(0x92, 0x40, 0x0e) : C_YELLOW;
-}
-static COLORREF GreenCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x00, 0x66, 0x22) : RGB(0x00, 0xff, 0xaa);
-    return On(Setting::LightMode) ? RGB(0x04, 0x6c, 0x4e) : C_GREEN;
-}
-static COLORREF SepCol() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x00, 0x00, 0x00) : RGB(0xff, 0xff, 0xff);
-    return On(Setting::LightMode) ? RGB(0xd4, 0xcb, 0xe8) : RGB(0x3a, 0x1a, 0x5e);
-}
+static COLORREF BgCol() { return Pal().surface; }
+static cef_color_t CefBgCol() { return ToCef(Pal().surface); }
+static COLORREF MenuBgCol() { return Pal().surface_inset; }
+static COLORREF TextCol() { return Pal().text; }
+static COLORREF MutedCol() { return Pal().text_muted; }
+static COLORREF DimCol() { return Pal().text_disabled; }
+static COLORREF YellowCol() { return Pal().highlight; }
+static COLORREF GreenCol() { return Pal().success; }
+static COLORREF SepCol() { return Pal().divider; }
+// The user can pick the two accents; they are darkened in the light theme so text stays readable.
 static COLORREF Accent() {
     if (g.incognito) return GreenCol();
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x00, 0x00, 0xcc) : RGB(0xff, 0xff, 0x00);
+    if (On(Setting::HighContrast)) return Pal().accent_primary;
     COLORREF c = (COLORREF)g_accentCol.load();
     return On(Setting::LightMode) ? DarkenForLight(c) : c;
 }
 static COLORREF SecondaryAccent() {
-    if (On(Setting::HighContrast)) return On(Setting::LightMode) ? RGB(0x00, 0x44, 0x88) : RGB(0x00, 0xff, 0xff);
+    if (On(Setting::HighContrast)) return Pal().accent_secondary;
     COLORREF c = (COLORREF)g_cyanCol.load();
     return On(Setting::LightMode) ? DarkenForLight(c) : c;
 }
