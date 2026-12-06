@@ -49,8 +49,13 @@ bool List::Parse(const std::string& text) {
 
 std::string List::Serialize() const {
     std::string data;
+    data.reserve(items_.size() * 160);   // a typical line; saves the regrowth of a 3 MB string
     for (const Entry& e : items_) {
-        data += std::to_string(e.time) + '\t' + listtext::Esc(e.url) + '\t' + listtext::Esc(e.title);
+        data += std::to_string(e.time);
+        data += '\t';
+        data += listtext::Esc(e.url);
+        data += '\t';
+        data += listtext::Esc(e.title);
         data += '\n';
     }
     return data;

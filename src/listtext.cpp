@@ -46,8 +46,11 @@ std::wstring TrimW(std::wstring s) {
 }
 
 std::string Esc(const std::wstring& w) {
+    std::string u = Utf8(w);
+    if (u.find_first_of("\\\t\n\r") == std::string::npos) return u;   // the usual case: nothing to escape
     std::string o;
-    for (char c : Utf8(w)) {
+    o.reserve(u.size() + 8);
+    for (char c : u) {
         switch (c) {
         case '\\': o += "\\\\"; break;
         case '\t': o += "\\t"; break;
