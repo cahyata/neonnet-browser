@@ -381,11 +381,11 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row">
         <div class="lab"><b>Site icons on tabs</b><span>Shows each site's own icon in its tab. The icon is fetched from the site, as the page itself would.</span></div>
-        <button class="tog" id="favicons">ON</button>
+        <button class="tog" id="favicons" data-setting="favicons">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Continue where you left off</b><span id="restoreHint"></span></div>
-        <button class="tog" id="restoreSession">OFF</button>
+        <button class="tog" id="restoreSession" data-setting="restoreSession">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Show Quick Start Tips on New Tab</b><span>Displays a dismissible quick-reference card on New Tab for DOCK, Shield, Reader Mode, Split View, Workspaces, and Command Palette.</span></div>
@@ -419,7 +419,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2 id="passwords">PASSWORDS <span class="tag">04 // CREDENTIALS &amp; PERMISSIONS</span></h2>
       <div class="row">
         <div class="lab"><b>Offer to save passwords</b><span id="pwHint"></span></div>
-        <button class="tog" id="savePasswords">ON</button>
+        <button class="tog" id="savePasswords" data-setting="savePasswords">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Saved passwords</b><span>Locked with your Windows account. You can delete them, but not read them.</span></div>
@@ -443,23 +443,23 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2 class="subhead">SECURITY</h2>
       <div class="row">
         <div class="lab"><b>HTTPS-only mode</b><span>Opens every http:// address over https:// instead. If the site has no secure version, NeonNet asks before using plain http. Addresses on this computer or the local network are left alone.</span></div>
-        <button class="tog" id="httpsOnly">OFF</button>
+        <button class="tog" id="httpsOnly" data-setting="httpsOnly">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Block ads (including YouTube)</b><span id="adHint"></span></div>
-        <button class="tog" id="blockAds">ON</button>
+        <button class="tog" id="blockAds" data-setting="blockAds">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Block trackers</b><span>Cancels analytics, telemetry, and tracking scripts across all websites.</span></div>
-        <button class="tog" id="blockTrackers">ON</button>
+        <button class="tog" id="blockTrackers" data-setting="blockTrackers">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Strip tracking parameters from URLs</b><span id="stripHint">Automatically removes tracking query parameters (utm_*, fbclid, gclid, igshid, etc.) during navigation and when using "Copy clean link".</span></div>
-        <button class="tog" id="stripTracking">ON</button>
+        <button class="tog" id="stripTracking" data-setting="stripTracking">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Block third-party cookies</b><span>Blocks cross-site tracking cookies via Chromium cookie controls while keeping first-party site logins working.</span></div>
-        <button class="tog" id="block3pCookies">OFF</button>
+        <button class="tog" id="block3pCookies" data-setting="block3pCookies">OFF</button>
       </div>
       <div class="row stack">
         <div class="lab"><b>Third-party cookie site exceptions</b><span>Sites allowed to use third-party cookies (e.g. embedded SSO or payment frames).</span></div>
@@ -471,7 +471,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row">
         <div class="lab"><b>Strict cross-site Referrer</b><span>Trims cross-site Referer headers to the origin only (e.g. https://source.com/) so full paths and query strings are never leaked.</span></div>
-        <button class="tog" id="strictReferrer">OFF</button>
+        <button class="tog" id="strictReferrer" data-setting="strictReferrer">OFF</button>
       </div>
       <div class="row stack">
         <div class="lab"><b>Ad &amp; tracker site exceptions</b><span>Sites where you turned off Ad Blocker or Tracker Blocker from the Shield popup.</span></div>
@@ -479,7 +479,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row" id="doh">
         <div class="lab"><b>DNS-over-HTTPS (DoH)</b><span id="dohModeHint">Encrypts domain name lookups over HTTPS instead of sending plain DNS queries to your ISP or local network.</span></div>
-        <select id="dohMode">
+        <select id="dohMode" data-setting="dohMode">
           <option value="automatic">AUTOMATIC (OS / UPGRADE)</option>
           <option value="secure">SECURE (ALWAYS DOH)</option>
           <option value="off">OFF (SYSTEM DNS)</option>
@@ -487,7 +487,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row" id="dohProvRow">
         <div class="lab"><b>DoH provider</b><span id="dohProvHint">Used when DNS-over-HTTPS is set to Secure.</span></div>
-        <select id="dohProvider"></select>
+        <select id="dohProvider" data-setting="dohProvider" data-fill="manual"></select>
       </div>
       <div class="row" id="dohCustomRow" style="display:none">
         <div class="lab"><b>Custom DoH template URL</b><span>Must start with https:// (for example, https://dns.example.com/dns-query).</span><div class="err" id="dohErr"></div></div>
@@ -538,39 +538,39 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2>SCROLLING <span class="tag">06 // INPUT &amp; DEVTOOLS</span></h2>
       <div class="row">
         <div class="lab"><b>Smooth scrolling</b><span id="smHint">Mouse wheel and keyboard (arrows, space, page up and down, home, end) scroll with an easing animation, as the Smooth Scroll extension does. A touchpad is left alone, it is smooth already.</span></div>
-        <button class="tog" id="smoothScroll">ON</button>
+        <button class="tog" id="smoothScroll" data-setting="smoothScroll">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Scroll distance</b><span>How far one step of the mouse wheel moves the page.</span></div>
-        <select id="smoothStep"><option value="70">SHORT</option><option value="120">NORMAL</option><option value="200">LONG</option></select>
+        <select id="smoothStep" data-setting="smoothStep"><option value="70">SHORT</option><option value="120">NORMAL</option><option value="200">LONG</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Smoothness</b><span>How long the scrolling animation takes.</span></div>
-        <select id="smoothTime"><option value="250">SNAPPY</option><option value="400">SMOOTH</option><option value="700">VERY SMOOTH</option></select>
+        <select id="smoothTime" data-setting="smoothTime"><option value="250">SNAPPY</option><option value="400">SMOOTH</option><option value="700">VERY SMOOTH</option></select>
       </div>
 
       <h2 class="subhead">DEVELOPER TOOLS</h2>
       <div class="row">
         <div class="lab"><b>Position of the developer tools (F12)</b><span>Docked in the NeonNet window below, right or left of the page, or in a window of their own. Applies the next time they open.</span></div>
-        <select id="devDock"><option value="0">BOTTOM</option><option value="1">RIGHT</option><option value="2">LEFT</option><option value="3">SEPARATE WINDOW</option></select>
+        <select id="devDock" data-setting="devDock"><option value="0">BOTTOM</option><option value="1">RIGHT</option><option value="2">LEFT</option><option value="3">SEPARATE WINDOW</option></select>
       </div>
 
       <h2 class="subhead">ACCESSIBILITY</h2>
       <div class="row">
         <div class="lab"><b>Screen reader / UI Automation support</b><span>Exposes the Chromium accessibility tree for screen readers (NVDA, Windows Narrator) across tabs and browser chrome.</span></div>
-        <button class="tog" id="a11yTree">OFF</button>
+        <button class="tog" id="a11yTree" data-setting="a11yTree">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Reduced Motion &amp; Comfort Mode</b><span>Disables CRT scanlines, UI animations, fade transitions, and smooth-scroll motion across NeonNet and web pages (respects Windows animation settings by default).</span></div>
-        <button class="tog" id="reducedMotion">OFF</button>
+        <button class="tog" id="reducedMotion" data-setting="reducedMotion">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>High Contrast Theme</b><span>Increases text and border contrast (&ge; 7:1), disables scanlines and shadows, and uses color-blind-safe high-visibility accents.</span></div>
-        <button class="tog" id="highContrast">OFF</button>
+        <button class="tog" id="highContrast" data-setting="highContrast">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Minimum font size (web pages)</b><span>Enforces a minimum readable text size on newly opened web pages without enlarging browser chrome.</span></div>
-        <select id="minFontSize"><option value="0">DEFAULT</option><option value="12">12 PX</option><option value="14">14 PX</option><option value="16">16 PX</option><option value="18">18 PX</option><option value="20">20 PX</option></select>
+        <select id="minFontSize" data-setting="minFontSize"><option value="0">DEFAULT</option><option value="12">12 PX</option><option value="14">14 PX</option><option value="16">16 PX</option><option value="18">18 PX</option><option value="20">20 PX</option></select>
       </div>
     </section>
 
@@ -578,40 +578,40 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2>DOWNLOADS <span class="tag">07 // FILES &amp; APPEARANCE</span></h2>
       <div class="row">
         <div class="lab"><b>Fast multi-connection downloads (IDM mode)</b><span>Accelerates HTTP/HTTPS downloads (&ge;256 KB) by splitting files into parallel byte-range connections with dynamic work-stealing. Automatically falls back to standard single-stream download when a server does not support Range requests.</span></div>
-        <button class="tog" id="fastDownload">ON</button>
+        <button class="tog" id="fastDownload" data-setting="fastDownload">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Parallel connections per download</b><span>Maximum simultaneous range streams used by the Turbo Download Engine.</span></div>
-        <select id="fastConnections"><option value="4">4 CONNECTIONS</option><option value="8">8 CONNECTIONS (DEFAULT)</option><option value="16">16 CONNECTIONS (MAX)</option></select>
+        <select id="fastConnections" data-setting="fastConnections"><option value="4">4 CONNECTIONS</option><option value="8">8 CONNECTIONS (DEFAULT)</option><option value="16">16 CONNECTIONS (MAX)</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Save inside &ldquo;NeonNet Download&rdquo; folder</b><span>Keeps all browser downloads neatly inside a dedicated <b>NeonNet Download</b> folder inside your Windows Downloads directory.</span></div>
         <div class="pair">
           <button class="btn" id="openDlFolder" type="button">OPEN FOLDER</button>
-          <button class="tog" id="dlSubfolder">ON</button>
+          <button class="tog" id="dlSubfolder" data-setting="dlSubfolder">ON</button>
         </div>
       </div>
       <div class="row">
         <div class="lab"><b>Auto-categorize into subfolders (IDM style)</b><span>Automatically sorts downloads into <b>Compressed</b>, <b>Programs</b>, <b>Video</b>, <b>Music</b>, <b>Documents</b>, <b>Images</b>, and <b>General</b> folders by file type.</span></div>
-        <button class="tog" id="dlCategories">ON</button>
+        <button class="tog" id="dlCategories" data-setting="dlCategories">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Ask where to save each file</b><span id="dlHint"></span></div>
-        <button class="tog" id="askDownload">OFF</button>
+        <button class="tog" id="askDownload" data-setting="askDownload">OFF</button>
       </div>
 
       <h2 class="subhead">LOOK</h2>
       <div class="row">
         <div class="lab"><b>Bookmarks bar</b><span>Shows your bookmarks and folders in a bar under the address bar (Ctrl+Shift+B).</span></div>
-        <button class="tog" id="bookmarksBar">ON</button>
+        <button class="tog" id="bookmarksBar" data-setting="bookmarksBar">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Network speed in the status bar</b><span>Shows download (cyan) and upload (pink) speed at the bottom left. It is the speed of the whole computer over Ethernet, Wi-Fi and mobile data together, not of NeonNet alone.</span></div>
-        <button class="tog" id="netSpeed">ON</button>
+        <button class="tog" id="netSpeed" data-setting="netSpeed">ON</button>
       </div>
       <div class="row">
         <div class="lab"><b>Force dark mode</b><span>Automatically turns light websites dark using Chromium's built-in Auto Dark Mode while keeping images and NeonNet pages unchanged.</span></div>
-        <button class="tog" id="forceDark">OFF</button>
+        <button class="tog" id="forceDark" data-setting="forceDark">OFF</button>
       </div>
       <div class="row stack">
         <div class="lab"><b>Force dark mode exceptions</b><span>Sites excluded from Force Dark Mode (toggle from the address bar DARK button or site panel).</span></div>
@@ -619,37 +619,37 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row">
         <div class="lab"><b>Scanlines</b><span>A thin CRT line effect over every page. Purely visual.</span></div>
-        <button class="tog" id="scan">ON</button>
+        <button class="tog" id="scan" data-setting="scan">ON</button>
       </div>
       <h2 class="subhead" id="toolbar">TOOLBAR</h2>
       <div class="row">
         <div class="lab"><b>Tab layout</b><span>Show the tabs across the top as before, or in a vertical strip on the left with the toolbar in the window title bar.</span></div>
-        <select id="tabLayout"><option value="top">TOP</option><option value="side">SIDE</option></select>
+        <select id="tabLayout" data-setting="tabLayout"><option value="top">TOP</option><option value="side">SIDE</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Address bar width</b><span>Stretch the address bar across the toolbar, or keep it short and centered with room to drag the window beside it.</span></div>
-        <select id="addressBarWidth"><option value="full">FULL</option><option value="short">SHORT</option></select>
+        <select id="addressBarWidth" data-setting="addressBarWidth"><option value="full">FULL</option><option value="short">SHORT</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Collapse side tab strip</b><span>Shows the side tab strip as a narrow column of site icons, 48 DIP wide, instead of the full 240 DIP.</span></div>
-        <button class="tog" id="sideTabsCollapsed">OFF</button>
+        <button class="tog" id="sideTabsCollapsed" data-setting="sideTabsCollapsed">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Auto-collapse side tab strip</b><span>Keeps the side tab strip narrow and opens it over the page while the pointer is on it. The page does not move.</span></div>
-        <button class="tog" id="sideTabsHover">OFF</button>
+        <button class="tog" id="sideTabsHover" data-setting="sideTabsHover">OFF</button>
       </div>
       <h2 class="subhead" id="reader">READER MODE DEFAULTS</h2>
       <div class="row">
         <div class="lab"><b>Default reader theme</b><span>Color palette used when opening Reader Mode (Ctrl+Alt+R).</span></div>
-        <select id="readerTheme"><option value="neon">NEON</option><option value="dark">DARK</option><option value="sepia">SEPIA</option><option value="light">LIGHT</option></select>
+        <select id="readerTheme" data-setting="readerTheme"><option value="neon">NEON</option><option value="dark">DARK</option><option value="sepia">SEPIA</option><option value="light">LIGHT</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Default reader font</b><span>Typography family for clean article reading.</span></div>
-        <select id="readerFont"><option value="sans">SANS-SERIF</option><option value="serif">SERIF</option><option value="mono">MONOSPACE</option></select>
+        <select id="readerFont" data-setting="readerFont"><option value="sans">SANS-SERIF</option><option value="serif">SERIF</option><option value="mono">MONOSPACE</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Default reader text size</b><span>Initial font size in pixels for Reader Mode.</span></div>
-        <select id="readerSize"><option value="14">14 PX</option><option value="16">16 PX</option><option value="18">18 PX</option><option value="20">20 PX</option><option value="22">22 PX</option><option value="24">24 PX</option></select>
+        <select id="readerSize" data-setting="readerSize"><option value="14">14 PX</option><option value="16">16 PX</option><option value="18">18 PX</option><option value="20">20 PX</option><option value="22">22 PX</option><option value="24">24 PX</option></select>
       </div>
       <h2 class="subhead" id="theme">LANGUAGE, THEME &amp; ACCENT</h2>
       <div class="row">
@@ -680,37 +680,37 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       <h2>PERFORMANCE &amp; BATTERY <span class="tag">08 // RESOURCES &amp; DOCK</span></h2>
       <div class="row">
         <div class="lab"><b>RAM limiter</b><span>Automatically puts the longest-unused background tabs to sleep when NeonNet exceeds this memory cap.</span></div>
-        <select id="ramLimitMB"><option value="0">OFF</option><option value="1024">1 GB</option><option value="2048">2 GB</option><option value="3072">3 GB</option><option value="4096">4 GB</option><option value="6144">6 GB</option><option value="8192">8 GB</option></select>
+        <select id="ramLimitMB" data-setting="ramLimitMB"><option value="0">OFF</option><option value="1024">1 GB</option><option value="2048">2 GB</option><option value="3072">3 GB</option><option value="4096">4 GB</option><option value="6144">6 GB</option><option value="8192">8 GB</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>CPU limiter (background tabs)</b><span>Lowers OS process priority and enables EcoQoS power throttling for background tabs.</span></div>
-        <button class="tog" id="bgLimit">OFF</button>
+        <button class="tog" id="bgLimit" data-setting="bgLimit">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Battery saver</b><span>Throttles background tabs and automatically sleeps tabs idle for more than 3 minutes.</span></div>
-        <button class="tog" id="batterySaver">OFF</button>
+        <button class="tog" id="batterySaver" data-setting="batterySaver">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Auto battery saver (&le;25%)</b><span>Automatically activates Battery Saver when running on battery at 25% or below.</span></div>
-        <button class="tog" id="batteryAuto">OFF</button>
+        <button class="tog" id="batteryAuto" data-setting="batteryAuto">OFF</button>
       </div>
       <div class="row">
         <div class="lab"><b>Network limiter</b><span>Caps download throughput via DevTools network conditions.</span></div>
-        <select id="netLimitKB"><option value="0">OFF</option><option value="256">256 KB/s</option><option value="512">512 KB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select>
+        <select id="netLimitKB" data-setting="netLimitKB"><option value="0">OFF</option><option value="256">256 KB/s</option><option value="512">512 KB/s</option><option value="1024">1 MB/s</option><option value="2048">2 MB/s</option><option value="5120">5 MB/s</option><option value="10240">10 MB/s</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Network limiter scope</b><span>Apply bandwidth cap only to background tabs or to all tabs.</span></div>
-        <select id="netLimitAll"><option value="0">BACKGROUND TABS</option><option value="1">ALL TABS</option></select>
+        <select id="netLimitAll" data-setting="netLimitAll"><option value="0">BACKGROUND TABS</option><option value="1">ALL TABS</option></select>
       </div>
 
       <h2 class="subhead">SOCIAL DOCK</h2>
       <div class="row">
         <div class="lab"><b>Default dock app</b><span>Which messenger opens by default when you click DOCK (Ctrl+Alt+W).</span></div>
-        <select id="dockDefault"><option value="0">WHATSAPP</option><option value="1">INSTAGRAM</option><option value="2">DISCORD</option></select>
+        <select id="dockDefault" data-setting="dockDefault"><option value="0">WHATSAPP</option><option value="1">INSTAGRAM</option><option value="2">DISCORD</option></select>
       </div>
       <div class="row">
         <div class="lab"><b>Dock width</b><span>Sidebar width in DIP (can also be dragged directly from the dock edge).</span></div>
-        <select id="dockWidth"><option value="360">COMPACT (360)</option><option value="420">NARROW (420)</option><option value="500">DEFAULT (500)</option><option value="600">WIDE (600)</option><option value="720">EXTRA WIDE (720)</option></select>
+        <select id="dockWidth" data-setting="dockWidth" data-fill="manual"><option value="360">COMPACT (360)</option><option value="420">NARROW (420)</option><option value="500">DEFAULT (500)</option><option value="600">WIDE (600)</option><option value="720">EXTRA WIDE (720)</option></select>
       </div>
     </section>
 
@@ -733,7 +733,7 @@ select option{background:var(--surface-inset);color:var(--accent-secondary)}
       </div>
       <div class="row">
         <div class="lab"><b>Automatic updates</b><span id="updHint"></span></div>
-        <button class="tog" id="autoUpdate">ON</button>
+        <button class="tog" id="autoUpdate" data-setting="autoUpdate">ON</button>
       </div>
 
       <h2 class="subhead">ABOUT</h2>
@@ -1060,9 +1060,19 @@ pageLanguage({
 
 function flash(){ const s = $('#saved'); s.classList.add('show'); clearTimeout(flashTimer); flashTimer = setTimeout(() => s.classList.remove('show'), 1200); }
 function setTog(id, on){ const b = $(id); b.classList.toggle('on', !!on); b.textContent = tr(on ? 'ON' : 'OFF'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+// Fills every plain control from cfg using its data-setting key. Selects marked data-fill="manual" build their own options and value.
+function fillSettings(cfg){
+  for(const el of document.querySelectorAll('.tog[data-setting]')) setTog('#' + el.id, !!cfg[el.dataset.setting]);
+  for(const el of document.querySelectorAll('select[data-setting]')){
+    if(el.dataset.fill === 'manual') continue;
+    const v = cfg[el.dataset.setting];
+    el.value = typeof v === 'boolean' ? (v ? '1' : '0') : String(v);
+  }
+}
 
 async function load(){
   try { cfg = await (await fetch('/api/settings', {cache:'no-store'})).json(); } catch(e){ return; }
+  fillSettings(cfg);
   const sel = $('#engine'); sel.innerHTML = '';
   for(const e of cfg.engines){ const o = document.createElement('option'); o.value = e.id; o.textContent = e.custom ? tr('{0} (Custom)', e.name) : e.name; sel.appendChild(o); }
   sel.value = cfg.search;
@@ -1073,48 +1083,21 @@ async function load(){
   $('#statScripts').textContent = (cfg.scriptEnabled || 0) + '/' + (cfg.scriptTotal || 0);
   $('#statBlocked').textContent = String(cfg.blocked || 0);
   $('#home').value = cfg.home || '';
-  setTog('#fastDownload', cfg.fastDownload !== false);
-  $('#fastConnections').value = String(cfg.fastConnections || 8);
   $('#fastConnections').disabled = cfg.fastDownload === false;
-  setTog('#dlSubfolder', cfg.dlSubfolder !== false);
-  setTog('#dlCategories', cfg.dlCategories !== false);
-  setTog('#askDownload', cfg.askDownload);
   const catNote = (cfg.dlCategories !== false) ? tr(' grouped by category (Compressed, Programs, Video, Music, Documents, Images, General)') : '';
   $('#dlHint').textContent = cfg.askDownload
     ? tr('A Save As dialog opens for every download (defaulting to {0}).', cfg.downloadDir + catNote)
     : tr('Files are saved straight into {0} (a number is added if the name is taken).', cfg.downloadDir + catNote);
-  setTog('#favicons', cfg.favicons);
   setTog('#showWelcome', !cfg.welcomeDismissed);
   $('#lang').value = cfg.lang || 'en';
-  setTog('#httpsOnly', cfg.httpsOnly);
-  setTog('#smoothScroll', cfg.smoothScroll);
-  setTog('#a11yTree', cfg.a11yTree);
-  setTog('#reducedMotion', cfg.reducedMotion);
-  setTog('#highContrast', cfg.highContrast);
-  $('#minFontSize').value = String(cfg.minFontSize || 0);
-  $('#smoothStep').value = String(cfg.smoothStep);
-  $('#devDock').value = String(cfg.devDock);
   $('#defHint').textContent = tr(cfg.defaultBrowser ? 'NeonNet is your default browser: web links and .html files from other programs open here.'
     : "Windows decides this, not NeonNet: the button adds NeonNet to the list and opens Windows' Default apps page, where you pick it for http and https (and .html files).");
   $('#defaultBrowser').textContent = tr(cfg.defaultBrowser ? 'OPEN WINDOWS SETTINGS' : 'SET AS DEFAULT');
-  $('#smoothTime').value = String(cfg.smoothTime);
   $('#smoothStep').disabled = $('#smoothTime').disabled = !cfg.smoothScroll;
-  setTog('#netSpeed', cfg.netSpeed);
-  setTog('#bookmarksBar', cfg.bookmarksBar);
-  $('#tabLayout').value = cfg.tabLayout || 'top';
-  $('#addressBarWidth').value = cfg.addressBarWidth || 'full';
-  setTog('#sideTabsCollapsed', cfg.sideTabsCollapsed);
-  setTog('#sideTabsHover', cfg.sideTabsHover);
-  setTog('#savePasswords', cfg.savePasswords);
   $('#pwHint').textContent = cfg.incognito ? tr('Incognito windows never save or fill passwords.')
     : tr('{0} saved. After you log in, NeonNet asks whether to keep the password; saved ones are offered when you click into a login field.', cfg.passwordCount);
   $('#extHint').textContent = tr("{0} userscripts enabled ({1} installed). {2} browser extensions enabled ({3} installed). Add more from the Chrome Web Store on the Extensions page.", cfg.scriptEnabled || 0, cfg.scriptTotal || 0, cfg.extEnabled || 0, cfg.extTotal || 0)
     + (cfg.incognito ? tr(' Incognito windows run existing scripts read-only.') : '');
-  setTog('#blockAds', cfg.blockAds);
-  setTog('#blockTrackers', cfg.blockTrackers);
-  setTog('#stripTracking', cfg.stripTracking !== false);
-  setTog('#block3pCookies', !!cfg.block3pCookies);
-  setTog('#strictReferrer', !!cfg.strictReferrer);
   const cBox = $('#cookie3pExemptList'); cBox.textContent = '';
   const cEx = cfg.cookie3pExempt || [];
   if(!cEx.length){
@@ -1149,7 +1132,6 @@ async function load(){
   }
   const dSel = $('#dohProvider'); dSel.innerHTML = '';
   for(const p of (cfg.dohProviders || [])){ const o = document.createElement('option'); o.value = p.id; o.textContent = p.name; dSel.appendChild(o); }
-  $('#dohMode').value = cfg.dohMode || 'automatic';
   dSel.value = cfg.dohProvider || 'cloudflare';
   $('#dohCustom').value = cfg.dohCustom || '';
   const isSecure = $('#dohMode').value === 'secure';
@@ -1162,11 +1144,9 @@ async function load(){
     : isCustom
       ? (cfg.dohCustom ? tr('Active resolver: {0}', cfg.dohCustom) : tr('Enter a custom https:// DoH endpoint below; falls back to Automatic until saved.'))
       : tr('Active resolver: {0}', activeProv && activeProv.tmpl ? activeProv.tmpl : '');
-  setTog('#restoreSession', cfg.restoreSession);
   $('#restoreHint').textContent = tr(cfg.restoreSession
     ? 'All tabs of the last session come back at start-up. They load when you click them. Pinned tabs always come back.'
     : 'Off: NeonNet starts with the home page. Pinned tabs come back either way.');
-  setTog('#forceDark', cfg.forceDark);
   const dBox = $('#darkExemptList'); dBox.textContent = '';
   const darkEx = cfg.darkExempt || [];
   if(!darkEx.length){
@@ -1179,16 +1159,6 @@ async function load(){
       c.append(document.createTextNode(h), b); dBox.appendChild(c);
     });
   }
-  $('#readerTheme').value = cfg.readerTheme || 'neon';
-  $('#readerFont').value = cfg.readerFont || 'sans';
-  $('#readerSize').value = String(cfg.readerSize || 18);
-  $('#ramLimitMB').value = String(cfg.ramLimitMB || 0);
-  setTog('#bgLimit', cfg.bgLimit);
-  setTog('#batterySaver', cfg.batterySaver);
-  setTog('#batteryAuto', cfg.batteryAuto);
-  $('#netLimitKB').value = String(cfg.netLimitKB || 0);
-  $('#netLimitAll').value = cfg.netLimitAll ? '1' : '0';
-  $('#dockDefault').value = String(cfg.dockDefault || 0);
   const dwEl = $('#dockWidth'), dwVal = String(cfg.dockWidth || 500);
   if(![...dwEl.options].some(o => o.value === dwVal)){
     const o = document.createElement('option'); o.value = dwVal; o.dataset.custom = '1'; dwEl.appendChild(o);
@@ -1196,8 +1166,6 @@ async function load(){
   for(const o of dwEl.options) if(o.dataset.custom) o.textContent = tr('CUSTOM ({0})', o.value);
   dwEl.value = dwVal;
   $('#lightMode').value = cfg.lightMode ? '1' : '0';
-  setTog('#scan', cfg.scan);
-  setTog('#autoUpdate', cfg.autoUpdate);
   $('#autoUpdate').disabled = !cfg.installed;
   $('#updHint').textContent = tr(cfg.installed ? 'Checks GitHub once a day and installs a new version when you restart.'
     : 'Only the installed copy updates itself. This copy was started from another folder.');
@@ -1640,7 +1608,15 @@ $('#checkUpdate').onclick = async () => {
   const act = lastUpdState === 'ready' ? 'restart' : lastUpdState === 'available' ? 'download' : '1';
   if(await set('checkUpdate', act)) load();
 };
-for(const k of ['fastConnections', 'smoothStep', 'smoothTime', 'devDock', 'minFontSize', 'dohMode', 'dohProvider', 'readerTheme', 'readerFont', 'readerSize', 'ramLimitMB', 'netLimitKB', 'netLimitAll', 'dockDefault', 'dockWidth', 'tabLayout', 'addressBarWidth']) $('#' + k).onchange = async () => { await set(k, $('#' + k).value); load(); };
+// One binder for every plain control: data-setting names the key in /api/settings and set().
+for(const el of document.querySelectorAll('.tog[data-setting]')){
+  const key = el.dataset.setting;
+  el.onclick = async () => { const next = !el.classList.contains('on'); if(await set(key, next ? '1' : '0')) load(); };
+}
+for(const el of document.querySelectorAll('select[data-setting]')){
+  const key = el.dataset.setting;
+  el.onchange = async () => { await set(key, el.value); load(); };
+}
 $('#openDlFolder').onclick = () => { fetch('/api/downloads/folder?id=0', {cache:'no-store'}).catch(() => {}); };
 async function saveDohCustom(){
   const v = $('#dohCustom').value.trim();
@@ -1651,9 +1627,6 @@ async function saveDohCustom(){
 }
 $('#dohCustomSave').onclick = saveDohCustom;
 $('#dohCustom').addEventListener('keydown', e => { if(e.key === 'Enter') saveDohCustom(); });
-for(const [id, key] of [['#fastDownload','fastDownload'], ['#dlSubfolder','dlSubfolder'], ['#dlCategories','dlCategories'], ['#askDownload','askDownload'], ['#forceDark','forceDark'], ['#scan','scan'], ['#autoUpdate','autoUpdate'], ['#restoreSession','restoreSession'], ['#favicons','favicons'], ['#bookmarksBar','bookmarksBar'], ['#httpsOnly','httpsOnly'], ['#smoothScroll','smoothScroll'], ['#a11yTree','a11yTree'], ['#reducedMotion','reducedMotion'], ['#highContrast','highContrast'], ['#netSpeed','netSpeed'], ['#savePasswords','savePasswords'], ['#blockAds','blockAds'], ['#blockTrackers','blockTrackers'], ['#stripTracking','stripTracking'], ['#block3pCookies','block3pCookies'], ['#strictReferrer','strictReferrer'], ['#bgLimit','bgLimit'], ['#batterySaver','batterySaver'], ['#batteryAuto','batteryAuto'], ['#sideTabsCollapsed','sideTabsCollapsed'], ['#sideTabsHover','sideTabsHover']]){
-  $(id).onclick = async () => { const next = !$(id).classList.contains('on'); if(await set(key, next ? '1' : '0')) load(); };
-}
 $('#cookie3pAdd').onclick = async () => {
   const v = $('#cookie3pInput').value.trim();
   if(!v) return;

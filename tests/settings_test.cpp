@@ -244,7 +244,75 @@ static void JsonShape() {
     CHECK(JsonUtf8(L"a\"b\\c<d\n\u00e9") == "\"a\\\"b\\\\c\\u003cd\\u000a\xc3\xa9\"");
 }
 
-// Every switch the settings page wires up must name a real setting, or it could never be turned off.
+// The settings the page's controls do not reach through data-setting, each with where its control
+// lives or why it has none. SettingsPageUsesRealNames() checks every entry is a real setting and is
+// not also tagged, so the list cannot rot.
+struct Elsewhere { const char* name; const char* where; };
+static const Elsewhere ELSEWHERE[] = {
+    // inverted: the toggle is ON while the setting is 0; its own onclick writes it
+    { "welcomeDismissed", "button #showWelcome, own onclick" },
+    // selects and inputs with their own onchange or save function, not the binder
+    { "lightMode", "select #lightMode, own onchange" },
+    { "lang", "select #lang, own onchange" },
+    { "home", "text box #home, saved by saveHome()" },
+    { "dohCustom", "text box #dohCustom, saved by saveDohCustom(), shown only for a custom DoH" },
+    { "accentPink", "colour input #accentPink, own onchange" },
+    { "accentCyan", "colour input #accentCyan, own onchange" },
+    // a preset is picked from the swatches built in JS, and reset by #themeReset
+    { "accentPreset", "swatch buttons built in JS (own onclick), #themeReset" },
+    // no page control: the side tab strip is dragged in the toolbar, which sends "sidewidth" (main.cpp)
+    { "sideTabsWidth", "no page control: dragged in the toolbar, see the sidewidth command in main.cpp" },
+};
+
+// The index of the quote that closes the JSON or HTML string opened at `open`, or npos.
+static size_t StringEnd(const std::string& text, size_t open) {
+    for (size_t i = open + 1; i < text.size(); i++) {
+        if (text[i] == '\\') i++;
+        else if (text[i] == '"') return i;
+    }
+    return std::string::npos;
+}
+
+// The value of key="..." inside one tag, or "" when the tag has none.
+static std::string Attr(const std::string& tag, const char* key) {
+    const std::string pat = std::string(key) + "=\"";
+    size_t p = tag.find(pat);
+    if (p == std::string::npos) return "";
+    p += pat.size();
+    size_t end = tag.find('"', p);
+    return end == std::string::npos ? "" : tag.substr(p, end - p);
+}
+
+static bool Contains(const std::vector<std::string>& names, const std::string& name) {
+    for (const std::string& n : names) if (n == name) return true;
+    return false;
+}
+
+// The names of the top-level keys of a JSON object whose values are strings, numbers or booleans.
+static std::vector<std::string> TopLevelKeys(const std::string& json) {
+    std::vector<std::string> keys;
+    size_t i = 1;   // past the "{"
+    while (i < json.size() && json[i] == '"') {
+        size_t end = StringEnd(json, i);
+        if (end == std::string::npos) break;
+        keys.push_back(json.substr(i + 1, end - i - 1));
+        i = end + 1;
+        if (i >= json.size() || json[i] != ':') break;
+        i++;
+        if (i < json.size() && json[i] == '"') {
+            size_t valueEnd = StringEnd(json, i);
+            if (valueEnd == std::string::npos) break;
+            i = valueEnd + 1;
+        } else {
+            while (i < json.size() && json[i] != ',' && json[i] != '}') i++;
+        }
+        if (i < json.size() && json[i] == ',') i++;
+    }
+    return keys;
+}
+
+// Every control the settings page wires to a setting must name a real one, and a select may offer only
+// values that setting allows. Every setting must have such a control or an entry in ELSEWHERE.
 static void SettingsPageUsesRealNames() {
     FILE* f = nullptr;
     CHECK(fopen_s(&f, "ui\\settings.html", "rb") == 0);
@@ -253,21 +321,52 @@ static void SettingsPageUsesRealNames() {
     char buf[4096];
     for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;) page.append(buf, n);
     fclose(f);
-    size_t p = page.find("for(const [id, key] of [['#");
-    CHECK(p != std::string::npos);
-    if (p == std::string::npos) return;
-    std::string list = page.substr(p, page.find("]]){", p) - p + 2);
-    int toggles = 0;
-    for (size_t c = list.find("','"); c != std::string::npos; c = list.find("','", c + 1)) {
-        size_t start = c + 3, end = list.find('\'', start);
-        std::string name = list.substr(start, end - start);
-        Id id;
-        bool known = settings::Find(std::wstring(name.begin(), name.end()), id);
+
+    // every tag with data-setting; a select's <option value> must pass the setting's own rule
+    std::vector<std::string> tagged;
+    for (size_t at = page.find("data-setting=\""); at != std::string::npos; at = page.find("data-setting=\"", at + 1)) {
+        const size_t lt = page.rfind('<', at), gt = page.find('>', at);
+        if (lt == std::string::npos || gt == std::string::npos) { CHECK(false); break; }
+        const std::string tag = page.substr(lt, gt - lt + 1);
+        const std::string name = Attr(tag, "data-setting");
+        tagged.push_back(name);
+        Id id = Id::Count;
+        const bool known = settings::Find(std::wstring(name.begin(), name.end()), id);
         if (!known) printf("unknown setting on the page: %s\n", name.c_str());
         CHECK(known);
-        toggles++;
+        if (tag.compare(0, 7, "<select") != 0) continue;
+        const size_t endTag = page.find("</select>", gt);
+        if (endTag == std::string::npos) { CHECK(false); continue; }
+        for (size_t o = page.find("<option", gt); o != std::string::npos && o < endTag; o = page.find("<option", o + 1)) {
+            const std::string value = Attr(page.substr(o, page.find('>', o) - o + 1), "value");
+            const bool ok = known && settings::Allowed(id, std::wstring(value.begin(), value.end()));
+            if (!ok) printf("select %s offers the value %s, which the setting does not allow\n", name.c_str(), value.c_str());
+            CHECK(ok);
+        }
     }
-    CHECK(toggles >= 20);
+    CHECK(tagged.size() >= 40);
+
+    // every setting the JSON carries has a tagged control or an entry in ELSEWHERE
+    Memory m;
+    settings::Load(m, {});
+    std::string json = "{";
+    settings::AppendJson(json);
+    json += "}";
+    const std::vector<std::string> keys = TopLevelKeys(json);
+    CHECK(keys.size() == (size_t)Id::Count);
+    for (const std::string& key : keys) {
+        bool elsewhere = false;
+        for (const Elsewhere& e : ELSEWHERE) if (key == e.name) elsewhere = true;
+        if (!Contains(tagged, key) && !elsewhere) printf("setting with no control on the page: %s\n", key.c_str());
+        CHECK(Contains(tagged, key) || elsewhere);
+    }
+
+    // every entry in ELSEWHERE is a real setting, and has no data-setting control as well
+    for (const Elsewhere& e : ELSEWHERE) {
+        CHECK(Contains(keys, e.name));
+        if (Contains(tagged, e.name)) printf("listed in ELSEWHERE but tagged data-setting: %s\n", e.name);
+        CHECK(!Contains(tagged, e.name));
+    }
 }
 
 void SitesTests();      // sites_test.cpp
