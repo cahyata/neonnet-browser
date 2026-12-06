@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <string>
+#include "launchargs.h"
 
 namespace browserreg {
 
@@ -29,9 +30,18 @@ inline bool Put(HKEY root, const std::wstring& key, const wchar_t* name, const s
 
 inline std::wstring CapabilitiesKey() { return std::wstring(L"Software\\Clients\\StartMenuInternet\\") + APP_NAME + L"\\Capabilities"; }
 
+// The command Windows runs for a web link or a web file. %1 is the link as the program that opened it
+// wrote it, quotes and spaces included: after --single-argument, Chromium and NeonNet (launchargs.h)
+// read the rest of the line as one address, so a link cannot add switches of its own.
+inline std::wstring OpenCommand(const std::wstring& exe) {
+    return L"\"" + exe + L"\" " + launchargs::SINGLE_ARGUMENT + L" %1";
+}
+// What versions before it registered: "%1" in quotes, which a quote in the link could close.
+inline std::wstring OldOpenCommand(const std::wstring& exe) { return L"\"" + exe + L"\" \"%1\""; }
+
 // root: HKEY_CURRENT_USER or HKEY_LOCAL_MACHINE. exe: full path of NeonNet.exe.
 inline bool Register(HKEY root, const std::wstring& exe) {
-    const std::wstring command = L"\"" + exe + L"\" \"%1\"";
+    const std::wstring command = OpenCommand(exe);
     const std::wstring icon = exe + L",0";
     bool ok = true;
     for (const wchar_t* prog : { PROG_HTML, PROG_URL }) {
@@ -53,6 +63,19 @@ inline bool Register(HKEY root, const std::wstring& exe) {
     for (const wchar_t* sc : { L"http", L"https" }) ok &= Put(root, cap + L"\\URLAssociations", sc, PROG_URL);
     ok &= Put(root, L"Software\\RegisteredApplications", APP_NAME, cap);
     return ok;
+}
+
+// An earlier version registered this exe with OldOpenCommand(): replace it with OpenCommand(). Only
+// a key this exe wrote is touched, and nothing is written when there is none. Under HKLM this needs
+// administrator rights and fails quietly without them (the next install for all users fixes it).
+inline void UpgradeOpenCommand(HKEY root, const std::wstring& exe) {
+    const std::wstring old = OldOpenCommand(exe);
+    for (const wchar_t* prog : { PROG_HTML, PROG_URL }) {
+        const std::wstring key = std::wstring(L"Software\\Classes\\") + prog + L"\\shell\\open\\command";
+        wchar_t buf[2 * MAX_PATH + 64] = {}; DWORD sz = sizeof(buf);
+        if (RegGetValueW(root, key.c_str(), nullptr, RRF_RT_REG_SZ, nullptr, buf, &sz) != ERROR_SUCCESS) continue;
+        if (_wcsicmp(buf, old.c_str()) == 0) Put(root, key, nullptr, OpenCommand(exe));
+    }
 }
 
 inline void Unregister(HKEY root) {

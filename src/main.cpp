@@ -108,6 +108,7 @@
 #include "userscripts.h"
 #include "winui.h"
 #include "browserreg.h"
+#include "launchargs.h"
 #include <windowsx.h>   // after CEF headers: its macros (GetFirstChild...) clash with cef_dom.h
 
 // ---------------------------------------------------------------------------
@@ -3775,8 +3776,9 @@ static void OpenPage(const std::wstring& page) {
 static void LaunchIncognito(const std::wstring& url) {
     wchar_t exe[MAX_PATH]; DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
     if (!n || n >= MAX_PATH) return;
-    std::wstring args = L"--neonnet-incognito";
-    if (url.rfind(L"http", 0) == 0 && url.find(L'"') == std::wstring::npos) args += L" \"" + url + L"\"";
+    std::wstring args = launchargs::INCOGNITO;
+    // the address last, after --single-argument: nothing in it can become a switch
+    if (url.rfind(L"http", 0) == 0) args += std::wstring(L" ") + launchargs::SINGLE_ARGUMENT + L" " + url;
     ShellExecuteW(nullptr, L"open", exe, args.c_str(), nullptr, SW_SHOWNORMAL);
 }
 
@@ -6363,27 +6365,20 @@ static void PrefetchCefRuntime() {
 }
 
 static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
+    // What NeonNet is asked to do (launchargs.h): a link opened from another program arrives after
+    // --single-argument, so nothing in it counts as a switch.
+    launchargs::Launch launch;
+    {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        std::vector<std::wstring> args;
+        for (int i = 0; argv && i < argc; i++) args.emplace_back(argv[i]);
+        if (argv) LocalFree(argv);
+        launch = launchargs::Parse(args, GetCommandLineW());
+    }
     {   // helper mode: wait for an incognito window's process to end, then delete its session folder
-        // Only a whole argument of its own counts: a link opened from another program may carry the
-        // same text inside its address.
-        const std::wstring_view key = L"--neonnet-purge-incognito=";
-        int helperArgc = 0;
-        LPWSTR* helperArgv = CommandLineToArgvW(GetCommandLineW(), &helperArgc);
-        DWORD pid = 0;
-        bool helper = false;
-        for (int i = 1; helperArgv && i < helperArgc && !helper; i++) {
-            const std::wstring_view arg = helperArgv[i];
-            if (arg.substr(0, key.size()) != key) continue;
-            const std::wstring_view digits = arg.substr(key.size());
-            if (digits.empty() || digits.size() > 10 || digits.find_first_not_of(L"0123456789") != std::wstring_view::npos) continue;
-            const unsigned long long value = std::wcstoull(std::wstring(digits).c_str(), nullptr, 10);
-            if (value == 0 || value > 0xFFFFFFFFull) continue;
-            pid = (DWORD)value;
-            helper = true;
-        }
-        if (helperArgv) LocalFree(helperArgv);
-        if (helper) {
-            if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid)) { WaitForSingleObject(h, 60000); CloseHandle(h); }
+        if (launch.purgePid) {
+            if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)launch.purgePid)) { WaitForSingleObject(h, 60000); CloseHandle(h); }
             for (int i = 0; i < 10; i++) {   // the engine's own processes may need a moment to let go of files
                 uninstall::PurgeDir(IncognitoDir());
                 if (GetFileAttributesW(IncognitoDir().c_str()) == INVALID_FILE_ATTRIBUTES) break;
@@ -6403,14 +6398,9 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCWSTR)&RunMain, &g.hmod);
-    int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    for (int i = 1; argv && i < argc; i++) {
-        if (_wcsicmp(argv[i], L"--uninstall") == 0) { LocalFree(argv); return Uninstall(); }
-        if (_wcsicmp(argv[i], L"--neonnet-incognito") == 0) g.incognito = true;
-        if (argv[i][0] != L'-' && g.startUrl.empty()) g.startUrl = NormalizeArgUrl(argv[i]);
-    }
-    if (argv) LocalFree(argv);
+    if (launch.uninstall) return Uninstall();
+    g.incognito = launch.incognito;
+    if (!launch.address.empty()) g.startUrl = NormalizeArgUrl(launch.address);
 
     std::wstring crashDir = KnownFolder(FOLDERID_LocalAppData) + L"\\" + APP_DIR_NAME;
     std::wstring chromiumVer = std::to_wstring(cef_version_info(4)) + L"." + std::to_wstring(cef_version_info(5)) + L"." +
@@ -6432,6 +6422,14 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     const bool ownsProfile = g.incognito ? incogOwner : firstInstance;
     if (ownsProfile) {
         std::thread([] { PrefetchCefRuntime(); }).detach();
+    }
+    if (ownsProfile && !g.incognito) {
+        // An earlier version registered the link command with "%1" in quotes; replace it (browserreg.h).
+        wchar_t exe[MAX_PATH]; const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        if (n && n < MAX_PATH) {
+            browserreg::UpgradeOpenCommand(HKEY_CURRENT_USER, exe);
+            browserreg::UpgradeOpenCommand(HKEY_LOCAL_MACHINE, exe);
+        }
     }
     LoadSettings();
     if (g.incognito) {

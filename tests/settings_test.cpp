@@ -273,6 +273,7 @@ static void SettingsPageUsesRealNames() {
 void SitesTests();      // sites_test.cpp
 void CommandsTests();   // commands_test.cpp
 void RequestsTests();   // requests_test.cpp
+void LaunchArgsTests();   // launchargs_test.cpp
 void DownloadsTests();  // downloads_test.cpp
 void FilesTests();   // files_test.cpp
 void ProfilePrefsTests();   // profileprefs_test.cpp
@@ -332,6 +333,7 @@ int main() {
     SitesTests();
     CommandsTests();
     RequestsTests();
+    LaunchArgsTests();
     DownloadsTests();
     FilesTests();
     ProfilePrefsTests();
