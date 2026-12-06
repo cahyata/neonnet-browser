@@ -76,7 +76,7 @@ public:
     int Active() const { return active_; }          // 0: none
 
     // A new tab in the active workspace, at `at` or (-1) right after the active tab. With
-    // `activate` it becomes the active tab and ends split view. Returns its id.
+    // `activate` it becomes the active tab; a split view waits for the next tab it comes back to. Returns its id.
     int Open(std::unique_ptr<Entry> tab, bool activate, int at = -1);
     // A saved tab brought back, at the end of its group. A workspace that is gone means the active
     // one. Returns its id.
@@ -85,9 +85,10 @@ public:
     Change Resume(int saved);
 
     // ---- the active tab
-    // Also switches to its workspace, which remembers it. Ends split view unless it is a pane.
+    // Also switches to its workspace, which remembers it. A split view waits while the tab is not a
+    // pane (see Held()), unless the tab is in another workspace: that ends it.
     Change Select(int id);
-    // A pane of split view got the focus. True when that made it the active tab.
+    // A pane of split view got the focus. True when that made it the active tab. A split view that waits has no focus to give.
     bool FocusPane(int id);
     // The tab `step` places along the active workspace from the active one, going round at the
     // ends. 0 when there is no other tab to go to.
@@ -110,11 +111,17 @@ public:
     std::vector<int> Others(int id) const;
 
     // ---- split view
-    Panes SplitView() const { return split_; }
-    bool Shown(int id) const { return split_ ? split_.Has(id) : id == active_; }   // on screen
-    bool InUse(int id) const { return id == active_ || split_.Has(id); }           // active or a pane
+    // The pair on screen: both 0 while split view is off or waits because the active tab is not a pane.
+    Panes SplitView() const { return split_.Has(active_) ? split_ : Panes{}; }
+    // The pair split view keeps, also while it waits behind another tab. It comes back with a pane.
+    Panes Held() const { return split_; }
+    bool Shown(int id) const { const Panes on = SplitView(); return on ? on.Has(id) : id == active_; }   // on screen
+    bool InUse(int id) const { return id == active_ || SplitView().Has(id); }                           // active or a pane on screen
     bool Split(int left, int right);   // two different tabs of the strip
     bool SwapPanes();                  // false: split view is off
+    // Replaces the left or right pane of the held split with `tabId` (swaps if it is the other pane).
+    // False when split view is off, `tabId` is unknown, or it belongs to another workspace.
+    bool ReplacePane(bool left, int tabId);
     bool EndSplit();                   // false: it was off already
 
     // ---- workspaces: there is always at least one, and one of them is active

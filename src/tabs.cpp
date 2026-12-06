@@ -44,10 +44,7 @@ int Strip::Open(std::unique_ptr<Entry> tab, bool activate, int at) {
     int pos = at >= 0 ? std::min(at, size) : (cur < 0 ? size : cur + 1);
     pos = std::max(pos, PinnedCount());   // a new tab opened next to a pinned one must not end up among the pinned tabs
     tabs_.insert(tabs_.begin() + pos, std::move(tab));
-    if (activate) {
-        active_ = id;
-        split_ = {};
-    }
+    if (activate) active_ = id;   // a split view waits behind it
     return id;
 }
 
@@ -75,7 +72,8 @@ Change Strip::Select(int id) {
     c.done = true;
     c.next = Next::Show;
     c.previous = active_;
-    if (!split_.Has(id)) split_ = {};
+    // A split view waits behind a tab that is not a pane, but not behind one of another workspace.
+    if (split_) if (const Entry* pane = Find(split_.left)) if (pane->workspace_ != tab->workspace_) split_ = {};
     active_ = id;
     if (FindWorkspace(tab->workspace_)) {
         activeWorkspace_ = tab->workspace_;
@@ -85,7 +83,7 @@ Change Strip::Select(int id) {
 }
 
 bool Strip::FocusPane(int id) {
-    if (!split_.Has(id) || id == active_) return false;
+    if (!SplitView().Has(id) || id == active_) return false;
     active_ = id;
     return true;
 }
@@ -206,6 +204,28 @@ bool Strip::Split(int left, int right) {
 bool Strip::SwapPanes() {
     if (!split_) return false;
     std::swap(split_.left, split_.right);
+    return true;
+}
+
+bool Strip::ReplacePane(bool left, int tabId) {
+    if (!split_) return false;
+    const Entry* tab = Find(tabId);
+    if (!tab) return false;
+    int& target = left ? split_.left : split_.right;
+    const int other = left ? split_.right : split_.left;
+    if (tabId == target) return true;
+    if (tabId == other) return SwapPanes();
+    const Entry* otherTab = Find(other);
+    if (!otherTab || otherTab->workspace_ != tab->workspace_) return false;
+    const int old = target;
+    target = tabId;
+    if (active_ == old) {
+        active_ = tabId;
+        if (FindWorkspace(tab->workspace_)) {
+            activeWorkspace_ = tab->workspace_;
+            lastActive_[activeWorkspace_] = tabId;
+        }
+    }
     return true;
 }
 

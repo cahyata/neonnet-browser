@@ -245,21 +245,25 @@ void SplitViewPair() {
     CHECK(s.FocusPane(2) && s.Active() == 2 && s.SplitView());
     CHECK(!s.FocusPane(2) && !s.FocusPane(3) && s.Active() == 2);
 
-    // selecting a pane keeps it, selecting another tab ends it
+    // selecting a pane keeps it; another tab makes it wait (Held), and selecting a pane brings it back
     s.Select(1);
     CHECK(s.SplitView().left == 2);
     s.Select(3);
-    CHECK(!s.SplitView() && !s.FocusPane(1));
+    CHECK(!s.SplitView() && s.Held().left == 2 && s.Held().right == 1 && !s.FocusPane(1));
+    CHECK(s.Shown(3) && !s.Shown(1) && !s.Shown(2) && !s.InUse(1));
+    s.Select(2);
+    CHECK(s.SplitView().left == 2 && s.SplitView().right == 1 && s.Shown(1) && s.Shown(2) && !s.Shown(3));
+    s.Select(3);
 
     s.Split(3, 1);
     CHECK(s.EndSplit() && !s.SplitView() && !s.EndSplit() && s.Active() == 3);
 
-    // opening and activating a tab leaves split view so the new tab is shown; a background tab keeps it
+    // opening and activating a tab shows the new tab alone and the split view waits; a background tab changes nothing
     s.Split(3, 1);
     const int bg = Open(s, false);
     CHECK(s.SplitView() && s.Active() == 3 && !s.Shown(bg) && s.Shown(3) && s.Shown(1));
     const int t = Open(s);
-    CHECK(!s.SplitView() && s.Active() == t && s.Shown(t) && !s.Shown(3) && !s.Shown(1));
+    CHECK(!s.SplitView() && s.Held().Has(3) && s.Active() == t && s.Shown(t) && !s.Shown(3) && !s.Shown(1));
 }
 
 void ClosingAPane() {
@@ -277,6 +281,44 @@ void ClosingAPane() {
     r = s.Close(t);   // no pane: split view goes on
     CHECK(!r.change.paneRemoved && s.SplitView());
     CHECK(s.Withdraw(3).paneRemoved && !s.SplitView());
+}
+
+void ReplacingAPane() {
+    Strip s;
+    Fill(s, 4);
+    SecondWorkspace(s, 1);   // tab 5 in workspace 2; back in workspace 1
+    CHECK(!s.ReplacePane(true, 1) && !s.ReplacePane(false, 2) && !s.Held());
+
+    s.Select(1);
+    s.Split(1, 2);
+    // unknown tab: false, state unchanged
+    CHECK(!s.ReplacePane(true, 99) && !s.ReplacePane(false, 0));
+    CHECK(s.SplitView().left == 1 && s.SplitView().right == 2 && s.Active() == 1);
+    // other-workspace tab: false, state unchanged
+    CHECK(!s.ReplacePane(true, 5) && !s.ReplacePane(false, 5));
+    CHECK(s.SplitView().left == 1 && s.SplitView().right == 2 && s.Active() == 1);
+    // same pane: no-op true
+    CHECK(s.ReplacePane(true, 1) && s.SplitView().left == 1 && s.SplitView().right == 2 && s.Active() == 1);
+    CHECK(s.ReplacePane(false, 2) && s.SplitView().left == 1 && s.SplitView().right == 2 && s.Active() == 1);
+    // other pane: swap
+    CHECK(s.ReplacePane(true, 2) && s.SplitView().left == 2 && s.SplitView().right == 1 && s.Active() == 1);
+    CHECK(s.ReplacePane(false, 2) && s.SplitView().left == 1 && s.SplitView().right == 2 && s.Active() == 1);
+    // replace non-active pane (right): active stays, replaced tab stays in strip
+    CHECK(s.ReplacePane(false, 3) && s.SplitView().left == 1 && s.SplitView().right == 3 && s.Active() == 1);
+    CHECK(s.Find(2) && !s.Shown(2));
+    // replace active pane (left): active moves and replaced tab stays in strip
+    CHECK(s.ReplacePane(true, 4) && s.SplitView().left == 4 && s.SplitView().right == 3 && s.Active() == 4);
+    CHECK(s.Find(1) && !s.Shown(1));
+
+    // waiting split (active tab is not a pane) can be replaced and still waits
+    s.Select(1);
+    CHECK(!s.SplitView() && s.Held().left == 4 && s.Held().right == 3 && s.Active() == 1);
+    CHECK(s.ReplacePane(false, 2) && !s.SplitView() && s.Held().left == 4 && s.Held().right == 2 && s.Active() == 1);
+    s.Select(2);
+    CHECK(s.SplitView().left == 4 && s.SplitView().right == 2 && s.Active() == 2);
+
+    // replace active right pane: active moves
+    CHECK(s.ReplacePane(false, 1) && s.SplitView().left == 4 && s.SplitView().right == 1 && s.Active() == 1);
 }
 
 void SwitchingWorkspaces() {
@@ -467,6 +509,7 @@ void TabsTests() {
     GoingThroughTheTabs();
     SplitViewPair();
     ClosingAPane();
+    ReplacingAPane();
     SwitchingWorkspaces();
     AddingAWorkspace();
     MovingTabsToAWorkspace();

@@ -386,7 +386,7 @@ The page side is `PW_HOOK_JS`, evaluated in the main frame of every http(s) page
 | Switching workspaces | The tab it had last, else its first, else a new one |
 | Deleting a workspace | Its tabs join the first of the others, which is switched to if the deleted one was active |
 | A pop-up that never opened | When it was active, the first tab of the strip takes over |
-| Split view | Two tabs, shown side by side. It ends when the user leaves it, another tab is selected, a pane is closed or moved, or a workspace is switched to or added. A tab opened meanwhile becomes active, but only the panes are on screen |
+| Split view | Two tabs, shown side by side. It ends when the user leaves it, a pane is closed or moved, or a workspace is switched to or added. Selecting or opening another tab of the workspace does not end it: it waits (`Strip::Held()`; `SplitView()` is empty meanwhile, so the layout shows the one tab) and comes back when one of its panes is selected, for instance from the pill in the tab strip. Selecting a tab of another workspace ends it. Either pane of the held split can be replaced with another tab of the same workspace (`Strip::ReplacePane()`, which swaps if the tab is already the other pane) |
 
 An operation that can change the active tab is complete when it returns, and answers with a `tabs::Change`: the same tab stays (`Keep`), show the one the strip selected (`Show`), or open one because the active workspace has none (`Open`). `Follow()` in `main.cpp` carries that out: `ShowActiveTab()` (find bar, sleeping tab, fullscreen, layout, toolbar, limiters, focus), `CreateTab()`, or a redraw. Browsers, `Layout()`, focus, menus, the divider of split view (`g.splitRatio`), the list of closed tabs and both files stay in `main.cpp`.
 
