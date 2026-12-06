@@ -19,6 +19,7 @@ namespace winui {
 struct MenuItem {
     int cmd = 0;              // 0 = separator
     std::wstring text, keys;
+    std::wstring icon;        // one Segoe Fluent Icons glyph, drawn left of the text; empty = none
     bool disabled = false, checked = false;
 };
 

@@ -51,6 +51,12 @@ int MenuHit(const MenuState& st, POINT p) {
     return -1;
 }
 
+// Where the text starts: further right when any row has an icon.
+int MenuTextLeft(const Env& env, const MenuState& st) {
+    for (const auto& it : st.items) if (!it.icon.empty()) return Sc(env, 46);
+    return Sc(env, 32);
+}
+
 // Thin dark lines over the window, like the CRT effect of the rest of the UI.
 void PaintScanlines(const Env& env, HDC mem, int w, int h) {
     if (env.scanlines && env.scanlines()) {
@@ -81,11 +87,14 @@ void PaintMenu(const Env& env, HWND hwnd, MenuState& st, HDC hdc) {
     SetBkMode(mem, TRANSPARENT);
 
     // header
-    RECT hr{ Sc(env, 14), Sc(env, 6), w - Sc(env, 14), Sc(env, 26) };
+    RECT hr{ Sc(env, 14), Sc(env, 4), w - Sc(env, 14), Sc(env, 22) };
     SetTextColor(mem, env.theme.yellow());
     std::wstring head = L"> " + st.title;
     DrawTextW(mem, head.c_str(), -1, &hr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 
+    const int textLeft = MenuTextLeft(env, st);
+    HFONT iconFont = CreateFontW(-Sc(env, 15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                                 CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe Fluent Icons");
     for (size_t i = 0; i < st.items.size(); i++) {
         const MenuItem& it = st.items[i];
         RECT r = st.rows[i];
@@ -111,17 +120,26 @@ void PaintMenu(const Env& env, HWND hwnd, MenuState& st, HDC hdc) {
         COLORREF tc = it.disabled ? env.theme.dim() : hot ? env.theme.menuBg() : env.theme.text();
         COLORREF kc = it.disabled ? env.theme.dim() : hot ? env.theme.menuBg() : env.theme.muted();
         if (it.checked) {
-            RECT cr{ r.left + Sc(env, 12), r.top, r.left + Sc(env, 30), r.bottom };
+            // with icons the marker sits in the left margin, so it does not cover the icon
+            RECT cr{ r.left + Sc(env, textLeft > Sc(env, 32) ? 5 : 12), r.top, r.left + Sc(env, 30), r.bottom };
             SetTextColor(mem, hot ? env.theme.menuBg() : env.theme.accent());
             DrawTextW(mem, L"\x25A0", -1, &cr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         }
-        RECT tr{ r.left + Sc(env, 32), r.top, r.right - Sc(env, 16), r.bottom };
+        if (!it.icon.empty()) {
+            RECT ir{ r.left + Sc(env, 16), r.top, r.left + Sc(env, 38), r.bottom };
+            HGDIOBJ of = SelectObject(mem, iconFont);
+            SetTextColor(mem, tc);
+            DrawTextW(mem, it.icon.c_str(), -1, &ir, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(mem, of);
+        }
+        RECT tr{ r.left + textLeft, r.top, r.right - Sc(env, 16), r.bottom };
         SetTextColor(mem, tc);
         DrawTextW(mem, it.text.c_str(), -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         SetTextColor(mem, kc);
         DrawTextW(mem, it.keys.c_str(), -1, &tr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
 
+    DeleteObject(iconFont);
     PaintScanlines(env, mem, w, h);
 
     // frame: pink outline following the clipped corners (top-right and bottom-left)
@@ -437,14 +455,14 @@ int RunMenu(const Env& env, std::vector<MenuItem> items, POINT rightTop, const w
     }
     SelectObject(dc, of);
     ReleaseDC(env.owner, dc);
-    int w = Sc(env, 32) + textW + Sc(env, 40) + keysW + Sc(env, 16);
-    int y = Sc(env, 30);
+    int w = MenuTextLeft(env, st) + textW + Sc(env, 28) + keysW + Sc(env, 12);
+    int y = Sc(env, 26);
     for (auto& it : st.items) {
-        int rh = it.cmd ? Sc(env, 28) : Sc(env, 11);
+        int rh = it.cmd ? Sc(env, 24) : Sc(env, 7);
         st.rows.push_back({ 0, y, w, y + rh });
         y += rh;
     }
-    int h = y + Sc(env, 8);
+    int h = y + Sc(env, 6);
 
     // keep it on the monitor
     MONITORINFO mi{ sizeof(mi) };

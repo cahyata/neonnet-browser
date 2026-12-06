@@ -150,7 +150,8 @@ static const DockAppDef DOCK_APPS[3] = {
 static const wchar_t* HISTORY_PAGE = L"https://neonnet.ui/history.html";
 static const wchar_t* BOOKMARKS_PAGE = L"https://neonnet.ui/bookmarks.html";
 static const wchar_t* DOWNLOADS_PAGE = L"https://neonnet.ui/downloads.html";
-static const wchar_t* SETTINGS_PAGE = L"https://neonnet.ui/settings.html";
+static const wchar_t* PASSWORDS_PAGE = L"https://neonnet.ui/passwords.html";
+static const wchar_t* SETTINGS_PAGE =L"https://neonnet.ui/settings.html";
 static const wchar_t* EXTENSIONS_PAGE = L"https://neonnet.ui/extensions.html";
 
 static const UINT WM_APP_CMD = WM_APP + 1;      // lParam = new std::wstring (chrome UI command)
@@ -1115,7 +1116,17 @@ static winui::Env UiEnv() {
     e.scanlines = [] { return pageeffects::ScanlinesOn(PageEffectsNow()); };
     e.reducedMotion = [] { return On(Setting::ReducedMotion); };
     e.modal = [](bool open) { RunInChrome(L"window.__nn&&window.__nn(" + chromestate::Modal(open) + L")"); };
-    e.face = L"Consolas";
+    // Same face as the internal pages (--font-mono); Consolas where Cascadia Mono is not installed.
+    static const wchar_t* face = [] {
+        LOGFONTW lf{}; lf.lfCharSet = DEFAULT_CHARSET; wcscpy_s(lf.lfFaceName, L"Cascadia Mono");
+        bool found = false;
+        HDC dc = GetDC(nullptr);
+        EnumFontFamiliesExW(dc, &lf, [](const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM p) -> int {
+            *(bool*)p = true; return 0; }, (LPARAM)&found, 0);
+        ReleaseDC(nullptr, dc);
+        return found ? L"Cascadia Mono" : L"Consolas";
+    }();
+    e.face = face;
     e.theme.bg = BgCol;
     e.theme.menuBg = MenuBgCol;
     e.theme.text = TextCol;
@@ -4580,36 +4591,50 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
         m.push_back(std::move(it));
     };
     auto sep = [&] { m.push_back(MenuItem()); };
-    add(Cmd::NewTab, L"New tab", commands::Shortcut(Cmd::NewTab));
-    add(Cmd::Incognito, g.incognito ? L"New incognito tab" : L"New incognito window", commands::Shortcut(Cmd::Incognito));
-    add(Cmd::Reopen, L"Reopen closed tab", commands::Shortcut(Cmd::Reopen), g.closed.empty());
-    add(Cmd::Palette, L"Command palette", commands::Shortcut(Cmd::Palette));
+    // The icon (a Segoe Fluent Icons glyph) of the row just added.
+    auto icon = [&](const wchar_t* glyph) { m.back().icon = glyph; };
+    // Rows that are not a Cmd: ids after the last one, handled here.
+    const int MENU_PASSWORDS = (int)Cmd::Count + 1, MENU_EXIT = (int)Cmd::Count + 2;
+    auto addLocal = [&](int id, std::wstring text, const wchar_t* glyph) {
+        MenuItem it; it.cmd = id; it.text = std::move(text); it.icon = glyph;
+        m.push_back(std::move(it));
+    };
+    add(Cmd::NewTab, L"New tab", commands::Shortcut(Cmd::NewTab)); icon(L"\xE710");
+    add(Cmd::Incognito, g.incognito ? L"New incognito tab" : L"New incognito window", commands::Shortcut(Cmd::Incognito)); icon(L"\xE727");
+    add(Cmd::Reopen, L"Reopen closed tab", commands::Shortcut(Cmd::Reopen), g.closed.empty()); icon(L"\xE7A7");
+    add(Cmd::Palette, L"Command palette", commands::Shortcut(Cmd::Palette)); icon(L"\xE756");
     sep();
-    add(Cmd::Bookmarks, L"Bookmarks", commands::Shortcut(Cmd::Bookmarks));
-    add(Cmd::History, L"History", commands::Shortcut(Cmd::History), g.incognito);   // nothing is recorded in an incognito window
-    add(Cmd::Downloads, L"Downloads", commands::Shortcut(Cmd::Downloads));
-    add(Cmd::Extensions, L"Extensions", commands::Shortcut(Cmd::Extensions));
+    addLocal(MENU_PASSWORDS, L"Passwords", L"\xE192");
+    add(Cmd::Bookmarks, L"Bookmarks", commands::Shortcut(Cmd::Bookmarks)); icon(L"\xE734");
+    add(Cmd::History, L"History", commands::Shortcut(Cmd::History), g.incognito); icon(L"\xE81C");   // nothing is recorded in an incognito window
+    add(Cmd::Downloads, L"Downloads", commands::Shortcut(Cmd::Downloads)); icon(L"\xE896");
+    add(Cmd::Extensions, L"Extensions", commands::Shortcut(Cmd::Extensions)); icon(L"\xEA86");
     sep();
-    add(Cmd::Find, L"Find in page", commands::Shortcut(Cmd::Find));
+    add(Cmd::ZoomIn, L"Zoom in", commands::Shortcut(Cmd::ZoomIn)); icon(L"\xE8A3");
+    add(Cmd::ZoomOut, L"Zoom out", commands::Shortcut(Cmd::ZoomOut)); icon(L"\xE71F");
+    add(Cmd::ZoomReset, L"Reset zoom", commands::Shortcut(Cmd::ZoomReset)); icon(L"\xE73F");
+    sep();
+    add(Cmd::Find, L"Find in page", commands::Shortcut(Cmd::Find)); icon(L"\xE721");
     const bool split = (bool)g.strip.SplitView();
-    add(Cmd::SplitView, split ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, split);
+    add(Cmd::SplitView, split ? L"Exit split view" : L"Split view", commands::Shortcut(Cmd::SplitView), false, split); icon(L"\xE745");
     {
         Tab* act = Active();
         bool canR = act && CanReaderUrl(DisplayUrl(act));
-        add(Cmd::ReaderMode, L"Reader mode", commands::Shortcut(Cmd::ReaderMode), !canR, act && act->readerMode);
+        add(Cmd::ReaderMode, L"Reader mode", commands::Shortcut(Cmd::ReaderMode), !canR, act && act->readerMode); icon(L"\xE736");
     }
-    add(Cmd::Print, L"Print", commands::Shortcut(Cmd::Print));
-    add(Cmd::Scanlines, L"Scanlines", commands::Shortcut(Cmd::Scanlines), false, On(Setting::Scanlines));
-    add(Cmd::Fullscreen, L"Fullscreen", commands::Shortcut(Cmd::Fullscreen), false, g.fullscreen);
-    add(Cmd::DevTools, L"Developer tools", commands::Shortcut(Cmd::DevTools));
+    add(Cmd::Print, L"Print", commands::Shortcut(Cmd::Print)); icon(L"\xE749");
+    add(Cmd::Scanlines, L"Scanlines", commands::Shortcut(Cmd::Scanlines), false, On(Setting::Scanlines)); icon(L"\xE7F8");
+    add(Cmd::Fullscreen, L"Fullscreen", commands::Shortcut(Cmd::Fullscreen), false, g.fullscreen); icon(L"\xE740");
+    add(Cmd::DevTools, L"Developer tools", commands::Shortcut(Cmd::DevTools)); icon(L"\xE943");
     sep();
-    add(Cmd::Settings, L"Settings", commands::Shortcut(Cmd::Settings));
+    add(Cmd::Settings, L"Settings", commands::Shortcut(Cmd::Settings)); icon(L"\xE713");
     // The update action is listed only when an update is ready (restart) or available (download).
     const updstate::MenuItem updItem = g.upd.MenuOffer(g.incognito);
-    if (updItem.kind == updstate::MenuItem::Kind::Restart) add(Cmd::UpdateRestart, updItem.label);
-    else if (updItem.kind == updstate::MenuItem::Kind::Download) add(Cmd::UpdatePage, updItem.label);
-    add(Cmd::Help, L"User guide", commands::Shortcut(Cmd::Help));
-    add(Cmd::About, L"About NeonNet");
+    if (updItem.kind == updstate::MenuItem::Kind::Restart) { add(Cmd::UpdateRestart, updItem.label); icon(L"\xE895"); }
+    else if (updItem.kind == updstate::MenuItem::Kind::Download) { add(Cmd::UpdatePage, updItem.label); icon(L"\xE896"); }
+    add(Cmd::Help, L"User guide", commands::Shortcut(Cmd::Help)); icon(L"\xE897");
+    add(Cmd::About, L"About NeonNet"); icon(L"\xE946");
+    addLocal(MENU_EXIT, L"Exit", L"\xE7E8");
 
     RECT c = ChromeRect();
     // Right edge of the ≡ button, measured from the right edge of the UI area, which we know
@@ -4620,7 +4645,9 @@ static void ShowMenu(int cssRightGap, int cssY, double ratio) {
     POINT p{ c.right - px(cssRightGap), c.top + px(cssY) + px(2) };
     ClientToScreen(g.hwnd, &p);
     int cmd = winui::RunMenu(UiEnv(), std::move(m), p);
-    if (cmd) ExecCmd((Cmd)cmd);
+    if (cmd == MENU_PASSWORDS) OpenPage(PASSWORDS_PAGE);
+    else if (cmd == MENU_EXIT) PostMessageW(g.hwnd, WM_CLOSE, 0, 0);
+    else if (cmd) ExecCmd((Cmd)cmd);
 }
 
 // Right-click on a tab in the strip. cssX/cssY: the click inside the toolbar page, in CSS pixels.
