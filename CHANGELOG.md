@@ -33,6 +33,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - The user guide's description of the `≡` menu follows the new order.
 - On a short screen, where the `≡` menu used to run past the bottom and cut off its last commands, the window now stops at the screen edge and the commands scroll with the mouse wheel, Page Up / Page Down or the arrow keys, under a header that stays put. Menus that fit are unchanged.
 - Screen readers can read the `≡` menu and the right-click menus: each item is announced with its name, shortcut, checked and unavailable state, and the spoken position follows the highlight.
+- The proxy, Shield, zoom, downloads and tab-list popups work from the keyboard: the popup takes focus when it opens, Tab stays inside it, Esc closes it and focus goes back to its button. Their buttons say that they open a popup and whether it is open, the switches announce on or off, and the close, zoom and settings buttons have names. In the tab list the arrow keys are announced as a list, and Delete closes the chosen tab.
+- The site information popup (the lock), the bookmark folder menu, the workspace popover and the command palette work from the keyboard and with a screen reader too: they take focus, name their buttons and choices, announce the chosen row, and give focus back when they close. Arrow keys move through the bookmark menu, Right opens a folder and Left goes up.
+- The zoom popup announces the new value, the downloads popover keeps the keyboard focus when its list refreshes, and the Zoom button stays on screen while it has the focus.
+- Extensions that are turned off are drawn without the extra fading, which had left their names at about 1.7:1 contrast; they are now about 3.2:1, as the disabled colour is meant to be.
+- The buttons in these popups are 32 px tall (the Shield switch 44 × 28), up from 24 px, and their text follows the interface language.
 
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.
