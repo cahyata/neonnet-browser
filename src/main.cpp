@@ -6360,10 +6360,25 @@ static void PrefetchCefRuntime() {
 
 static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     {   // helper mode: wait for an incognito window's process to end, then delete its session folder
-        const wchar_t* key = L"--neonnet-purge-incognito=";
-        const wchar_t* at = wcsstr(GetCommandLineW(), key);
-        if (at) {
-            DWORD pid = (DWORD)_wtoi(at + wcslen(key));
+        // Only a whole argument of its own counts: a link opened from another program may carry the
+        // same text inside its address.
+        const std::wstring_view key = L"--neonnet-purge-incognito=";
+        int helperArgc = 0;
+        LPWSTR* helperArgv = CommandLineToArgvW(GetCommandLineW(), &helperArgc);
+        DWORD pid = 0;
+        bool helper = false;
+        for (int i = 1; helperArgv && i < helperArgc && !helper; i++) {
+            const std::wstring_view arg = helperArgv[i];
+            if (arg.substr(0, key.size()) != key) continue;
+            const std::wstring_view digits = arg.substr(key.size());
+            if (digits.empty() || digits.size() > 10 || digits.find_first_not_of(L"0123456789") != std::wstring_view::npos) continue;
+            const unsigned long long value = std::wcstoull(std::wstring(digits).c_str(), nullptr, 10);
+            if (value == 0 || value > 0xFFFFFFFFull) continue;
+            pid = (DWORD)value;
+            helper = true;
+        }
+        if (helperArgv) LocalFree(helperArgv);
+        if (helper) {
             if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, pid)) { WaitForSingleObject(h, 60000); CloseHandle(h); }
             for (int i = 0; i < 10; i++) {   // the engine's own processes may need a moment to let go of files
                 uninstall::PurgeDir(IncognitoDir());
