@@ -329,6 +329,7 @@ static void SettingsPageUsesRealNames() {
 }
 
 void ActionsTests();    // actions_test.cpp
+void BrowserKindsTests(); // browserkinds_test.cpp
 void UiPagesTests();    // uipages_test.cpp
 void ToolbarCmdTests(); // toolbarcmd_test.cpp
 void SitesTests();      // sites_test.cpp
@@ -391,6 +392,7 @@ int main() {
     JsonShape();
     SettingsPageUsesRealNames();
     ActionsTests();
+    BrowserKindsTests();
     UiPagesTests();
     ToolbarCmdTests();
     SitesTests();

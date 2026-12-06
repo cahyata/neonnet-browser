@@ -57,6 +57,7 @@
 #include "resource.h"
 #include "renderer.h"
 #include "actions.h"
+#include "browserkinds.h"
 #include "api.h"
 #include "json.h"
 #include "files.h"
@@ -233,30 +234,26 @@ struct App {
     UINT dpi = 96;
     HFONT font = nullptr;
     CefRefPtr<CefBrowser> chrome;
-    std::atomic<int> chromeId{ 0 };
     // performance panel
     CefRefPtr<CefBrowser> panel;
-    std::atomic<int> panelId{ 0 };
     bool panelOpen = false, creatingPanel = false, panelReady = false;
     // the panel and the dock slide open: the share of their width they have, and when that started (0 = not sliding)
     double panelShown = 1.0, dockShown = 1.0;
     ULONGLONG panelAnimAt = 0, dockAnimAt = 0;
     // the popup of one extension, shown under the toolbar (see extpopup.h)
     CefRefPtr<CefBrowser> extPopup;
-    std::atomic<int> extPopupId{ 0 };
     bool creatingExtPopup = false;
     bool openingExtPopup = false;   // the panel is being set up: focus moving to the page is part of that, not a click outside
     extpopup::Session extSession;
     // the hidden chrome://extensions browser that turns extensions on and off (see extctl.h)
     CefRefPtr<CefBrowser> extCtl;
-    std::atomic<int> extCtlId{ 0 };
     bool creatingExtCtl = false;
     CefRefPtr<CefRegistration> extCtlReg;
     std::vector<std::pair<std::wstring, bool>> extCtlQueue;   // switches waiting for the page to be ready
     int extCtlTries = 0;
     extctl::Pending extPending;
     CefRefPtr<CefBrowser> dockBrowsers[3];
-    std::atomic<int> dockIds[3]{ {0}, {0}, {0} };
+    browserkinds::Registry kinds;   // which browser is the toolbar, the panel, an extension page or a dock app; any other is a tab
     DWORD dockPids[3]{};
     DWORD chromePid = 0, panelPid = 0;
     dock::State dockState;
@@ -549,11 +546,11 @@ static Tab* TabOf(CefRefPtr<CefBrowser> b) {
 }
 static std::mutex g_extEnabledMu;
 static std::map<std::wstring, bool> g_extEnabled;   // extension id -> enabled, guarded by g_extEnabledMu
-static bool IsExtCtl(CefRefPtr<CefBrowser> b) { return b && g.extCtlId.load() && b->GetIdentifier() == g.extCtlId.load(); }
+static bool IsExtCtl(CefRefPtr<CefBrowser> b) { return b && g.kinds.Is(browserkinds::Kind::ExtCtl, b->GetIdentifier()); }
 static void SetExtensionEnabled(const std::wstring& id, bool on);
-static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && b->GetIdentifier() == g.chromeId.load(); }
-static bool IsPanel(CefRefPtr<CefBrowser> b) { return b && g.panelId.load() && b->GetIdentifier() == g.panelId.load(); }
-static bool IsExtPopup(CefRefPtr<CefBrowser> b) { return b && g.extPopupId.load() && b->GetIdentifier() == g.extPopupId.load(); }
+static bool IsChrome(CefRefPtr<CefBrowser> b) { return b && g.kinds.Is(browserkinds::Kind::Toolbar, b->GetIdentifier()); }
+static bool IsPanel(CefRefPtr<CefBrowser> b) { return b && g.kinds.Is(browserkinds::Kind::Panel, b->GetIdentifier()); }
+static bool IsExtPopup(CefRefPtr<CefBrowser> b) { return b && g.kinds.Is(browserkinds::Kind::ExtPopup, b->GetIdentifier()); }
 static void ExtPopupEvent(extpopup::Event e);
 static extpopup::Rect ExtBounds();
 static void RunExtPopupPlan(const extpopup::Plan& p, const std::wstring& url);
@@ -575,9 +572,8 @@ static requests::Sender PageSender(CefRefPtr<CefBrowser> browser, CefRefPtr<CefF
 }
 static int DockIndexOf(CefRefPtr<CefBrowser> b) {
     if (!b) return -1;
-    int id = b->GetIdentifier();
-    for (int i = 0; i < 3; i++) if (g.dockIds[i].load() == id && id != 0) return i;
-    return -1;
+    int slot = -1;
+    return g.kinds.Of(b->GetIdentifier(), &slot) == browserkinds::Kind::Dock ? slot : -1;
 }
 static bool IsWaPanel(CefRefPtr<CefBrowser> b) { return DockIndexOf(b) >= 0; }
 static bool IsUiBrowser(CefRefPtr<CefBrowser> b) { return IsChrome(b) || IsPanel(b); }   // NeonNet's own UI, never a page
@@ -2497,11 +2493,11 @@ public:
         g_all.push_back(browser);
         ApplyEffects(browser, pageeffects::OnBrowserCreated(PageEffectsNow()));
         DarkenBrowserWindow(browser->GetHost()->GetWindowHandle());
-        if (g.creatingChrome) { g.chrome = browser; g.chromeId = browser->GetIdentifier(); return; }
-        if (g.creatingExtPopup) { g.extPopup = browser; g.extPopupId = browser->GetIdentifier(); return; }
-        if (g.creatingExtCtl) { g.extCtl = browser; g.extCtlId = browser->GetIdentifier(); return; }
+        if (g.creatingChrome) { g.chrome = browser; g.kinds.Bind(browserkinds::Kind::Toolbar, browser->GetIdentifier()); return; }
+        if (g.creatingExtPopup) { g.extPopup = browser; g.kinds.Bind(browserkinds::Kind::ExtPopup, browser->GetIdentifier()); return; }
+        if (g.creatingExtCtl) { g.extCtl = browser; g.kinds.Bind(browserkinds::Kind::ExtCtl, browser->GetIdentifier()); return; }
         if (g.creatingPanel) {
-            g.panel = browser; g.panelId = browser->GetIdentifier();
+            g.panel = browser; g.kinds.Bind(browserkinds::Kind::Panel, browser->GetIdentifier());
             if (HWND pw = browser->GetHost()->GetWindowHandle()) {
                 SetWindowRgn(pw, CreateRectRgn(0, 0, 0, 0), FALSE);
             }
@@ -2510,7 +2506,7 @@ public:
         if (g.dockCreating >= 0 && g.dockCreating < 3) {
             int idx = g.dockCreating;
             g.dockBrowsers[idx] = browser;
-            g.dockIds[idx] = browser->GetIdentifier();
+            g.kinds.Bind(browserkinds::Kind::Dock, browser->GetIdentifier(), idx);
             if (g.dockState.muted[idx]) browser->GetHost()->SetAudioMuted(true);
             Layout();
             return;
@@ -2532,11 +2528,11 @@ public:
         { std::lock_guard<std::mutex> lk(g_blockMu); g_tabBlocks.erase(bid); }
         g_all.erase(std::remove_if(g_all.begin(), g_all.end(),
             [bid](const CefRefPtr<CefBrowser>& b) { return b->GetIdentifier() == bid; }), g_all.end());
-        if (IsChrome(browser)) { g.chrome = nullptr; g.chromeId = 0; }
-        else if (IsPanel(browser)) { g.panel = nullptr; g.panelId = 0; }
-        else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.extCtlId = 0; g.extCtlReg = nullptr; g.extCtlQueue.clear(); }
-        else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.extPopupId = 0; g.extSession.Closed(); }   // the page closed itself
-        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.dockIds[di] = 0; g.dockPids[di] = 0; dock::SetUnread(g.dockState, di, 0); }
+        if (IsChrome(browser)) { g.chrome = nullptr; g.kinds.Unbind(browserkinds::Kind::Toolbar); }
+        else if (IsPanel(browser)) { g.panel = nullptr; g.kinds.Unbind(browserkinds::Kind::Panel); }
+        else if (IsExtCtl(browser)) { g.extCtl = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtCtl); g.extCtlReg = nullptr; g.extCtlQueue.clear(); }
+        else if (IsExtPopup(browser)) { g.extPopup = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtPopup); g.extSession.Closed(); }   // the page closed itself
+        else if (int di = DockIndexOf(browser); di >= 0) { g.dockBrowsers[di] = nullptr; g.kinds.Unbind(browserkinds::Kind::Dock, di); g.dockPids[di] = 0; dock::SetUnread(g.dockState, di, 0); }
         else if (Tab* t = TabOf(browser)) {
             t->browser = nullptr;
             if (t->discarding) {
@@ -2715,7 +2711,11 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
                                                                    bool is_navigation, bool, const CefString&, bool&) override {
         if (!browser) return nullptr;
         int bid = browser->GetIdentifier();
-        if (bid == g.chromeId.load() || bid == g.panelId.load() || bid == g.extPopupId.load() || bid == g.extCtlId.load()) return nullptr;
+        switch (g.kinds.Of(bid)) {   // NeonNet's own pages are not filtered
+        case browserkinds::Kind::Toolbar: case browserkinds::Kind::Panel:
+        case browserkinds::Kind::ExtPopup: case browserkinds::Kind::ExtCtl: return nullptr;
+        default: break;
+        }
         const webrules::Protections on{ On(Setting::BlockAds), On(Setting::BlockTrackers), On(Setting::StrictReferrer) };
         RequestOfBrowser facts(browser, request);
         webrules::Verdict v = webrules::CheckRequest(request->GetURL().ToString(), is_navigation, on, facts);
@@ -4079,7 +4079,7 @@ static extpopup::Rect ExtBounds() {
 static void CloseExtPopup() {
     if (!g.extPopup) return;
     CefRefPtr<CefBrowser> b = g.extPopup;
-    g.extPopup = nullptr; g.extPopupId = 0;   // OnBeforeClose of this browser then finds nothing to do
+    g.extPopup = nullptr; g.kinds.Unbind(browserkinds::Kind::ExtPopup);   // OnBeforeClose of this browser then finds nothing to do
     b->GetHost()->CloseBrowser(true);
 }
 
