@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - **A friendlier new tab page**: a neon cat above the search box follows the pointer with its eyes, blinks, falls asleep when you stop and answers when you click it. The greeting changes with the time of day (morning, afternoon, evening, night), and so does the sky in the dark theme, in English and Indonesian. Under the search box, **Continue** links to the last two pages you visited (it is not shown in an incognito window). Speed dial tiles show a coloured letter and slide in once. **Reduced motion** turns the cat's movement and the sliding off.
 
 ### Changed
+- **Clean memory** no longer holds up the window while it trims: the working sets are emptied on a thread of its own (about 1 ms per process, 65 ms for 61), and the panel updates with the figures from after it.
 - The colours of the `≡` menu, dialogs, tab strip and window now come from `design/tokens.json`, like the pages. `tools/gen_tokens.ps1` also writes `src/tokens.h`. The shortcut text in these menus is a little lighter than before (`#9378c8`).
 - Disabled text in NeonNet's own menus and lists is a little lighter, so it is easier to read.
 - A ready update now sits at the top of the `≡` menu, in the accent colour, above a separator.
