@@ -68,6 +68,7 @@ struct Outcome {
     std::wstring page;
     std::wstring path;
     std::wstring error;
+    std::string sha;   // Ready: the lower-case SHA-256 the installer was checked against
 };
 
 // Runs one check. `download` false stops after a newer release was found (Available); true also

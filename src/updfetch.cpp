@@ -80,6 +80,7 @@ Outcome Run(Host& host, const Config& config, bool download) {
     }
     out.kind = Outcome::Kind::Ready;
     out.path = dest;
+    out.sha = want;
     return out;
 }
 

@@ -38,6 +38,7 @@ std::wstring PlayerName(const std::wstring& name, const std::wstring& mime);
 
 // A smaller file is fetched in one piece.
 constexpr long long SPLIT_FROM = 256 * 1024;
+constexpr long long MAX_SIZE = 1LL << 50;   // the most a size in a Content-Range may claim (1 PiB)
 
 // The size of the file, from the answer to a request for its first byte ("bytes=0-0"): 0 when the server
 // does not hand out parts. `known` is the size the browser was told before.

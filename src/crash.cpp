@@ -114,7 +114,7 @@ void WriteStack(char* buf, size_t cap, size_t& pos, const CONTEXT* ctxIn) {
     typedef BOOL(WINAPI* FnSymFromAddr)(HANDLE, DWORD64, PDWORD64, PSYMBOL_INFO);
     typedef BOOL(WINAPI* FnSymGetLine)(HANDLE, DWORD64, PDWORD, PIMAGEHLP_LINE64);
 
-    HMODULE dbg = LoadLibraryW(L"dbghelp.dll");
+    HMODULE dbg = LoadLibraryExW(L"dbghelp.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     HANDLE proc = GetCurrentProcess();
     HANDLE thr = GetCurrentThread();
     bool symReady = false;

@@ -222,10 +222,17 @@ struct ClosedTab { std::wstring url; int index; bool pinned = false; int wsId = 
 // the "leave this site?" question, or a permission prompt (camera, location ...). The
 // browser callback hands over one of these; it is shown in the NeonNet theme later, from the
 // window procedure (never inside the callback), and the callback is answered afterwards.
+// The address of the page in a tab: the top frame, whichever frame asks.
+static std::wstring TopUrlOf(CefRefPtr<CefBrowser> b) {
+    CefRefPtr<CefFrame> f = b ? b->GetMainFrame() : nullptr;
+    return f ? f->GetURL().ToWString() : std::wstring();
+}
+
 struct DlgReq {
     asks::Kind kind = asks::Kind::Alert;   // which dialog, and the rules for its answer (asks.h)
     int tabId = 0;
     std::wstring origin, message, defText, secret;   // secret: the password to save (PWSAVE), wiped after use
+    std::wstring topUrl;   // Perm/Media: the address of the page that holds the frame asking (its origin may differ from `origin`)
     bool isReload = false;
     uint32_t perms = 0;
     CefRefPtr<CefJSDialogCallback> js;
@@ -323,6 +330,7 @@ struct App {
     // auto update (its state is in upd, see updstate.h)
     updstate::Machine upd{ APP_VERSION };
     bool updRelaunch = false;
+    std::string updSha;   // the SHA-256 the downloaded installer was verified against
     std::atomic<bool> updCancel{ false };
     HANDLE updThread = nullptr;
     // find in page
@@ -510,6 +518,8 @@ struct MediaAsk {
     unsigned id = 0;
     std::wstring url, name, mime;
     CefRefPtr<CefBrowser> browser;
+    std::wstring from;       // the host of a file that is not from the page's own site, named in the question
+    bool forPlayer = false;  // a failed video the page asked to play: Yes makes the temporary copy, No saves it
 };
 
 static dljobs::Jobs& DlJobs();
@@ -3445,6 +3455,7 @@ public:
         if (IsUiBrowser(browser)) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
         auto* r = new DlgReq;
         r->kind = asks::Kind::Perm; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->perm = callback;
+        r->topUrl = TopUrlOf(browser);
         if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Continue(CEF_PERMISSION_RESULT_DISMISS);
         return true;
@@ -3454,6 +3465,7 @@ public:
         if (IsUiBrowser(browser)) { callback->Cancel(); return true; }
         auto* r = new DlgReq;
         r->kind = asks::Kind::Media; r->origin = requesting_origin.ToWString(); r->perms = requested_permissions; r->media = callback;
+        r->topUrl = TopUrlOf(browser);
         if (Tab* t = TabOf(browser)) r->tabId = t->id();
         if (!QueueDialog(r)) callback->Cancel();
         return true;
@@ -3991,6 +4003,16 @@ static void MaybeRunYtAdSkip(CefRefPtr<CefFrame> frame) {
         if (kind == L"openplayer") {
             // the user clicked play on a video that failed: make a temporary copy for the system player
             std::wstring url = message->GetArgumentList()->GetString(1).ToWString();
+            // A copy of a file from the page's own site is made at once. Anything else is another site's
+            // address picked by the page, fetched with this browser's cookies: the user is asked first.
+            if (!sites::SameSite(url, frame->GetURL().ToWString())) {
+                if (url.rfind(L"http://", 0) != 0 && url.rfind(L"https://", 0) != 0) return true;
+                std::wstring name = url.substr(0, url.find_first_of(L"?#"));
+                name = listtext::PercentDecode(name.substr(name.find_last_of(L'/') + 1));
+                auto* ask = new MediaAsk{ nullptr, 0, url, name, L"", browser, sites::HostOf(url), true };
+                if (!PostMessageW(g.hwnd, WM_APP_MEDIA, 0, (LPARAM)ask)) delete ask;
+                return true;
+            }
             if (DlJobs().RequestPlayerCopy(url))
                 browser->GetHost()->StartDownload(url);
             return true;
@@ -4555,7 +4577,7 @@ static void OpenStartTabs() {
     std::vector<int> ids;   // the id of each restored tab, in the order of plan.restore
     for (const session::SavedTab& s : plan.restore) {
         auto tab = std::make_unique<Tab>();
-        tab->url = s.url;
+        tab->url = requests::IsScriptAddress(s.url) ? std::wstring(NEWTAB) : s.url;   // session.txt can be edited
         if (!s.title.empty()) tab->title = s.title;
         tab->discarded = true;   // asleep until selected, see RestoreTab
         tab->loading = false;
@@ -4636,7 +4658,7 @@ static void WarnAboutUnreadableFiles() {
 static void OnUpdateMsg(const updwin::Msg& m) {
     switch (m.event) {
     case updwin::Event::Progress: ApplyUpdate(g.upd.OnProgress(m.percent, m.version)); break;
-    case updwin::Event::Ready: ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
+    case updwin::Event::Ready: g.updSha = m.sha; ApplyUpdate(g.upd.OnReady(m.version, m.path)); break;
     case updwin::Event::Available: ApplyUpdate(g.upd.OnAvailable(m.version, m.page)); break;
     case updwin::Event::UpToDate: ApplyUpdate(g.upd.OnUpToDate()); break;
     case updwin::Event::Failed: ApplyUpdate(g.upd.OnFailed(m.error)); break;
@@ -4680,6 +4702,10 @@ static void UpdateShutdown() {
     g.updCancel = true;
     if (g.updThread) { WaitForSingleObject(g.updThread, 5000); CloseHandle(g.updThread); g.updThread = nullptr; }
     if (g.upd.state() != updstate::State::Ready || g.upd.path().empty()) return;
+    // The installer waited in a folder other programs of this account can write to, perhaps for hours:
+    // run it only when it is still the file that was verified.
+    std::string now;
+    if (g.updSha.empty() || !upd::Sha256File(g.upd.path(), now) || now != g.updSha) { DeleteFileW(g.upd.path().c_str()); return; }
     std::wstring cmd = L"\"" + g.upd.path() + L"\" --silent --wait-pid=" + std::to_wstring(GetCurrentProcessId());
     if (g.updRelaunch) cmd += L" --relaunch";
     STARTUPINFOW si{ sizeof(si) };
@@ -5562,13 +5588,19 @@ static void ShowDlgReq(DlgReq& r) {
     if (g.closing) { cancelAll(); return; }
     std::wstring origin;
     std::vector<std::wstring> keys;
+    bool embedded = false;   // Perm/Media asked by a frame whose site is not the page's own
     if (r.kind == asks::Kind::Perm || r.kind == asks::Kind::Media) {
         origin = OriginOf(r.origin);
         keys = PermKeys(r.kind == asks::Kind::Media, r.perms);
+        // A frame of another site (an embedded player, an ad) asks on behalf of the page that holds it. What the
+        // user chose for that site on its own page is not an answer for this page: a saved block still holds, a
+        // saved allow does not, and the answer given here is not remembered.
+        embedded = OriginOf(r.topUrl) != origin;
         // a choice made for this site before (in the site panel or by an earlier answer): no second question
         std::vector<int> saved;
         if (!origin.empty()) for (const auto& k : keys) saved.push_back(permissions::Get(origin, k));
-        const asks::Saved pre = asks::SavedFor(r.kind, !origin.empty(), saved);
+        asks::Saved pre = asks::SavedFor(r.kind, !origin.empty(), saved);
+        if (embedded && pre == asks::Saved::Allow) pre = asks::Saved::Ask;
         if (pre != asks::Saved::Ask) {
             const bool allow = pre == asks::Saved::Allow;
             if (r.perm) r.perm->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
@@ -5611,7 +5643,8 @@ static void ShowDlgReq(DlgReq& r) {
     case asks::Kind::Perm: case asks::Kind::Media:
         st.title = host + L" WANTS TO";
         st.message = PermissionLines(r.kind == asks::Kind::Media, r.perms) +
-                     (g.incognito ? L"\nYour answer is kept until this window closes." : L"\nYour answer is remembered for this site.") +
+                     (embedded ? L"\nThis is a frame inside another site. Your answer is not remembered." :
+                      g.incognito ? L"\nYour answer is kept until this window closes." : L"\nYour answer is remembered for this site.") +
                      L"\nChange it any time from the lock icon in the address bar.";
         st.buttons = { { L"ALLOW", 1 }, { L"BLOCK", 2 } };
         break;
@@ -5632,7 +5665,7 @@ static void ShowDlgReq(DlgReq& r) {
         if (!r.secret.empty()) SecureZeroMemory(&r.secret[0], r.secret.size() * sizeof(wchar_t));
         break;
     case asks::Kind::Perm: {
-        const int kept = asks::SiteAnswerFor(res, !origin.empty());
+        const int kept = asks::SiteAnswerFor(res, !origin.empty() && !embedded);
         if (kept != permissions::ASK) for (const auto& k : keys) permissions::Set(origin, k, kept);
         const asks::PermReply reply = asks::PermissionReply(res);
         r.perm->Continue(reply == asks::PermReply::Accept ? CEF_PERMISSION_RESULT_ACCEPT :
@@ -5641,7 +5674,7 @@ static void ShowDlgReq(DlgReq& r) {
         break;
     }
     case asks::Kind::Media: {
-        const int kept = asks::SiteAnswerFor(res, !origin.empty());
+        const int kept = asks::SiteAnswerFor(res, !origin.empty() && !embedded);
         if (kept != permissions::ASK) for (const auto& k : keys) permissions::Set(origin, k, kept);
         if (asks::Accepted(res)) r.media->Continue(r.perms); else r.media->Cancel();
         SendState();
@@ -6170,6 +6203,8 @@ static std::wstring NormalizeArgUrl(std::wstring u) {
         for (wchar_t c : name) if (!(iswalnum(c) || c == L'_' || c == L'-')) ok = false;
         return ok ? std::wstring(UI_HOST) + name + L".html" + tail : std::wstring(NEWTAB);
     }
+    // a script is no address to open from outside: javascript://x passes for "scheme://" below
+    if (requests::IsScriptAddress(u)) return NEWTAB;
     if (u.empty() || u.find(L"://") != std::wstring::npos) return u;
     if (PathFileExistsW(u.c_str())) {
         wchar_t buf[2048]; DWORD n = 2048;
@@ -7041,6 +7076,7 @@ static bool OpenTempMedia(const std::wstring& path) {
 static void AskMedia(std::unique_ptr<MediaAsk> m) {
     if (g.closing) return;
     std::wstring text = L"NeonNet cannot play this file:\n\n" + (m->name.empty() ? std::wstring(L"(no name)") : m->name) +
+        (m->from.empty() ? std::wstring() : L"\nFrom another site: " + m->from) +
         L"\n\nThis build of NeonNet does not support its format.\n\n"
         L"Yes: open it in your media player. A temporary copy is made and deleted afterwards.\n"
         L"No: save it to your computer.\nCancel: do nothing.";
@@ -7050,6 +7086,15 @@ static void AskMedia(std::unique_ptr<MediaAsk> m) {
     if (!m->callback) {
         // the video is shown as a page: start the download now, the answer is remembered by its URL
         if (!m->browser || reply == asks::MediaReply::Nothing) return;
+        if (m->forPlayer) {
+            if (reply == asks::MediaReply::Open) {
+                if (g_dlJobs.RequestPlayerCopy(m->url)) m->browser->GetHost()->StartDownload(m->url);
+            } else {
+                g_dlJobs.PrepareMediaDoc(m->url, m->name, m->mime, false);
+                m->browser->GetHost()->StartDownload(m->url);
+            }
+            return;
+        }
         g_dlJobs.PrepareMediaDoc(m->url, m->name, m->mime, reply == asks::MediaReply::Open);
         m->browser->GetHost()->StartDownload(m->url);
         return;

@@ -27,6 +27,16 @@ void WhatMayBeOpened() {
     // Windows ignores dots and spaces at the end of a name, so these are the programs themselves
     for (const wchar_t* name : { L"setup.exe.", L"setup.exe ", L"setup.exe...", L"setup.cmd. .", L"run.bat . ", L"script.py." })
         CHECK(!opens(name));
+    // installers, disk images and PowerShell session files
+    CHECK(!Openable(L"C:\\d\\x.msu"));
+    CHECK(!opens(L"x.iso"));
+    CHECK(!opens(L"x.VHDX"));
+    CHECK(!opens(L"x.vhd"));
+    CHECK(!opens(L"x.img"));
+    CHECK(!opens(L"x.ps2"));
+    CHECK(!opens(L"x.psc2"));
+    CHECK(!opens(L"x.ps2xml"));
+    CHECK(Openable(L"C:\\d\\photo.png"));
     CHECK(!opens(L"notes.txt:hidden.exe"));
     CHECK(!opens(L"setup.exe::$DATA"));
     CHECK(!opens(L"..."));
@@ -37,6 +47,16 @@ void Names() {
     CHECK(CleanName(L"report.pdf") == L"report.pdf");
     CHECK(CleanName(L"a/b\\c:d*e?f\"g<h>i|j\tk") == L"a_b_c_d_e_f_g_h_i_j_k");
     for (const wchar_t* nothing : { L"", L".", L".." }) CHECK(CleanName(nothing) == L"download");
+    // device names are not file names, with an extension or not
+    CHECK(CleanName(L"NUL") == L"_NUL");
+    CHECK(CleanName(L"nul.txt") == L"_nul.txt");
+    CHECK(CleanName(L"COM1.pdf") == L"_COM1.pdf");
+    CHECK(CleanName(L"lpt9") == L"_lpt9");
+    CHECK(CleanName(L"console.txt") == L"console.txt");
+    CHECK(CleanName(L"com10.txt") == L"com10.txt");
+    // Windows ignores dots and spaces at the end of a name
+    CHECK(CleanName(L"report.pdf.") == L"report.pdf");
+    CHECK(CleanName(L"a  ") == L"a");
 
     CHECK(Category(L"a.ZIP") == L"Compressed");
     CHECK(Category(L"a.exe") == L"Programs");
@@ -92,6 +112,9 @@ void Sizes() {
     CHECK(SizeInParts(206, L"bytes 0-0/*", 0) == 0);
     CHECK(SizeInParts(200, L"bytes 0-0/1000", 5000) == 0);
     CHECK(SizeInParts(0, L"", 5000) == 0);
+    CHECK(SizeInParts(206, L"bytes 0-0/700000000000000000", 0) == 0);     // far more than a disk holds
+    CHECK(SizeInParts(206, L"bytes 0-0/99999999999999999999999", 0) == 0);   // does not even fit a number
+    CHECK(SizeInParts(206, L"bytes 0-0/1099511627776", 0) == 1099511627776LL);   // 1 TiB is believed
 }
 
 // ---- the fast download
@@ -416,6 +439,21 @@ void Writing() {
         CHECK(!file.Wait());
     }
     CHECK(failures == 1 && finished == 0);
+    // a file that took the name meanwhile stays: the download is not put over it
+    {
+        const std::wstring taken = dir + L"\\taken.bin";
+        HANDLE h = CreateFileW(taken.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DWORD wrote = 0;
+        WriteFile(h, "mine", 4, &wrote, nullptr);
+        CloseHandle(h);
+        finished = -1;
+        PartFile file(taken, onFailure, done);
+        file.Write(0, piece(0, 1000));
+        file.Finish();
+        CHECK(!file.Wait());
+        CHECK(finished == 0 && Read(taken) == "mine" && !Exists(taken + L".nnpart"));
+        DeleteFileW(taken.c_str());
+    }
     DeleteFileW(target.c_str());
     RemoveDirectoryW(dir.c_str());
 }

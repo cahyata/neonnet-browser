@@ -32,6 +32,19 @@ template <size_t N> bool OneOf(const std::wstring& s, const wchar_t* const (&lis
     return false;
 }
 
+// Names Windows keeps for devices: "NUL.txt" is no file. Copied from ReservedName() in extdl.cpp.
+bool ReservedName(const std::wstring& stem) {
+    const std::wstring low = Lower(stem);
+    static const wchar_t* const names[] = { L"con", L"prn", L"aux", L"nul" };
+    for (const wchar_t* n : names) if (low == n) return true;
+    if (low.size() == 4) {
+        const std::wstring head = low.substr(0, 3);
+        const wchar_t digit = low[3];
+        if ((head == L"com" || head == L"lpt") && digit >= L'1' && digit <= L'9') return true;
+    }
+    return false;
+}
+
 // What Windows looks at before it runs a downloaded program or the macros in a document (the "mark of
 // the web"). Chromium sets it on the files it writes itself; a fast download has to do the same.
 void MarkFromInternet(const std::wstring& path) {
@@ -42,6 +55,9 @@ void MarkFromInternet(const std::wstring& path) {
     WriteFile(h, ZONE, sizeof(ZONE) - 1, &written, nullptr);
     CloseHandle(h);
 }
+
+// size * i / n without the product overflowing: the same whole number for any size that fits.
+long long PartStart(long long size, int i, int n) { return (size / n) * i + ((size % n) * i) / n; }
 
 constexpr size_t WRITE_IN = 256 * 1024;                  // a part gathers this much before it is written
 constexpr long long WORTH_TAKING = 2 * 1024 * 1024;      // a part with less left is not split again
@@ -54,7 +70,12 @@ constexpr long long PROGRESS = 64 * 1024;                // what counts as furth
 
 std::wstring CleanName(std::wstring name) {
     for (auto& c : name) if (Forbidden(c)) c = L'_';
+    // Windows ignores dots and spaces at the end of a name
+    while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
     if (name.empty() || name == L"." || name == L"..") name = L"download";
+    // a device name is no file name, with an extension or not: "nul.txt" becomes "_nul.txt"
+    const size_t dot = name.find(L'.');
+    if (ReservedName(dot == std::wstring::npos ? name : name.substr(0, dot))) name = L"_" + name;
     return name;
 }
 
@@ -97,10 +118,12 @@ bool Openable(const std::wstring& path) {
     static const wchar_t* const bad[] = {
         // programs, libraries, installers and packages
         L".exe", L".com", L".scr", L".pif", L".cpl", L".dll", L".sys", L".drv", L".ocx", L".jar", L".jnlp", L".xll", L".vsix",
-        L".msi", L".msp", L".mst", L".msix", L".msixbundle", L".appx", L".appxbundle", L".appinstaller", L".application",
+        L".msi", L".msp", L".msu", L".mst", L".msix", L".msixbundle", L".appx", L".appxbundle", L".appinstaller", L".application",
         L".appref-ms", L".xbap", L".gadget", L".diagcab",
+        // disk images that Windows mounts when opened
+        L".iso", L".vhd", L".vhdx", L".img",
         // scripts, also of interpreters that may be installed
-        L".bat", L".cmd", L".ps1", L".psm1", L".psd1", L".ps1xml", L".psc1", L".vb", L".vbs", L".vbe", L".js", L".jse",
+        L".bat", L".cmd", L".ps1", L".psm1", L".psd1", L".ps1xml", L".psc1", L".psc2", L".ps2", L".ps2xml", L".vb", L".vbs", L".vbe", L".js", L".jse",
         L".ws", L".wsf", L".wsh", L".wsc", L".sct", L".hta", L".msh", L".msh1", L".msh2", L".mshxml",
         L".py", L".pyw", L".pyz", L".pyzw", L".rb", L".pl", L".ahk",
         // shortcuts and files that change Windows or run something when opened
@@ -175,7 +198,8 @@ long long SizeInParts(int status, const std::wstring& contentRange, long long kn
     if (slash != std::wstring::npos && slash + 1 < contentRange.size() && contentRange[slash + 1] != L'*')
         total = _wtoi64(contentRange.c_str() + slash + 1);
     if (total <= 0 && known > 0) total = known;
-    return total;
+    // A size nobody has (a petabyte) is a lie: refuse the parts and let the download run in one piece.
+    return total > MAX_SIZE ? 0 : total;
 }
 
 Transfer::Transfer(Network& network, Disk& disk, long long size, int connections,
@@ -188,8 +212,8 @@ void Transfer::Start() {
     parts_.resize(n);
     for (int i = 0; i < n; i++) {
         Part& p = parts_[i];
-        p.start = p.pos = p.failedAt = (size_ * i) / n;
-        p.end = i == n - 1 ? size_ - 1 : (size_ * (i + 1)) / n - 1;
+        p.start = p.pos = p.failedAt = PartStart(size_, i, n);
+        p.end = i == n - 1 ? size_ - 1 : PartStart(size_, i + 1, n) - 1;
         p.active = true;
     }
     changed_(true);
@@ -457,7 +481,8 @@ struct PartFile::Shared {
             if (order.kind == Order::Finish) {
                 if (!broken) {
                     MarkFromInternet(part);   // before the file appears under its name
-                    result = MoveFileExW(part.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+                    // no REPLACE_EXISTING: a file that appeared under this name meanwhile is not ours to overwrite
+                    result = MoveFileExW(part.c_str(), target.c_str(), 0) != 0;
                 }
                 if (!result) DeleteFileW(part.c_str());
                 finished(result);

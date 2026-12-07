@@ -16,6 +16,17 @@
 namespace updwin {
 namespace {
 
+// The mark of the web: what Windows looks at before it runs a file from the internet (SmartScreen, the
+// "this file came from another computer" prompt). The same stream downloads.cpp writes for a download.
+void MarkFromInternet(const std::wstring& path) {
+    HANDLE h = CreateFileW((path + L":Zone.Identifier").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;   // a drive that cannot hold the mark (FAT32)
+    static const char ZONE[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
+    DWORD written = 0;
+    WriteFile(h, ZONE, sizeof(ZONE) - 1, &written, nullptr);
+    CloseHandle(h);
+}
+
 class Host : public updfetch::Host {
 public:
     explicit Host(const Env& env) : env_(env) {}
@@ -52,6 +63,7 @@ public:
     void EnsureDir(const std::wstring& dir) override { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); }
     void Remove(const std::wstring& path) override { DeleteFileW(path.c_str()); }
     bool Replace(const std::wstring& from, const std::wstring& to) override {
+        MarkFromInternet(from);   // before the installer appears under its name, as for every other download
         return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
     }
     void Checked(unsigned long long nowMs) override { env_.checked(nowMs); }
@@ -86,7 +98,7 @@ void Worker(const Env& env, bool download) {
     cfg.updatesDir = env.updatesDir;
     const updfetch::Outcome o = updfetch::Run(host, cfg, download);
     Msg m;
-    m.version = o.version; m.page = o.page; m.path = o.path; m.error = o.error;
+    m.version = o.version; m.page = o.page; m.path = o.path; m.error = o.error; m.sha = o.sha;
     switch (o.kind) {
     case updfetch::Outcome::Kind::Failed: m.event = Event::Failed; break;
     case updfetch::Outcome::Kind::UpToDate: m.event = Event::UpToDate; break;

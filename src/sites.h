@@ -31,6 +31,9 @@ std::string HostFromAuthority(std::string authority);
 // The part of a host name a site is known by: example.com, or example.co.uk for the common
 // two-part endings. An IP address is a site of its own.
 std::string_view SiteOf(std::string_view host);
+// Whether two addresses are on the same site (SiteOf of their hosts). False when either has no host,
+// or a host that is not plain ASCII (an address from the browser is in punycode).
+bool SameSite(const std::wstring& a, const std::wstring& b);
 
 // ---- site exceptions
 

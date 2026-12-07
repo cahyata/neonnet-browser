@@ -207,6 +207,7 @@ void ExistingGoodFileIsReused() {
     const Outcome o = updfetch::Run(host, Cfg(), true);
     CHECK(o.kind == Outcome::Kind::Ready);
     CHECK(o.path == DEST);
+    CHECK(o.sha == HASH);   // main.cpp checks the file against it again before it runs the installer
     CHECK(host.downloads == 0);
     CHECK(host.dirs.size() == 1 && host.dirs[0] == DIR);
     CHECK(host.removed.empty() && host.replaced.empty());

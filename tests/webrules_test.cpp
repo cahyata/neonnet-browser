@@ -86,7 +86,7 @@ void ListedHosts() {
     CHECK(!Blocked("https://notads.example/") && !Blocked("https://listed.test/") && !Blocked("https://example/"));
     CHECK(!Blocked("https://skipped.test/") && !Blocked("https://indented.test/"));
     CHECK(!Blocked("https://com/") && !Blocked("https://other.com/"));   // never the bare ending
-    CHECK(!Blocked("https://ads.example./"));                            // a trailing dot is another name
+    CHECK(Blocked("https://ads.example./") && Blocked("https://cdn.ads.example../"));   // the dot of the DNS root names the same host
     // only http and https, written in lower case as Chromium does
     CHECK(!Blocked("wss://ads.example/") && !Blocked("ws://ads.example/") && !Blocked("HTTPS://ads.example/"));
     CHECK(!Blocked("data:text/plain,ads.example") && !Blocked("https:///ads.example") && !Blocked(""));

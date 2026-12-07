@@ -31,7 +31,17 @@ static void Addresses() {
     CHECK(sites::HostFromAuthority("::1") == "::1");
     CHECK(sites::HostFromAuthority("[::1").empty());
     CHECK(sites::HostFromAuthority("").empty());
+    CHECK(sites::HostFromAuthority("ads.Example.") == "ads.example");
+    CHECK(sites::HostFromAuthority("user@host.com.:8080") == "host.com");
+    CHECK(sites::HostFromAuthority("...").empty());
 
+    CHECK(sites::SameSite(L"https://www.example.com/a", L"http://cdn.example.com:8080/b.mp4"));
+    CHECK(sites::SameSite(L"https://example.com./a", L"https://EXAMPLE.com/b"));
+    CHECK(!sites::SameSite(L"https://example.com/", L"https://example.net/"));
+    CHECK(!sites::SameSite(L"https://a.github.io/", L"https://b.github.io/"));
+    CHECK(!sites::SameSite(L"", L"https://example.com/"));
+    CHECK(!sites::SameSite(L"about:blank", L"about:blank"));
+    CHECK(!sites::SameSite(L"https://exämple.com/", L"https://exämple.com/"));
     CHECK(sites::SiteOf("example.com") == "example.com");
     CHECK(sites::SiteOf("a.b.example.com") == "example.com");
     CHECK(sites::SiteOf("news.example.co.uk") == "example.co.uk");
@@ -40,6 +50,12 @@ static void Addresses() {
     CHECK(sites::SiteOf("10.0.1.10") == "10.0.1.10" && sites::SiteOf("192.168.1.10") == "192.168.1.10");
     CHECK(sites::SiteOf("::1") == "::1" && sites::SiteOf("::ffff:1.2.3.4") == "::ffff:1.2.3.4");
     CHECK(sites::SiteOf("").empty());
+    CHECK(sites::SiteOf("a.github.io") != sites::SiteOf("b.github.io"));
+    CHECK(sites::SiteOf("x.y.github.io") == "y.github.io");
+    CHECK(sites::SiteOf("github.io") == "github.io");
+    CHECK(sites::SiteOf("victim.github.io") == "victim.github.io");
+    CHECK(sites::SiteOf("www.example.com") == "example.com");
+    CHECK(sites::SiteOf("a.b.co.uk") == "b.co.uk");
 }
 
 static void EachListCoversItsHosts() {
