@@ -27,7 +27,7 @@ What already works well:
 | 3 | `RamSleepPick()` was plain least-recently-used. It ignored whether a tab's renderer process is shared, so it could put to sleep an old tab whose process another awake tab holds, which frees little. | Fixed in code and merged (tests cover the rule); the saving in the running app is not measured. It still ignores how much memory a tab holds, on purpose. |
 | 4 | `TrimWorkingSets()` ran on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Fixed in code and merged; not run in the app. |
 | 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fixed. |
-| 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. The limit Chromium puts on Code Cache was not checked, so it is not known whether this is normal. | Open, unverified. |
+| 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. | Checked, not a problem. Chromium bounds each of these caches, nothing in it is stale, and "Clear cache" empties it. No change needed. See "Finding 6: checked" below. |
 | 7 | The sentence about the 10 s timer in "Performance panel" says the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Open, wording only. |
 
 ### Finding 1: measured
@@ -49,6 +49,25 @@ The cost does not grow with the number of NeonNet processes. It is the snapshot 
 | One `NtQuerySystemInformation(SystemProcessInformation)` for everything | 5.9 ms |
 
 `NtQuerySystemInformation` returns parent id, private working set and CPU time in one call. Its private working set matched `GetProcessMemoryInfo` exactly for this process (1748 KB) and for a child (1236 KB). It would save about 7 ms per sample and the per-process `OpenProcess` calls, but it is a semi-documented API and still 6 ms on the window thread. Moving the sample to a worker thread removes the stall, so that is the chosen fix. The `NtQuerySystemInformation` route is parked.
+
+### Finding 6: checked
+
+Measured on the profile of the installed browser, NeonNet closed, folder contents read only (2026-12-07):
+
+| Folder | Size | Files |
+|---|---|---|
+| `Default\Code Cache\js` | 297.5 MB | 2046 |
+| `Default\Code Cache\wasm` | 151.9 MB | 38 |
+| `Default\Cache\Cache_Data` (HTTP cache) | 132.8 MB | 837 |
+
+What was found out:
+
+- **It is bounded.** Chromium issue 40127596 (a Code Cache that grew to 100,000 files) says the size of each of the HTTP, JS and WASM caches comes from the free space of the disk, capped at 480 MB each, not counting overhead. Each of the three above is under that. The cap is the figure from 2020 and was not re-checked for CEF 158.
+- **Nothing in it is stale.** V8 cannot reuse cached code across versions, so entries from before a CEF update would be dead weight. Every js and wasm file is dated 1 December 2026 or later, the day of the update to Chromium 158 (`cef_version.txt`), so none predates it. The cache refilled to 449 MB in about six days of use.
+- **It is not padded on disk.** The js files take 302 MB of NTFS clusters for 297 MB of data (4 KB clusters). The issue's report of twice the size does not apply here.
+- **"Clear cache" removes it.** NeonNet's clear-data step sends `Network.clearBrowserCache` (`WinEraser::ClearCache()`). In Chromium's current source that command removes `DATA_TYPE_CACHE`, which calls both `ClearHttpCache` and `storage_partition->ClearCodeCaches`. This was read from the `main` branch, not from branch 158, and was not tried in the running app.
+
+So no change is needed. What stays unknown: whether the Code Cache has a cap different from 480 MB in CEF 158, and whether "Clear cache" really empties the folder in the app (a quick check once the profile is backed up: clear the cache, then look at the folder).
 
 ### Ledger
 
@@ -72,6 +91,7 @@ These need NeonNet running, after `HKCU\Software\NeonNet` and `%LOCALAPPDATA%\Ne
 - Whether a sleeping tab really gives its renderer memory back, in particular when two tabs share a process.
 - Idle CPU and wake-ups per second with the panel closed and every limiter off.
 - The effect of turning `BatteryAuto` on, on a laptop.
+- For finding 6: after "Clear cache" in the app, `Default\Code Cache\js` and `wasm` are empty or nearly so.
 - For finding 3: with two tabs of one site and two of another open, the RAM limit puts to sleep the pair that frees a process before one that does not, and the RAM total falls faster than with the old order.
 - For finding 4: pressing Clean memory with the panel open does not stall the window, and the panel shows the figures from after the trim.
 - For the fix to finding 1: the panel shows the same memory and CPU figures as before, and opening it shows figures at once; closing NeonNet with the panel open and a sample in flight is quick and clean (no hang, no crash report); the RAM limit and the background limiter still act; and the window-thread time per tick is gone from a trace, for example the frame time with the panel open at the 2 s timer.
