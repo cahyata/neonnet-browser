@@ -22,7 +22,8 @@ struct Snapshot {
 };
 
 // Measures this process and everything it started. CPU is relative to the previous call, so the
-// first value after a long pause covers the whole pause.
+// first value after a long pause covers the whole pause. Not thread-safe: that previous call is
+// kept in module state, so only one thread may be in it at a time.
 Snapshot Sample();
 
 // Whether `pid` is a process this one started, directly or through another. False for this process.
