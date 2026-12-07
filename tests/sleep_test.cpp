@@ -149,6 +149,83 @@ void RamLimitSkipsProtectedTabsAndCountsThem() {
     CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, now - 1, now).blocked == 0);
 }
 
+void RamLimitPrefersATabThatFreesItsProcess() {
+    const unsigned long long now = 100000;
+    // 2 was used longest ago, but it shares its process with the selected 3, which stays awake, so
+    // sleeping it would free nothing; 4 owns process 20 alone and goes instead, although it is newer.
+    std::vector<TabFacts> tabs = { Live(1, now), Live(2, 1000), Selected(3, now), Live(4, 9000) };
+    tabs[1].pid = 10;
+    tabs[2].pid = 10;
+    tabs[3].pid = 20;
+    sleeppolicy::RamPick pick = sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now);
+    CHECK(pick.tab == 4 && pick.blocked == 0);
+}
+
+void RamLimitTreatsTabsThatShareACandidateProcessAsFreeingIt() {
+    const unsigned long long now = 100000;
+    // 2 and 3 both pass the candidate tests and share process 10: neither holds the other awake, and
+    // the process is freed when the last of them sleeps, so both are in the group that frees one.
+    std::vector<TabFacts> tabs = { Selected(1, now), Live(2, 1000), Live(3, 5000), Live(4, 9000) };
+    tabs[1].pid = 10;
+    tabs[2].pid = 10;
+    tabs[3].pid = 20;
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 2);
+}
+
+void RamLimitFallsBackToTheOldestWhenNoTabFreesItsProcess() {
+    const unsigned long long now = 100000;
+    // 2 shares the selected tab's process and 3 shares the split-view pane's, so both stay: the
+    // oldest of them, 3, is picked, not 2, which comes first in the strip.
+    std::vector<TabFacts> tabs = { Selected(1, now), Live(2, 5000), Live(3, 1000), Pane(4, now) };
+    tabs[0].pid = 10;
+    tabs[1].pid = 10;
+    tabs[2].pid = 20;
+    tabs[3].pid = 20;
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 3);
+}
+
+void RamLimitTreatsATabWithNoProcessAsFreeingOne() {
+    const unsigned long long now = 100000;
+    std::vector<TabFacts> tabs = { Selected(1, now), Live(2, 1000), Live(3, 9000) };
+    tabs[0].pid = 10;
+    tabs[1].pid = 10;   // 2 shares the selected tab's process
+    tabs[2].pid = 0;    // 3 has no process yet, as before, so it frees one
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 3);
+}
+
+void RamLimitKeepsATabWhoseOnlySharerIsProtected() {
+    const unsigned long long now = 100000;
+    // 2 shares process 20 with 3, and 3 stays awake: it holds the process, so 2 is not in the group
+    // that frees one. 4 owns its process alone and goes, newer or not.
+    std::vector<TabFacts> tabs = { Selected(1, now), Live(2, 1000), Live(3, now), Live(4, 9000) };
+    tabs[0].pid = 30;
+    tabs[1].pid = 20;
+    tabs[2].pid = 20;
+    tabs[2].typedText = true;
+    tabs[3].pid = 40;
+    sleeppolicy::RamPick pick = sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now);
+    CHECK(pick.tab == 4 && pick.blocked == 1);   // 3 is still counted as a protected tab it skipped
+    tabs[2].typedText = false;
+    tabs[2].audioUntilMs = now + 1;   // sound keeps the sharer awake too
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 4);
+}
+
+void RamLimitIgnoresASharerThatHasNoBrowser() {
+    const unsigned long long now = 100000;
+    // 3 shares process 20 with 2 but is asleep: it no longer holds the process, so 2 frees it and
+    // goes, though 4 owns its process alone too and is only newer.
+    std::vector<TabFacts> tabs = { Selected(1, now), Live(2, 1000), Live(3, now), Live(4, 9000) };
+    tabs[0].pid = 30;
+    tabs[1].pid = 20;
+    tabs[2].pid = 20;
+    tabs[3].pid = 40;
+    tabs[2].discarded = true;
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 2);
+    tabs[2].discarded = false;
+    tabs[2].hasBrowser = false;   // no browser at all means the same
+    CHECK(sleeppolicy::RamSleepPick(tabs, 512, 600 * MB, 0, now).tab == 2);
+}
+
 void SleepBackgroundTabsKeepsWhatMustStayAwake() {
     const unsigned long long now = 500000;
     std::vector<TabFacts> tabs;
@@ -245,6 +322,12 @@ void SleepTests() {
     BatterySaverLeavesTheProtectedTabsAlone();
     RamLimitSleepsTheLeastRecentlyUsedTab();
     RamLimitSkipsProtectedTabsAndCountsThem();
+    RamLimitPrefersATabThatFreesItsProcess();
+    RamLimitTreatsTabsThatShareACandidateProcessAsFreeingIt();
+    RamLimitFallsBackToTheOldestWhenNoTabFreesItsProcess();
+    RamLimitTreatsATabWithNoProcessAsFreeingOne();
+    RamLimitKeepsATabWhoseOnlySharerIsProtected();
+    RamLimitIgnoresASharerThatHasNoBrowser();
     SleepBackgroundTabsKeepsWhatMustStayAwake();
     ProtectionNamesTheFirstReason();
     PrioritiesFollowTheLimiters();

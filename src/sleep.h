@@ -101,9 +101,12 @@ int WantedNetLimitKB(int limitKB, bool limitAllTabs, bool inUse);
 int BatterySleepPick(const std::vector<TabFacts>& tabs, bool batterySaver, unsigned long long lastSleepMs,
                      unsigned long long nowMs);
 
-// The tab the RAM limit puts to sleep, 0 for none: the background tab used longest ago that is not
-// protected. Only while `totalBytes` is over `limitMb` (0: no limit) and at least SLEEP_COOLDOWN_MS
-// after `lastSleepMs`. `blocked` counts the protected ones it skipped; it is 0 when it did not look.
+// The tab the RAM limit puts to sleep, 0 for none. It takes the unprotected background tabs in two
+// groups: those that free their renderer process, which no tab that stays awake shares, and the rest,
+// which share their process with such a tab. It picks the one used longest ago in the first group, or
+// in the second when the first is empty. Only while `totalBytes` is over `limitMb` (0: no limit) and
+// at least SLEEP_COOLDOWN_MS after `lastSleepMs`. `blocked` counts the protected ones it skipped; it
+// is 0 when it did not look.
 RamPick RamSleepPick(const std::vector<TabFacts>& tabs, int limitMb, unsigned long long totalBytes,
                      unsigned long long lastSleepMs, unsigned long long nowMs);
 

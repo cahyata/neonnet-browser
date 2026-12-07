@@ -13,6 +13,20 @@ namespace {
 // asleep, nor on screen, nor loading.
 bool AutoSleepable(const TabFacts& t) { return t.hasBrowser && !t.discarded && !t.inUse && !t.loading; }
 
+// Whether putting `candidate` to sleep frees its renderer process: no other tab that stays awake
+// holds the same process. A tab that is asleep already (no browser) does not hold it, and neither
+// does another candidate, which goes in turn. A tab with no process (pid 0) frees nothing and is
+// held by nothing, so it counts as one, as before. Dock apps are not tabs and are left out.
+bool FreesProcess(const std::vector<TabFacts>& tabs, const TabFacts& candidate, unsigned long long nowMs) {
+    if (!candidate.pid) return true;
+    for (const TabFacts& t : tabs) {
+        if (&t == &candidate || t.pid != candidate.pid) continue;
+        if (!t.hasBrowser || t.discarded) continue;
+        if (!AutoSleepable(t) || ProtectionOf(t, nowMs) != Protection::None) return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool BatterySaverActive(bool manual, bool batteryAuto, const Battery& battery) {
@@ -84,16 +98,19 @@ RamPick RamSleepPick(const std::vector<TabFacts>& tabs, int limitMb, unsigned lo
     RamPick pick;
     if (!limitMb || totalBytes <= static_cast<unsigned long long>(limitMb) * 1024 * 1024) return pick;
     if (nowMs - lastSleepMs < SLEEP_COOLDOWN_MS) return pick;
-    const TabFacts* oldest = nullptr;
+    const TabFacts* freeOldest = nullptr;     // its process goes with it: no tab that stays awake uses it
+    const TabFacts* sharedOldest = nullptr;   // it shares its process with a tab that stays awake
     for (const TabFacts& t : tabs) {
         if (!AutoSleepable(t)) continue;
         if (ProtectionOf(t, nowMs) != Protection::None) {
             pick.blocked++;
             continue;
         }
+        const TabFacts*& oldest = FreesProcess(tabs, t, nowMs) ? freeOldest : sharedOldest;
         if (!oldest || t.lastActiveMs < oldest->lastActiveMs) oldest = &t;
     }
-    if (oldest) pick.tab = oldest->id;
+    if (freeOldest) pick.tab = freeOldest->id;
+    else if (sharedOldest) pick.tab = sharedOldest->id;
     return pick;
 }
 
