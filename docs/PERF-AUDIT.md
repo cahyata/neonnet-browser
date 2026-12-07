@@ -1,0 +1,99 @@
+# Performance audit
+
+Work notes from the performance and memory-management audit of 2026-12-07 (`src/` and `ui/`). It records what was measured, what was only read from the code, and what is still unmeasured. Read it before proposing a performance change, so an idea that was already tried or rejected is not run again.
+
+> [!NOTE]
+> Scope and limits: static reading of `src/perf.cpp`, `src/sleep.cpp`, `src/webrules.cpp`, `src/history.cpp`, the timers and containers in `src/main.cpp`, and the polling and animation code in `ui/`, plus two micro-benchmarks of the Windows calls (`tools/bench_perf_sample.cpp`). NeonNet itself was not started, because `build/app` shares its profile with the installed browser (see `AGENTS.md`). No figure below is a live RAM or CPU measurement of the browser.
+
+## Verdict
+
+The memory management is sound by design. What is measured to be wrong is one cost on the window thread (finding 1). What is a product decision is that every limiter is off by default (finding 2).
+
+What already works well:
+
+- **Right metric.** `perf.cpp` reads the private working set of each process, so shared memory is not counted twice.
+- **Tested policy.** `sleep.cpp` has no CEF and no window code and is covered by `tests/sleep_test.cpp`. Tabs with sound, typed text or a keep-awake site are protected. The selected tab and the panes of split view are never put to sleep. Automatic sleeps are 5 seconds apart.
+- **Process priority.** Background tabs and the hidden dock apps run at below-normal priority with EcoQoS.
+- **Bounded data.** History 20,000, closed tabs 25, downloads 500, hosts per tab 40. `g_tabBlocks` is erased when a browser closes.
+- **Cheap hot paths.** The blocklist is one arena of `string_view`s found by binary search, loaded on a thread. History is saved on a thread.
+- **Quiet when idle.** The panel is a browser only while open, and `TIMER_PERF` is killed when nothing needs it. The downloads page polls only while visible, and the new tab cat stops blinking when the page is hidden.
+
+## Findings
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | `perf::Sample()` ran on the window thread from `WM_TIMER` (`OnPerfTimer()`). | Fix written, effect not measured. |
+| 2 | Every limiter is off by default: `RamLimitMB` 0, `BgLimit`, `BatterySaver` and `BatteryAuto` off (`settings.cpp`). Out of the box no tab is ever put to sleep. | Open. Product decision, not a bug. Turning `BatteryAuto` on by default would only act at 25% charge or less, unplugged. |
+| 3 | `RamSleepPick()` is plain least-recently-used. It ignores how much memory a tab holds and whether its process is shared, so it can put to sleep a small old tab that frees nothing. | Open. Not a bug. |
+| 4 | `TrimWorkingSets()` runs on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Open, low priority. |
+| 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fix written. |
+| 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. The limit Chromium puts on Code Cache was not checked, so it is not known whether this is normal. | Open, unverified. |
+| 7 | The sentence about the 10 s timer in "Performance panel" says the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Open, wording only. |
+
+### Finding 1: measured
+
+`perf::Sample()` was called with 0, 10 and 30 dummy child processes on a machine with 289 system processes. 200 samples each, release build (`/O2`).
+
+| Children | Sampled | p50 | p95 | max |
+|---|---|---|---|---|
+| 0 | 1 | 13.5 ms | 19.2 ms | 46.1 ms |
+| 10 | 21 | 13.8 ms | 18.7 ms | 50.8 ms |
+| 30 | 61 | 15.7 ms | 21.7 ms | 68.3 ms |
+
+The cost does not grow with the number of NeonNet processes. It is the snapshot of the whole system. One 60 Hz frame is 16.6 ms, so a tick can drop a frame.
+
+| Step | p50 |
+|---|---|
+| `CreateToolhelp32Snapshot` | 8.6 ms |
+| Walking the process list | 4.2 ms |
+| One `NtQuerySystemInformation(SystemProcessInformation)` for everything | 5.9 ms |
+
+`NtQuerySystemInformation` returns parent id, private working set and CPU time in one call. Its private working set matched `GetProcessMemoryInfo` exactly for this process (1748 KB) and for a child (1236 KB). It would save about 7 ms per sample and the per-process `OpenProcess` calls, but it is a semi-documented API and still 6 ms on the window thread. Moving the sample to a worker thread removes the stall, so that is the chosen fix. The `NtQuerySystemInformation` route is parked.
+
+### Ledger
+
+| Idea | Baseline to result | Verdict | Why |
+|---|---|---|---|
+| Sample on a worker thread | 13.5 ms (46-68 ms spikes) on the window thread to 0 | Written, not yet measured | The window thread no longer calls `perf::Sample()`, which the code shows. Keep only if a run of the app confirms the tick is gone and the panel's numbers are unchanged. |
+| One `NtQuerySystemInformation` instead of the toolhelp snapshot | 13.5 ms to about 6 ms | Parked | Smaller gain than the thread move and a less stable API. Revisit only if the sample must stay on the window thread. |
+
+## Reproducing the numbers
+
+`tools/bench_perf_sample.cpp` is the harness behind finding 1. It links `src/perf.cpp` as it is, starts N dummy `ping` processes to stand in for renderers, and prints the three tables above (the sample, where its time goes, and whether the two private working sets agree). It does not start NeonNet and does not touch its profile. The build command is in the file header. Compare runs only on the same machine, at the same load, with the same child count: a run on the same machine a few hours later gave 14.1 ms p50 at 10 children, against 13.8 ms above, so differences under about 1 ms are noise.
+
+## Not measured
+
+These need NeonNet running, after `HKCU\Software\NeonNet` and `%LOCALAPPDATA%\NeonNet` are backed up:
+
+- RAM per tab, and the browser's idle RAM with N tabs.
+- Whether a sleeping tab really gives its renderer memory back, in particular when two tabs share a process.
+- Idle CPU and wake-ups per second with the panel closed and every limiter off.
+- The effect of turning `BatteryAuto` on, on a laptop.
+- For the fix to finding 1: the panel shows the same memory and CPU figures as before, and opening it shows figures at once; closing NeonNet with the panel open and a sample in flight is quick and clean (no hang, no crash report); the RAM limit and the background limiter still act; and the window-thread time per tick is gone from a trace, for example the frame time with the panel open at the 2 s timer.
+
+## Work in flight
+
+Delete this section once the branches are merged, and set the finding statuses above to Fixed.
+
+| Task | Branch | State |
+|---|---|---|
+| Take the sample off the window thread (finding 1) | `perf/sample-off-ui-thread`, commit `5fcfd6e` | Written and read through. The child that wrote it reports the app build and the tests pass (53317 checks, 0 failed); I did not rebuild it. The app was never started. Not merged. |
+| Fix the timer figures in `ARCHITECTURE.md` (finding 5) | `docs/perf-timings`, commit `0991da6` | Two words changed. Not merged. |
+
+The two branches conflict in `docs/ARCHITECTURE.md`: both edit the same one-line paragraph of "Performance panel". `git merge-tree` shows no other conflict, and `perf/sample-off-ui-thread` merges cleanly into `main` on its own. Merge `docs/perf-timings` first, then resolve the single line by keeping both edits.
+
+Review of the thread move, read from the diff of `src/main.cpp`:
+
+- One sample at a time: `s_perfBusy.exchange(true)` guards the only call to `perf::Sample()`, which is inside the worker. A request that arrives while one runs waits in `s_perfWaiting` and gets a fresh sample afterwards, so the follow-up after the trim still sees post-trim figures.
+- All `g.*` perf fields and the tab fields are written in `ApplyPerfSnapshot()` on the window thread. The worker touches only `perf::Sample()` and `PostMessageW`.
+- Closing: `BeginClose()` sets `g.closing`, then joins the thread. A second join after `CefRunMessageLoop()` covers a window torn down without `BeginClose()`. A queued result is dropped by the `WM_APP_PERF` handler. The join cannot deadlock, because the worker never waits on the window thread.
+- A failed `PostMessageW` deletes the posted function.
+- Order inside the completion is the same as before: priorities, RAM limit, panel push.
+- No synchronous `perf::Sample()` is left. The four old callers (`OnPerfTimer`, `SetPanelOpen`, `OnPerfCommand`, the `TIMER_TRIM` handler) now use `RequestPerfSample()`. `perf::TrimWorkingSets()` and `perf::Started()` use no module state, so they may still run on the window thread.
+
+Small points, none blocking:
+
+- `SetPanelOpen(true)` now also pushes the figures when the sample arrives. Before it only sampled.
+- If `PostMessageW` ever failed while the window is alive (full message queue), `s_perfBusy` would stay set and sampling would stop for the rest of the run. Very unlikely.
+- A result posted but not yet handled when the loop ends leaks one small object at exit.
+- Nothing tests this code. It is glue in `main.cpp`, so the unit tests only prove it compiles. Only a run of the app shows that it works.
