@@ -36,6 +36,8 @@ The installer adds NeonNet to the list too, so the button is only needed for a c
 | Thin line under the address bar | Animated pink-cyan bar while a page is loading |
 | Status bar | Left: download and upload speed of the computer, then the status (LINK STABLE, LOADING..., SIGNAL LOST, the hovered link address, or download progress). Right: zoom (when not 100%), SCAN ON and the clock |
 
+Pointing at a button or link on NeonNet's pages and toolbar shows its name in a small neon box after a moment, in the theme's colours and the interface language.
+
 Moving and resizing:
 - **Move:** drag an empty part of the tab row, or the status bar.
 - **Maximize:** double-click an empty part of the tab row.
@@ -69,10 +71,21 @@ While you type, a list opens under the address bar with matching bookmarks (`★
 
 - **Up / Down:** move through the list. The address bar shows the chosen address; Enter opens it. Going up past the first entry brings back what you typed.
 - **Click** a row to open it.
+- **Switch to tab:** when what you typed matches a tab that is already open (two letters or more, in its title or address), up to three such tabs (not the one you are on, and not a new tab page) are listed under the first row, each with a **Switch to tab →** button. Click one to go to that tab instead of opening the page again.
 - **Esc:** closes the list and keeps your text. Esc again restores the page's address.
 - **Inline completion:** when the best match is a secure address that starts with what you typed, the rest is filled in and selected (`git` becomes `git`**`hub.com`**). Press Enter to accept it, or keep typing or press Backspace to ignore it.
 
 Matches must contain every word you typed, in the address or the title. Pages you visit often, recently, or have bookmarked rank higher. Suggestions come only from your own bookmarks and history on this computer; nothing you type is sent to a server for them. Text you submit as a search goes to your search engine, as before.
+
+## Command palette
+
+Ctrl+K opens a box in the middle of the window, over a dimmed page. Type to find a tab, a command, a bookmark, a page from your history, a setting, a search engine or a proxy profile, and Enter runs the chosen row. On the history, bookmarks, downloads, passwords, permissions, extensions and settings pages Ctrl+K goes to the page's own search box, so open the palette there with Ctrl+Shift+K. The shortcut can be changed under **Settings > Keybindings**.
+
+- **Where to look:** start with `@` to see open tabs only (across workspaces), or with `>` to see commands only.
+- **Headings:** results sit under small headings: **Open tabs**, **Workspaces**, **Commands**, **Downloads**, **Bookmarks**, **History** and **Search**. Once you type two letters, your downloads are listed too (Enter opens the file, or shows it in its folder when it cannot be opened from here).
+- **Recent:** with nothing typed, the last five commands you ran from the palette come first.
+- **Tab rows:** a tab row shows the site's icon. Tabs with the same address are one row with a count (`x2`), and Enter goes to the one that is active, else the first. A sleeping tab has a moon. The letters you typed are in the accent colour.
+- **Keys:** `↑` and `↓` move, **Alt+1** to **Alt+9** run the row with that number (the numbers show while Alt is held), **Ctrl+W** closes the tab of a tab row and keeps the palette open, **Ctrl+Enter** opens a web, bookmark or history row in a new tab, and Esc or a click outside closes the palette.
 
 ## Performance panel & Battery Saver
 
@@ -100,7 +113,7 @@ Sound is detected from audio and video elements on the page that are playing, no
 
 | Keys | Action |
 |---|---|
-| Ctrl+K | Command palette (`@` tabs across workspaces, `>` commands, settings sections, search engines, proxy profiles, and downloads after typing 2+ letters) |
+| Ctrl+K | Command palette, see [Command palette](#command-palette). Ctrl+Shift+K also opens it, and is the key to use on the list pages, where Ctrl+K goes to their search box |
 | Ctrl+Alt+S | Toggle Split View (2 tabs side-by-side) |
 | Ctrl+Alt+Left / Right | Focus left / right pane in Split View |
 | Ctrl+Alt+R | Toggle Reader Mode (clean article view) |
@@ -245,13 +258,22 @@ In **Settings > ACCESSIBILITY**:
 - **High contrast:** stronger text and border contrast, no scanlines or shadows, and easily told apart accents. It follows Windows' high contrast setting until you choose yourself.
 - **Minimum font size:** 12 to 20 px for web pages opened afterwards.
 
+### NeonNet's own pages
+
+NeonNet's own pages (history, bookmarks, downloads, passwords, permissions, extensions, settings, the new tab page, the performance panel and the warning and SIGNAL LOST pages) are written for the keyboard and for screen readers whatever these settings are:
+
+- Buttons say what they act on (**DELETE** reads with the site or file it removes), switches and choices announce their state, and a failed request shows a message with **RETRY** instead of an empty list.
+- A list that refreshes, such as the downloads page, keeps the keyboard focus where it was. Dialogs keep **Tab** inside and give the focus back when they close.
+- Buttons that show only on hover stay visible on a touch screen, and are 32 px tall.
+- An action that cannot be undone asks for a second click: **FORGET SITE**, **DELETE ALL SAVED PASSWORDS**, cancelling a download on the downloads page, **RESET ALL TO DEFAULTS**, and closing a tab from the performance panel. Removing a speed dial on the new tab page offers **UNDO** for five seconds.
+
 ## Quick start tips
 
 A card on the new tab page shows the main shortcuts. Dismiss it with **DISMISS**; **Settings > START > Show Quick Start Tips on New Tab** brings it back.
 
 ## Split View, Reader Mode & Social Dock
 
-- **Split View (`Ctrl+Alt+S`):** View 2 tabs side-by-side or stacked top/bottom in one combined tab-strip pill with a draggable center divider (minimum 320 DIP wide side-by-side, 160 DIP tall stacked; double-click to reset 50/50). Hovering the divider reveals buttons to swap panes, rotate layout (side-by-side / stacked, also in the command palette), close the active pane, or exit Split View; the active pane is marked with an accent edge while the inactive pane dims slightly. You can also drag a tab to the left, right, top, or bottom edge of the page area to start Split View, or drop onto a pane while Split View is active to replace that pane (press `Esc` to cancel). Also available from a tab's right-click menu (**Split with active tab**, **Swap split panes**, **Exit split view**) and the `≡` menu. Switching to another tab or opening a new one keeps Split View waiting in the tab strip: click either half of the pill to bring both panes back. Closing or moving one of the split tabs to another workspace, or switching workspace, exits Split View.
+- **Split View (`Ctrl+Alt+S`):** View 2 tabs side-by-side or stacked top/bottom in one combined tab-strip pill with a draggable center divider (minimum 320 DIP wide side-by-side, 160 DIP tall stacked; double-click to reset 50/50). Hovering the divider reveals buttons to swap panes, rotate layout (side-by-side / stacked; the command palette has it as **Rotate Split View Layout**), close the active pane, or exit Split View; the active pane is marked with an accent edge while the inactive pane dims slightly. You can also drag a tab to the left, right, top, or bottom edge of the page area to start Split View, or drop onto a pane while Split View is active to replace that pane (press `Esc` to cancel). Also available from a tab's right-click menu (**Split with active tab**, **Swap split panes**, **Exit split view**) and the `≡` menu. Switching to another tab or opening a new one keeps Split View waiting in the tab strip: click either half of the pill to bring both panes back. Closing or moving one of the split tabs to another workspace, or switching workspace, exits Split View.
 - **Reader Mode (`Ctrl+Alt+R` / `READ` in address bar):** Strips ads, sidebars, and navigation into an isolated clean reading view with reading-time estimate, `A-`/`A+` font sizing, font family switcher (`SANS`/`SERIF`/`MONO`), and 4 themes (`NEON`, `DARK`, `SEPIA`, `LIGHT`). Default appearance can be set in **Settings**.
 - **Social Dock (`Ctrl+Alt+W` / the sidebar icon at the left of the navigation row):** Opens a resizable left side dock for **WhatsApp**, **Instagram**, and **Discord** with unread indicators, reload, and per-app mute. External links clicked inside the dock open in the main browser.
 
@@ -317,7 +339,7 @@ Open it with Ctrl+H, the `≡` menu, or **HISTORY** on the new tab page. You can
 
 ## Settings
 
-Ctrl+, , the `≡` menu (**Settings**), or **SETTINGS** on the new tab page opens the settings page. Every change is saved and applied at once.
+Ctrl+, , the `≡` menu (**Settings**), or **SETTINGS** on the new tab page opens the settings page. Every change is saved and applied at once. An option whose value is not the default shows a small arrow after its label; click it to put the default back. A change that could not be saved says **COULD NOT SAVE**.
 
 | Setting | What it does |
 |---|---|

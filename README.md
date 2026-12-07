@@ -61,6 +61,7 @@ NeonNet is a native Win32 browser built on the [Chromium Embedded Framework](htt
 
 - High contrast theme, reduced motion, a minimum font size for web pages and screen reader support.
 - Visible keyboard focus, skip links and headings on NeonNet's own pages.
+- NeonNet's own pages are named for screen readers, keep the keyboard focus when a list refreshes, show errors with a retry, and ask for a second click before anything that cannot be undone.
 
 ## Screenshots
 
