@@ -4874,6 +4874,32 @@ static void RequestPerfSample(std::function<void()> then) {
     });
 }
 
+// Trimming asks Windows to empty the working set of every process this one started: about 1 ms
+// each, 28 ms for 21 and 65 ms for 61, so it runs on a thread of its own too. It keeps no state,
+// so it may run next to a sample, but never two at once: a request made while one runs is
+// dropped, as the button was pressed twice. The count comes back to the window, which then takes
+// a fresh sample, so the figures are the ones from after the trim.
+static std::atomic<bool> s_trimBusy{ false };
+static std::thread s_trimThread;   // the trim in flight, joined before the next
+
+static void OnTrimmed(int trimmed) {
+    g.lastTrimCount = trimmed;
+    s_trimBusy = false;
+    RequestPerfSample([] { PushPerf(); InvalidateStatus(); });
+}
+
+static void RequestTrim() {
+    if (g.closing || !g.hwnd) return;
+    if (s_trimBusy.exchange(true)) return;
+    if (s_trimThread.joinable()) s_trimThread.join();   // it has posted its result already
+    const HWND hwnd = g.hwnd;
+    s_trimThread = std::thread([hwnd] {
+        const int trimmed = perf::TrimWorkingSets();
+        auto* job = new std::function<void()>([trimmed] { OnTrimmed(trimmed); });
+        if (!PostMessageW(hwnd, WM_APP_PERF, 0, (LPARAM)job)) delete job;   // the window is gone
+    });
+}
+
 static void PushPerf() {
     if (!g.panel || !g.panelOpen) return;
     auto mb = [](unsigned long long b) { return std::to_wstring((long long)(b / (1024 * 1024))); };
@@ -7194,10 +7220,12 @@ static void BeginClose() {
     SaveSession();   // before the browsers start closing and take the tabs with them
     g_dlJobs.SweepTemp();
     g.closing = true;
-    // A performance sample reads the process list on a thread of its own. Let it finish before the
-    // window goes: the worker never touches the window itself, but a std::thread must not be left
-    // joinable, and a result still in the queue is dropped by its handler once g.closing is set.
+    // A performance sample and a trim walk the process list on threads of their own. Let them
+    // finish before the window goes: they never touch the window itself, but a std::thread must
+    // not be left joinable, and a result still in the queue is dropped by its handler once
+    // g.closing is set.
     if (s_perfThread.joinable()) s_perfThread.join();
+    if (s_trimThread.joinable()) s_trimThread.join();
     for (Tab* t : AllTabs()) if (t->browser) t->browser->GetHost()->CloseDevTools();
     std::vector<CefRefPtr<CefBrowser>> all = g_all;
     for (auto& b : all) b->GetHost()->CloseBrowser(true);
@@ -7343,7 +7371,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_TEMP) g_dlJobs.SweepTemp();
         else if (wp == TIMER_PERF) OnPerfTimer();
         else if (wp == TIMER_AUDIO) OnAudioTimer();
-        else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); RequestPerfSample([] { PushPerf(); InvalidateStatus(); }); }
+        else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); RequestTrim(); }
         else if (wp == TIMER_NET) OnNetTimer();
         else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); g.extSwitch.Flush(g_extHost); }
         else if (wp == TIMER_UPDATE) MaybeAutoCheck();
@@ -7662,9 +7690,10 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
 
     CefRunMessageLoop();
     // A window torn down without BeginClose (a Windows session ending, say) can still have a sample
-    // in flight: the worker posts to a window that is gone and its PostMessage fails, so joining
-    // here is all that is needed.
+    // or a trim in flight: the worker posts to a window that is gone and its PostMessage fails, so
+    // joining here is all that is needed.
     if (s_perfThread.joinable()) s_perfThread.join();
+    if (s_trimThread.joinable()) s_trimThread.join();
     g_client = nullptr;
     g.reqCtx = nullptr;
     store::SaveIfDirty();

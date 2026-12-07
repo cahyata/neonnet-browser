@@ -31,7 +31,8 @@ bool Started(DWORD pid);
 
 // Asks Windows to take unused pages out of the working set of this process and all its
 // descendants (they come back from the page file or from the standby list when used again).
-// Returns how many processes were trimmed.
+// Returns how many processes were trimmed. Keeps no module state, so it may be called from any
+// thread, but it costs about 1 ms per process (65 ms for 61), so the window thread should not.
 int TrimWorkingSets();
 
 // Background priority for one process: low = below-normal priority and Windows' power-saving
