@@ -28,7 +28,7 @@ What already works well:
 | 4 | `TrimWorkingSets()` ran on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Fixed in code and merged; not run in the app. |
 | 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fixed. |
 | 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. | Checked, not a problem. Chromium bounds each of these caches, nothing in it is stale, and "Clear cache" empties it. No change needed. See "Finding 6: checked" below. |
-| 7 | The sentence about the 10 s timer in "Performance panel" says the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Open, wording only. |
+| 7 | The sentence about the 10 s timer in "Performance panel" said the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Fixed: the sentence now says the timer samples every 2 s (panel open) or 10 s (closed, a limiter on), and the push happens only while the panel is open. |
 
 ### Finding 1: measured
 
