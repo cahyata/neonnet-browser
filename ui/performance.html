@@ -15,7 +15,7 @@ body::after{display:none}
 :is(button,input,select,a,[tabindex]):focus-visible{outline:2px solid var(--accent-secondary);outline-offset:2px;box-shadow:0 0 0 2px var(--surface-inset),0 0 8px var(--accent-secondary)}
 :root{--seg-e:#7d4dff}
 html.light,[data-theme="light"]{--seg-e:#5b2fc9}
-html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:12px var(--font-mono);user-select:none;overflow:hidden}
+html,body{margin:0;height:100%;background:var(--surface);color:var(--text);font:13px var(--font-mono);user-select:none;overflow:hidden}
 body{display:flex;flex-direction:column;border-left:1px solid var(--accent-primary);background:linear-gradient(180deg,#140732 0%,#0d0422 100%)}
 html.light body{background:linear-gradient(180deg,#f7f5fc 0%,#ede8f8 100%)}
 header{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 8px;flex:none;border-bottom:1px solid rgba(var(--accent-primary-rgb,255,46,151),.3);background:color-mix(in srgb,var(--surface-inset) 85%,transparent)}
@@ -29,24 +29,24 @@ button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
 #x:hover{background:var(--accent-primary);color:var(--surface)}
 main{flex:1;overflow-y:auto;padding:10px 12px 16px}
 
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .card{background:var(--surface-raised);border:1px solid var(--border);padding:9px 10px;position:relative;margin-bottom:10px}
 .card.accent{border-color:color-mix(in srgb,var(--accent-secondary) 45%,transparent);border-top:2px solid var(--accent-secondary)}
 .card.eco-on{border-color:color-mix(in srgb,var(--success) 65%,transparent);border-top:2px solid var(--success);box-shadow:0 0 18px color-mix(in srgb,var(--success) 8%,transparent) inset}
 .kpis .card{margin-bottom:8px}
-.klbl{font-size:11px;color:var(--text-muted);letter-spacing:1.4px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:8px}
+.klbl{font-size:11px;color:var(--text-muted);letter-spacing:.8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;column-gap:8px}
 .klbl>span{white-space:nowrap}
 .kval{font-size:20px;font-weight:bold;color:var(--accent-secondary);margin:4px 0 4px;letter-spacing:-.5px}
 .kval.pink{color:var(--accent-primary-soft)}
 .spark{width:100%;height:26px;display:block}
-.ksub{font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ksub{font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 .segbar{height:8px;background:var(--surface-inset);border:1px solid var(--border);display:flex;overflow:hidden;margin:6px 0}
 .segbar i{display:block;height:100%;transition:width .3s ease}
 .seg-p{background:var(--accent-secondary)}
 .seg-b{background:var(--accent-primary)}
 .seg-e{background:var(--seg-e)}
-.legend{display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted)}
+.legend{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;font-size:12px;color:var(--text-muted)}
 .legend span{display:inline-flex;align-items:center;gap:4px}
 .legend i{width:7px;height:7px;display:inline-block}
 .legend b{color:var(--text);font-weight:normal}
@@ -57,12 +57,15 @@ main{flex:1;overflow-y:auto;padding:10px 12px 16px}
 @media (prefers-reduced-motion:reduce){.segbar i,.meter i,.bat-fill{transition:none}}
 
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
-.act{display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:11px;font-weight:bold;letter-spacing:.7px;background:color-mix(in srgb,var(--accent-primary) 6%,transparent)}
+.act{display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border:1px solid var(--accent-primary);color:var(--accent-primary);font-size:12px;font-weight:bold;letter-spacing:.7px;background:color-mix(in srgb,var(--accent-primary) 6%,transparent)}
 .act:hover{background:var(--accent-primary);color:var(--surface)}
 .act.alt{border-color:var(--accent-secondary);color:var(--accent-secondary);background:color-mix(in srgb,var(--accent-secondary) 6%,transparent)}
 .act.alt:hover{background:var(--accent-secondary);color:var(--surface)}
+.act.busy,.act[aria-disabled="true"]{opacity:.6;cursor:progress}
+.act.busy:hover,.act[aria-disabled="true"]:hover{background:color-mix(in srgb,var(--accent-primary) 6%,transparent);color:var(--accent-primary)}
+.act.alt.busy:hover,.act.alt[aria-disabled="true"]:hover{background:color-mix(in srgb,var(--accent-secondary) 6%,transparent);color:var(--accent-secondary)}
 
-.sec{font:bold 11px "Cascadia Mono","Consolas",monospace;color:var(--highlight);letter-spacing:1.8px;margin:12px 0 6px;display:flex;align-items:center;justify-content:space-between}
+.sec{font:bold 12px "Cascadia Mono","Consolas",monospace;color:var(--highlight);letter-spacing:1px;margin:12px 0 6px;display:flex;align-items:center;justify-content:space-between}
 .sec span.sub{color:var(--text-muted);font-weight:normal;letter-spacing:.4px}
 
 .bat-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -73,29 +76,29 @@ main{flex:1;overflow-y:auto;padding:10px 12px 16px}
 .bat-fill.low{background:var(--accent-primary)}
 .bat-fill.mid{background:var(--highlight)}
 .bat-pct{font-size:13px;font-weight:bold;color:var(--text)}
-.bat-st{font-size:11px;color:var(--text-muted)}
+.bat-st{font-size:12px;color:var(--text-muted)}
 .bat-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(138,111,192,.2)}
-.pill{height:28px;padding:0 9px;border:1px solid var(--text-muted);color:var(--text-muted);font-size:11px;font-weight:bold;letter-spacing:.6px}
+.pill{height:28px;padding:0 9px;border:1px solid var(--text-muted);color:var(--text-muted);font-size:12px;font-weight:bold;letter-spacing:.6px}
 .pill:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 .pill.on{border-color:var(--success);color:var(--surface);background:var(--success)}
 
-.hint{color:var(--text-muted);margin:4px 0 0;line-height:1.45;font-size:11px}
+.hint{color:var(--text-muted);margin:4px 0 0;line-height:1.45;font-size:12px}
 .hint.ok{color:var(--success)}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
 .row+.row{border-top:1px solid rgba(138,111,192,.16)}
-.row label{color:var(--text);font-size:11px}
+.row label{color:var(--text);font-size:12px}
 select{display:none}
 .nn-sel{position:relative;min-width:128px}
-.nn-sel-btn{width:100%;height:28px;padding:0 8px;background:var(--surface-inset);color:var(--accent-secondary);border:1px solid color-mix(in srgb,var(--accent-secondary) 55%,transparent);font:11px inherit;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.nn-sel-btn{width:100%;height:28px;padding:0 8px;background:var(--surface-inset);color:var(--accent-secondary);border:1px solid color-mix(in srgb,var(--accent-secondary) 55%,transparent);font:12px var(--font-mono);display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
 .nn-sel-btn:hover,.nn-sel.open .nn-sel-btn{border-color:var(--accent-primary);color:var(--accent-primary-soft)}
 .nn-sel-btn .arr{font-size:11px;color:var(--text-muted)}
 .nn-sel.open .nn-sel-btn .arr{color:var(--accent-primary)}
 .nn-sel-pop{position:absolute;right:0;top:calc(100% + 3px);min-width:100%;z-index:40;display:none;background:var(--surface-inset);border:1px solid var(--accent-secondary);border-top:2px solid var(--accent-primary);box-shadow:0 12px 26px rgba(0,0,0,.8);padding:3px 0;max-height:190px;overflow-y:auto}
 .nn-sel.open .nn-sel-pop{display:block}
-.nn-sel-opt{display:block;width:100%;padding:6px 10px;text-align:left;font:11px inherit;color:var(--text);white-space:nowrap}
+.nn-sel-opt{display:block;width:100%;padding:6px 10px;text-align:left;font:12px var(--font-mono);color:var(--text);white-space:nowrap}
 .nn-sel-opt:hover{background:color-mix(in srgb,var(--accent-secondary) 14%,transparent);color:var(--accent-secondary)}
 .nn-sel-opt.on{background:color-mix(in srgb,var(--accent-primary) 15%,transparent);color:var(--accent-primary-soft);font-weight:bold}
-.tog{min-width:58px;height:28px;padding:0 10px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;font-size:11px;letter-spacing:1px}
+.tog{min-width:58px;height:28px;padding:0 10px;border:1px solid var(--text-muted);color:var(--text-muted);font-weight:bold;font-size:12px;letter-spacing:1px}
 .tog:hover{border-color:var(--accent-secondary);color:var(--accent-secondary)}
 .tog.on{border-color:var(--success);color:var(--surface);background:var(--success)}
 
@@ -106,8 +109,8 @@ select{display:none}
 .tab .t{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11.5px}
 .tab.active .t{color:var(--accent-secondary)}
 .tab.off .t{color:var(--text-muted);font-style:italic}
-.tab .m{width:60px;text-align:right;color:var(--accent-secondary);flex:none;margin-left:auto;font-size:11px}
-.tab .c{width:38px;text-align:right;color:var(--text-muted);flex:none;font-size:11px}
+.tab .m{width:60px;text-align:right;color:var(--accent-secondary);flex:none;margin-left:auto;font-size:12px}
+.tab .c{width:38px;text-align:right;color:var(--text-muted);flex:none;font-size:12px}
 .tab.hot .c{color:var(--accent-primary);font-weight:bold}
 .tab .a{width:28px;height:28px;flex:none;color:var(--text-muted)}
 .tab .a:hover{background:var(--accent-primary);color:var(--surface)}
@@ -117,21 +120,21 @@ select{display:none}
 .tab .a.arm{width:auto;padding:0 6px;font-size:11px;font-weight:bold;letter-spacing:.6px;color:var(--surface);background:var(--accent-primary)}
 .tab .mbar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(138,111,192,.14)}
 .tab .mbar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent-secondary),var(--accent-primary))}
-.tag{font-size:11px;font-weight:bold;color:var(--surface);background:var(--accent-primary);padding:1px 4px;letter-spacing:.7px;flex:none}
+.tag{font-size:12px;font-weight:bold;color:var(--surface);background:var(--accent-primary);padding:1px 4px;letter-spacing:.7px;flex:none}
 .tag.ok{background:var(--success)}
 .tag.act{background:var(--accent-secondary)}
 
-.keep{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;margin-bottom:4px;background:var(--surface-raised);border:1px solid rgba(138,111,192,.22);color:var(--text);font-size:11px}
+.keep{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;margin-bottom:4px;background:var(--surface-raised);border:1px solid rgba(138,111,192,.22);color:var(--text);font-size:12px}
 .keep span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .keep button{width:28px;height:28px;flex:none;color:var(--text-muted)}
 .keep button:hover{background:var(--accent-primary);color:var(--surface)}
-.empty{color:var(--text-muted);padding:6px 0;font-size:11px}
+.empty{color:var(--text-muted);padding:6px 0;font-size:12px}
 h2{margin:0}
 </style>
 </head>
 <body>
 <header>
-  <div class="hd-l"><span class="dot" id="hdDot"></span><h1>PERFORMANCE</h1></div>
+  <div class="hd-l"><span class="dot" id="hdDot" role="img"></span><h1>PERFORMANCE</h1></div>
   <button id="x" title="Close the panel (Ctrl+Shift+M)"></button>
 </header>
 <main>
@@ -180,7 +183,7 @@ h2{margin:0}
       <button class="tog" id="batBtn" aria-label="Battery saver" aria-pressed="false">OFF</button>
     </div>
     <div class="bat-bar">
-      <span id="batAutoLbl" style="font-size:11px;color:var(--text)">Auto-enable at &le;25%</span>
+      <span id="batAutoLbl" style="font-size:12px;color:var(--text)">Auto-enable at &le;25%</span>
       <button class="pill" id="batAutoBtn" aria-labelledby="batAutoLbl" aria-pressed="false">AUTO OFF</button>
     </div>
     <div class="hint" id="batHint">Throttles background tabs, sleeps 3m idle tabs, and reduces UI animations.</div>
@@ -221,6 +224,8 @@ h2{margin:0}
 pageLanguage({
   'PERFORMANCE': 'KINERJA',
   'Close the panel (Ctrl+Shift+M)': 'Tutup panel (Ctrl+Shift+M)',
+  'Normal mode': 'Mode normal',
+  'Battery saver on': 'Penghemat baterai nyala',
   'RAM USED': 'RAM TERPAKAI',
   'CAP {0}': 'BATAS {0}',
   'CPU LOAD': 'BEBAN CPU',
@@ -275,6 +280,9 @@ pageLanguage({
   'Above the RAM limit, longest-unused background tabs sleep.': 'Di atas batas RAM, tab latar yang paling lama tidak dipakai akan tidur.',
   '{0} tab is protected from sleeping.': '{0} tab dilindungi dari tidur.',
   '{0} tabs are protected from sleeping.': '{0} tab dilindungi dari tidur.',
+  'Slept {0} tab.': 'Menidurkan {0} tab.',
+  'Slept {0} tabs.': 'Menidurkan {0} tab.',
+  'No background tab to sleep.': 'Tidak ada tab latar untuk ditidurkan.',
   'Slept {0} idle tab this session.': 'Menidurkan {0} tab menganggur sejak sesi ini.',
   'Slept {0} idle tabs this session.': 'Menidurkan {0} tab menganggur sejak sesi ini.',
   'All tabs capped at {0}': 'Semua tab dibatasi {0}',
@@ -321,7 +329,7 @@ const send = (cmd, arg) => fetch('/cmd?m=' + encodeURIComponent(cmd + (arg === u
 const fmt = mb => mb >= 1024 ? (mb / 1024).toFixed(2) + ' GB' : mb + ' MB';
 const HOT = 20;
 const ramHist = [], cpuHist = [];
-let cleaning = 0, last = null, armedTab = 0, armTimer = 0, tabsHover = false, tabsOrder = [];
+let cleaning = 0, last = null, armedTab = 0, armTimer = 0, tabsHover = false, tabsOrder = [], unloadAt = 0, unloadBase = 0, unloadTimer = 0;
 
 const selSync = [], selBoxes = [];
 function setSelOpen(box, open){ box.wrap.classList.toggle('open', open); box.btn.setAttribute('aria-expanded', String(open)); }
@@ -398,11 +406,37 @@ function drawSpark(el, data, color, fixedMax){
 
 $('#x').innerHTML = ICON.x;
 $('#x').onclick = () => send('perf.hide');
+// Both buttons report on the one status line, so only the work that is in flight owns it.
+function endSleepWait(){
+  clearTimeout(unloadTimer); unloadTimer = 0; unloadAt = 0;
+  $('#unloadbg').removeAttribute('aria-disabled'); $('#unloadbg').classList.remove('busy');
+}
+
+// The engine applies the command a moment later, so the tabs asleep are counted from the first update
+// that lands at least 1.2 s after the click; 3 s without an update settles the wait anyway.
+function settleSleep(){
+  const n = last ? Math.max(0, last.tabs.filter(t => t.discarded).length - unloadBase) : 0;
+  endSleepWait();
+  const h = $('#cleanHint'); h.className = n ? 'hint ok' : 'hint';
+  h.textContent = n ? tr(n === 1 ? 'Slept {0} tab.' : 'Slept {0} tabs.', n) : tr('No background tab to sleep.');
+}
+
 $('#clean').onclick = () => {
+  if(cleaning) return;
+  endSleepWait();
   send('perf.clean'); cleaning = Date.now();
+  const b = $('#clean'); b.setAttribute('aria-busy', 'true'); b.setAttribute('aria-disabled', 'true'); b.classList.add('busy');
   $('#cleanHint').className = 'hint'; $('#cleanHint').textContent = tr('Cleaning memory...');
 };
-$('#unloadbg').onclick = () => send('perf.unloadbg');
+$('#unloadbg').onclick = () => {
+  const b = $('#unloadbg');
+  if(b.getAttribute('aria-disabled') === 'true' || cleaning) return;
+  send('perf.unloadbg');
+  unloadBase = last ? last.tabs.filter(t => t.discarded).length : 0;
+  unloadAt = Date.now();
+  b.setAttribute('aria-disabled', 'true'); b.classList.add('busy');
+  clearTimeout(unloadTimer); unloadTimer = setTimeout(settleSleep, 3000);
+};
 $('#ram').onchange = () => send('perf.ram', $('#ram').value);
 $('#bg').onclick = () => send('perf.bg', $('#bg').classList.contains('on') ? '0' : '1');
 $('#batBtn').onclick = () => send('perf.bat', $('#batBtn').classList.contains('on') ? '0' : '1');
@@ -456,7 +490,9 @@ function render(d){
 
   // Battery Saver UI
   const batOn = !!d.bat;
-  $('#hdDot').classList.toggle('eco', batOn);
+  const hdDot = $('#hdDot'), hdLbl = tr(batOn ? 'Battery saver on' : 'Normal mode');
+  hdDot.classList.toggle('eco', batOn);
+  hdDot.setAttribute('title', hdLbl); hdDot.setAttribute('aria-label', hdLbl);
   $('#batCard').classList.toggle('eco-on', batOn);
   $('#batStateTxt').textContent = batOn ? tr(d.batManual ? 'ON (MANUAL)' : 'ON (AUTO)') : tr('OFF');
   $('#batStateTxt').style.color = batOn ? 'var(--success)' : 'var(--text-muted)';
@@ -496,9 +532,11 @@ function render(d){
 
   if(cleaning && Date.now() - cleaning > 2600){
     cleaning = 0;
+    const cb = $('#clean'); cb.removeAttribute('aria-busy'); cb.removeAttribute('aria-disabled'); cb.classList.remove('busy');
     const h = $('#cleanHint'); h.className = 'hint ok';
     h.textContent = tr('Done: trimmed {0} processes, now {1}.', d.trimmed, fmt(d.total));
   }
+  if(unloadAt && Date.now() - unloadAt >= 1200) settleSleep();
 
   const sleeping = d.tabs.filter(t => t.discarded).length;
   $('#sleepCount').textContent = sleeping ? tr('{0} SLEEPING', sleeping) : '';
