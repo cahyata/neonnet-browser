@@ -62,6 +62,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
   - The SIGNAL LOST page and the warning page show the keyboard focus, and the SIGNAL LOST message is announced when the page opens. **GO BACK TO SAFETY** stays the page's first choice.
   - The performance panel's graphs follow the theme colours, and the light theme no longer draws them at about 1.4:1 contrast.
 - The lists (history, bookmarks, downloads) are saved on a thread of their own, so a save no longer holds up the window for about 13 ms when the history is full.
+- The RAM limit prefers to sleep a background tab whose renderer process no tab that stays awake uses, so the sleep frees a whole process instead of part of a shared one; within each kind it still takes the tab used longest ago.
 
 ### Fixes
 - The downloads popover in the toolbar and the Downloads page described a download in different words (COMPLETE and DONE, CANCELLED and CANCELED, FAILED and INTERRUPTED) and the popover was always in English. Both now use the same words, sizes and buttons, and the popover follows the interface language.
