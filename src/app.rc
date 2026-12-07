@@ -28,8 +28,8 @@ IDR_TIP_CSS RCDATA "..\\ui\\tip.css"
 IDR_TIP_JS RCDATA "..\\ui\\tip.js"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,11,2,0
- PRODUCTVERSION 1,11,2,0
+ FILEVERSION 1,12,0,0
+ PRODUCTVERSION 1,12,0,0
  FILEOS 0x40004L
  FILETYPE 0x1L
 BEGIN
@@ -39,12 +39,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "NeonNet"
             VALUE "FileDescription", "NeonNet Browser"
-            VALUE "FileVersion", "1.11.2"
+            VALUE "FileVersion", "1.12.0"
             VALUE "InternalName", "NeonNet"
             VALUE "LegalCopyright", "Copyright (c) 2026 cahyata"
             VALUE "OriginalFilename", "NeonNet.exe"
             VALUE "ProductName", "NeonNet"
-            VALUE "ProductVersion", "1.11.2"
+            VALUE "ProductVersion", "1.12.0"
         END
     END
     BLOCK "VarFileInfo"

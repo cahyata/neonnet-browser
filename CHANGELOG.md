@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-07
+
 ### Security
 - A link dragged from a web page and dropped on the toolbar replaced the toolbar with that website, which could then use the toolbar's commands, such as allowing the camera or the microphone for itself. The toolbar and the performance panel now refuse to leave their own page, and only that page can use their commands.
 - A link containing a certain piece of text, opened from another program while NeonNet was your default browser, did not open and deleted the data of a running incognito session. That text is now only recognised when NeonNet starts itself with it.

@@ -26,7 +26,7 @@
 #define IDR_TIP_CSS    220
 #define IDR_TIP_JS     221
 
-#define APP_VERSION    L"1.11.2"
+#define APP_VERSION    L"1.12.0"
 #define APP_PUBLISHER  L"NeonNet"
 
 // Where NeonNet keeps its data and how it registers itself.
