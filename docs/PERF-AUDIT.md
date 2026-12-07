@@ -22,11 +22,11 @@ What already works well:
 
 | # | Finding | Status |
 |---|---|---|
-| 1 | `perf::Sample()` ran on the window thread from `WM_TIMER` (`OnPerfTimer()`). | Fix written, effect not measured. |
+| 1 | `perf::Sample()` ran on the window thread from `WM_TIMER` (`OnPerfTimer()`). | Fixed in code and merged; the app builds and the tests pass, but the effect in the running app is not measured. |
 | 2 | Every limiter is off by default: `RamLimitMB` 0, `BgLimit`, `BatterySaver` and `BatteryAuto` off (`settings.cpp`). Out of the box no tab is ever put to sleep. | Open. Product decision, not a bug. Turning `BatteryAuto` on by default would only act at 25% charge or less, unplugged. |
 | 3 | `RamSleepPick()` is plain least-recently-used. It ignores how much memory a tab holds and whether its process is shared, so it can put to sleep a small old tab that frees nothing. | Open. Not a bug. |
 | 4 | `TrimWorkingSets()` runs on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Open, low priority. |
-| 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fix written. |
+| 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fixed. |
 | 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. The limit Chromium puts on Code Cache was not checked, so it is not known whether this is normal. | Open, unverified. |
 | 7 | The sentence about the 10 s timer in "Performance panel" says the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Open, wording only. |
 
@@ -54,7 +54,7 @@ The cost does not grow with the number of NeonNet processes. It is the snapshot 
 
 | Idea | Baseline to result | Verdict | Why |
 |---|---|---|---|
-| Sample on a worker thread | 13.5 ms (46-68 ms spikes) on the window thread to 0 | Written, not yet measured | The window thread no longer calls `perf::Sample()`, which the code shows. Keep only if a run of the app confirms the tick is gone and the panel's numbers are unchanged. |
+| Sample on a worker thread | 13.5 ms (46-68 ms spikes) on the window thread to 0 | Merged, not yet measured | The window thread no longer calls `perf::Sample()`, which the code shows. Revert it if a run of the app shows the panel's numbers changed or the tick is still there. |
 | One `NtQuerySystemInformation` instead of the toolhelp snapshot | 13.5 ms to about 6 ms | Parked | Smaller gain than the thread move and a less stable API. Revisit only if the sample must stay on the window thread. |
 
 ## Reproducing the numbers
@@ -71,18 +71,9 @@ These need NeonNet running, after `HKCU\Software\NeonNet` and `%LOCALAPPDATA%\Ne
 - The effect of turning `BatteryAuto` on, on a laptop.
 - For the fix to finding 1: the panel shows the same memory and CPU figures as before, and opening it shows figures at once; closing NeonNet with the panel open and a sample in flight is quick and clean (no hang, no crash report); the RAM limit and the background limiter still act; and the window-thread time per tick is gone from a trace, for example the frame time with the panel open at the 2 s timer.
 
-## Work in flight
+## Review of the thread move (finding 1)
 
-Delete this section once the branches are merged, and set the finding statuses above to Fixed.
-
-| Task | Branch | State |
-|---|---|---|
-| Take the sample off the window thread (finding 1) | `perf/sample-off-ui-thread`, commit `5fcfd6e` | Written and read through. The child that wrote it reports the app build and the tests pass (53317 checks, 0 failed); I did not rebuild it. The app was never started. Not merged. |
-| Fix the timer figures in `ARCHITECTURE.md` (finding 5) | `docs/perf-timings`, commit `0991da6` | Two words changed. Not merged. |
-
-The two branches conflict in `docs/ARCHITECTURE.md`: both edit the same one-line paragraph of "Performance panel". `git merge-tree` shows no other conflict, and `perf/sample-off-ui-thread` merges cleanly into `main` on its own. Merge `docs/perf-timings` first, then resolve the single line by keeping both edits.
-
-Review of the thread move, read from the diff of `src/main.cpp`:
+The worker-thread change was merged on 2026-12-07 (`perf(main): take the process snapshot off the window thread`). After the merge the app built and the tests passed (53317 checks, 0 failed). The app was not started. This is the review of its diff in `src/main.cpp`:
 
 - One sample at a time: `s_perfBusy.exchange(true)` guards the only call to `perf::Sample()`, which is inside the worker. A request that arrives while one runs waits in `s_perfWaiting` and gets a fresh sample afterwards, so the follow-up after the trim still sees post-trim figures.
 - All `g.*` perf fields and the tab fields are written in `ApplyPerfSnapshot()` on the window thread. The worker touches only `perf::Sample()` and `PostMessageW`.
