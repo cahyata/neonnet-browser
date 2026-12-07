@@ -432,7 +432,7 @@ footer{
 
 <header class="topbar">
   <div class="top-row">
-    <div class="brand">&#9632; <b>NEON</b>NET <span class="badge">v1.11.2</span></div>
+    <div class="brand">&#9632; <b>NEON</b>NET <span class="badge">v1.12.0</span></div>
     <div class="addr">
       <span>&gt;&gt;</span>
       <input id="filter" spellcheck="false" placeholder="filter docs, shortcuts, pages, or commands (Ctrl+K)">
@@ -511,7 +511,7 @@ footer{
         </div>
         <div class="mini-card">
           <b>Split View &amp; Reader Mode</b>
-          <span>View 2 tabs side-by-side (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> or right-click tab) with a draggable divider (stays when you switch tabs, stack the panes with the rotate button), or click <code>READ</code> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>) for distraction-free reading.</span>
+          <span>View 2 tabs side-by-side (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> or right-click tab, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Left</kbd>/<kbd>Right</kbd> to switch focus) with a draggable divider (stays when you switch tabs, stack the panes with the rotate button), or click <code>READ</code> (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>) for distraction-free reading.</span>
         </div>
         <div class="mini-card">
           <b>Workspaces, Audio &amp; Scanlines</b>
@@ -569,7 +569,7 @@ footer{
       <table>
         <thead><tr><th>Address</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>neonnet://newtab</code></td><td>Synthwave grid New Tab with live clock, search, Speed Dial, scratchpad, Quick Start Tips, and idle CPU pause</td></tr>
+          <tr><td><code>neonnet://newtab</code></td><td>Synthwave grid New Tab with live clock, time-of-day greeting, interactive neon cat, search, <b>Continue</b> recent links, Speed Dial, scratchpad, and idle CPU pause</td></tr>
           <tr><td><code>neonnet://bookmarks</code></td><td>Organize folders, search, edit titles/URLs, delete, or import/export Netscape HTML bookmarks</td></tr>
           <tr><td><code>neonnet://history</code></td><td>Browse visited pages chronologically (up to 90 days / 20,000 visits), remove single entries, or clear data</td></tr>
           <tr><td><code>neonnet://downloads</code></td><td>Turbo multi-connection download manager (up to 16 parallel streams) with auto-categorized folders (<code>NeonNet Download\Compressed, Programs, Video, Music, Documents, Images, General</code>) and a matching toolbar <code>&darr;</code> popover</td></tr>
@@ -625,8 +625,8 @@ footer{
     <section id="system">
       <h2>07 // AUTO-UPDATE &amp; CRASH LOGS <span class="tag">MAINTENANCE</span></h2>
       <div class="info warn">
-        <div class="info-title">DIAGNOSTIC CRASH LOGS</div>
-        If NeonNet exits unexpectedly, it writes a stack trace, exception code, and timestamp to <code>%LOCALAPPDATA%\NeonNet\crash.log</code> (without needing a debugger or extra runtime DLLs). Attach this file when opening an issue on GitHub.
+        <div class="info-title">DIAGNOSTIC CRASH LOGS &amp; DEBUG LOG</div>
+        If NeonNet exits unexpectedly, it writes a stack trace, exception code, and timestamp to <code>%LOCALAPPDATA%\NeonNet\crash.log</code> and shows a <b>Crash report</b> dialog on the next start (<b>Report problem</b> opens a pre-filled GitHub issue without local paths or visited addresses). Renderer crashes offer <b>RELOAD</b> and <b>REPORT PROBLEM</b>. For engine warnings and errors, turn on <b>Diagnostic log</b> in <b>Settings &rarr; Updates &amp; About</b> (or start with <code>--neonnet-log</code>) to write <code>debug.log</code> (rotated at 1 MB, never in incognito).
       </div>
       <ul>
         <li><strong>Default Browser:</strong> Set NeonNet in <b>Settings &rarr; Default browser</b> to safely open external links and <code>.html</code> files as single tabs in the active window.</li>
