@@ -111,7 +111,8 @@ select{display:none}
 .tab.hot .c{color:var(--accent-primary);font-weight:bold}
 .tab .a{width:28px;height:28px;flex:none;color:var(--text-muted)}
 .tab .a:hover{background:var(--accent-primary);color:var(--surface)}
-.tab .a:disabled{opacity:.18;cursor:default}
+.tab .a[aria-disabled="true"]{opacity:.18;cursor:default}
+.tab .a[aria-disabled="true"]:hover{background:none;color:var(--text-muted)}
 .tab .a.on{color:var(--accent-secondary)}
 .tab .a.arm{width:auto;padding:0 6px;font-size:11px;font-weight:bold;letter-spacing:.6px;color:var(--surface);background:var(--accent-primary)}
 .tab .mbar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(138,111,192,.14)}
@@ -290,14 +291,19 @@ pageLanguage({
   'Tab memory': 'Memori tab',
   'Sleep tab': 'Tidurkan tab',
   'Sleep tab {0}': 'Tidurkan tab {0}',
+  'Active tab cannot sleep': 'Tab aktif tidak bisa ditidurkan',
+  'Already asleep': 'Sudah tidur',
+  'Asleep, no sound': 'Tidur, tanpa suara',
   'Close tab': 'Tutup tab',
   'Close tab {0}': 'Tutup tab {0}',
   'Mute': 'Bisukan',
   'Unmute': 'Aktifkan suara',
   'Mute {0}': 'Bisukan {0}',
+  'Unmute {0}': 'Aktifkan suara {0}',
   'Keep site awake': 'Pertahankan situs tetap aktif',
   'Stop keeping awake': 'Berhenti mempertahankan tetap aktif',
   'Keep {0} awake': 'Pertahankan {0} tetap aktif',
+  'No site to keep awake': 'Tidak ada situs untuk dijaga tetap aktif',
   'No sites. Use the lock icon on a tab.': 'Belum ada situs. Gunakan ikon gembok pada tab.',
   'Remove': 'Hapus',
   'Remove {0}': 'Hapus {0}'
@@ -315,7 +321,7 @@ const send = (cmd, arg) => fetch('/cmd?m=' + encodeURIComponent(cmd + (arg === u
 const fmt = mb => mb >= 1024 ? (mb / 1024).toFixed(2) + ' GB' : mb + ' MB';
 const HOT = 20;
 const ramHist = [], cpuHist = [];
-let cleaning = 0, last = null, armedTab = 0, armTimer = 0;
+let cleaning = 0, last = null, armedTab = 0, armTimer = 0, tabsHover = false, tabsOrder = [];
 
 const selSync = [], selBoxes = [];
 function setSelOpen(box, open){ box.wrap.classList.toggle('open', open); box.btn.setAttribute('aria-expanded', String(open)); }
@@ -500,11 +506,15 @@ function render(d){
   drawKeep(d);
 }
 
-function tabButton(icon, title, label){
+function tabButton(icon, title, label, off){
   const b = document.createElement('button'); b.type = 'button'; b.className = 'a';
   b.innerHTML = icon; b.title = title; b.setAttribute('aria-label', label);
+  if(off) b.setAttribute('aria-disabled', 'true');
   return b;
 }
+
+// a button with aria-disabled still takes a click; it just does nothing
+const tabAction = (b, fn) => { b.onclick = () => { if(b.getAttribute('aria-disabled') !== 'true') fn(); }; };
 
 function tabRow(t, maxTabMem){
   const row = document.createElement('div');
@@ -514,8 +524,10 @@ function tabRow(t, maxTabMem){
   mem.textContent = t.discarded ? tr('SLEEP') : (t.shared ? '~' : '') + t.mem + ' MB';
   const cpu = document.createElement('span'); cpu.className = 'c'; cpu.textContent = t.discarded ? '' : t.cpu.toFixed(0) + '%';
 
-  const un = tabButton(ICON.moon, tr('Sleep tab'), tr('Sleep tab {0}', t.title));
-  un.disabled = t.discarded || t.active; un.onclick = () => send('perf.unload', t.id);
+  const unOff = t.discarded || t.active;
+  const unWhy = t.discarded ? tr('Already asleep') : tr('Active tab cannot sleep');
+  const un = tabButton(ICON.moon, unOff ? unWhy : tr('Sleep tab'), unOff ? unWhy : tr('Sleep tab {0}', t.title), unOff);
+  tabAction(un, () => send('perf.unload', t.id));
 
   const cl = tabButton(ICON.x, tr('Close tab'), tr('Close tab {0}', t.title));
   if(armedTab === t.id){ cl.classList.add('arm'); cl.textContent = tr('CONFIRM?'); }
@@ -524,13 +536,17 @@ function tabRow(t, maxTabMem){
     else armClose(t.id);
   };
 
-  const mu = tabButton(t.muted ? ICON.mute : ICON.spk, t.muted ? tr('Unmute') : tr('Mute'), tr('Mute {0}', t.title));
+  const muOff = !!t.discarded;
+  const muWhy = tr('Asleep, no sound');
+  const mu = tabButton(t.muted ? ICON.mute : ICON.spk, muOff ? muWhy : (t.muted ? tr('Unmute') : tr('Mute')), muOff ? muWhy : (t.muted ? tr('Unmute {0}', t.title) : tr('Mute {0}', t.title)), muOff);
   mu.classList.toggle('on', !!t.muted); mu.setAttribute('aria-pressed', String(!!t.muted));
-  mu.disabled = t.discarded; mu.onclick = () => send('perf.mute', t.id);
+  tabAction(mu, () => send('perf.mute', t.id));
 
-  const ke = tabButton(ICON.lock, t.kept ? tr('Stop keeping awake') : tr('Keep site awake'), tr('Keep {0} awake', t.title));
+  const keOff = !t.site;
+  const keWhy = tr('No site to keep awake');
+  const ke = tabButton(ICON.lock, keOff ? keWhy : (t.kept ? tr('Stop keeping awake') : tr('Keep site awake')), keOff ? keWhy : (t.kept ? tr('Stop keeping awake') : tr('Keep {0} awake', t.title)), keOff);
   ke.classList.toggle('on', !!t.kept); ke.setAttribute('aria-pressed', String(!!t.kept));
-  ke.disabled = !t.site; ke.onclick = () => send('perf.keep', t.id);
+  tabAction(ke, () => send('perf.keep', t.id));
 
   row.append(title);
   const tag = (txt, cls) => { const s = document.createElement('span'); s.className = 'tag ' + (cls || ''); s.textContent = txt; row.append(s); };
@@ -551,19 +567,42 @@ function tabRow(t, maxTabMem){
   return row;
 }
 
+function tabsHeld(){
+  if(tabsHover) return true;
+  const list = $('#tabs'), a = document.activeElement;
+  if(a && a !== list && list.contains(a) && a.matches(':focus-visible')) return true;
+  return !!armedTab && tabsOrder.includes(armedTab);
+}
+
+// Hot first, then the hungriest. While the pointer or the keyboard is in the list (or a close waits
+// for its second click) the order already drawn is kept, new tabs at the end, so a row cannot move
+// from under the cursor just before it is clicked; the numbers in the rows still refresh.
+function orderTabs(tabs, held){
+  const sorted = tabs.slice().sort((a, b) => (b.cpu >= HOT) - (a.cpu >= HOT) || b.mem - a.mem);
+  if(!held || !tabsOrder.length) return sorted;
+  const pos = new Map(tabsOrder.map((id, i) => [id, i]));
+  const kept = sorted.filter(t => pos.has(t.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id));
+  return kept.concat(sorted.filter(t => !pos.has(t.id)));
+}
+
 function drawTabs(d){
-  const list = $('#tabs');
+  const list = $('#tabs'), held = tabsHeld();
   keepFocus(list, () => {
     list.innerHTML = '';
     if(!d.tabs.length){
+      tabsOrder = [];
       const e = document.createElement('div'); e.className = 'empty'; e.textContent = tr('No tabs.'); list.appendChild(e);
       return;
     }
-    const tabs = d.tabs.slice().sort((a, b) => (b.cpu >= HOT) - (a.cpu >= HOT) || b.mem - a.mem);
+    const tabs = orderTabs(d.tabs, held);
+    tabsOrder = tabs.map(t => t.id);
     const maxTabMem = Math.max(50, ...tabs.map(t => t.mem || 0));
     for(const t of tabs) list.appendChild(tabRow(t, maxTabMem));
   });
 }
+
+$('#tabs').addEventListener('pointerenter', () => { tabsHover = true; });
+$('#tabs').addEventListener('pointerleave', () => { tabsHover = false; if(last) drawTabs(last); });
 
 function drawKeep(d){
   const keep = $('#keep');
