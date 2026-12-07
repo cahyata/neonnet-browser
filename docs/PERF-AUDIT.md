@@ -24,8 +24,8 @@ What already works well:
 |---|---|---|
 | 1 | `perf::Sample()` ran on the window thread from `WM_TIMER` (`OnPerfTimer()`). | Fixed in code and merged; the app builds and the tests pass, but the effect in the running app is not measured. |
 | 2 | Every limiter is off by default: `RamLimitMB` 0, `BgLimit`, `BatterySaver` and `BatteryAuto` off (`settings.cpp`). Out of the box no tab is ever put to sleep. | Open. Product decision, not a bug. Turning `BatteryAuto` on by default would only act at 25% charge or less, unplugged. |
-| 3 | `RamSleepPick()` is plain least-recently-used. It ignores how much memory a tab holds and whether its process is shared, so it can put to sleep a small old tab that frees nothing. | Open. Not a bug. |
-| 4 | `TrimWorkingSets()` runs on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Open, low priority. |
+| 3 | `RamSleepPick()` was plain least-recently-used. It ignored whether a tab's renderer process is shared, so it could put to sleep an old tab whose process another awake tab holds, which frees little. | Fixed in code and merged (tests cover the rule); the saving in the running app is not measured. It still ignores how much memory a tab holds, on purpose. |
+| 4 | `TrimWorkingSets()` ran on the window thread: 65 ms for 61 processes. Only the Clean memory button starts it, and the result is not a lasting saving (the page already says so). | Fixed in code and merged; not run in the app. |
 | 5 | `docs/ARCHITECTURE.md` gave 4 s for the panel timer and 1.2 s for the trim delay. The code uses 10 s (`UpdatePerfTimer()`) and 900 ms (`CleanMemory()`). | Fixed. |
 | 6 | The profile folder is 827 MB, of which Code Cache is 449 MB, Cache 132 MB and Service Worker 90 MB. This is disk, not RAM. The limit Chromium puts on Code Cache was not checked, so it is not known whether this is normal. | Open, unverified. |
 | 7 | The sentence about the 10 s timer in "Performance panel" says the app pushes data every 10 s when only a limiter is on, but `PushPerf()` returns early while the panel is closed. | Open, wording only. |
@@ -56,6 +56,9 @@ The cost does not grow with the number of NeonNet processes. It is the snapshot 
 |---|---|---|---|
 | Sample on a worker thread | 13.5 ms (46-68 ms spikes) on the window thread to 0 | Merged, not yet measured | The window thread no longer calls `perf::Sample()`, which the code shows. Revert it if a run of the app shows the panel's numbers changed or the tick is still there. |
 | One `NtQuerySystemInformation` instead of the toolhelp snapshot | 13.5 ms to about 6 ms | Parked | Smaller gain than the thread move and a less stable API. Revisit only if the sample must stay on the window thread. |
+| Trim the working sets on a worker thread | 65 ms for 61 processes on the window thread to 0 | Merged, not yet measured | Same pattern as the sample. Only the Clean memory button uses it. |
+| RAM limit prefers a tab that frees its renderer process | not measured | Merged, not yet measured | Assumes that putting to sleep a tab that shares a process with an awake tab frees little. That was not measured: the tab's own page memory is released either way. Cost: a recently used tab with its own process can now go before an older tab that shares one. Revert it if a run shows the old order saved as much RAM, or if people notice recent tabs sleeping. |
+| Rank the RAM limit's pick by how much memory a tab holds | not tried | Rejected for now | A big tab used a moment ago would go before a small one left alone for days. That is a product decision, not a performance one. |
 
 ## Reproducing the numbers
 
@@ -69,6 +72,8 @@ These need NeonNet running, after `HKCU\Software\NeonNet` and `%LOCALAPPDATA%\Ne
 - Whether a sleeping tab really gives its renderer memory back, in particular when two tabs share a process.
 - Idle CPU and wake-ups per second with the panel closed and every limiter off.
 - The effect of turning `BatteryAuto` on, on a laptop.
+- For finding 3: with two tabs of one site and two of another open, the RAM limit puts to sleep the pair that frees a process before one that does not, and the RAM total falls faster than with the old order.
+- For finding 4: pressing Clean memory with the panel open does not stall the window, and the panel shows the figures from after the trim.
 - For the fix to finding 1: the panel shows the same memory and CPU figures as before, and opening it shows figures at once; closing NeonNet with the panel open and a sample in flight is quick and clean (no hang, no crash report); the RAM limit and the background limiter still act; and the window-thread time per tick is gone from a trace, for example the frame time with the panel open at the 2 s timer.
 
 ## Review of the thread move (finding 1)
