@@ -170,6 +170,7 @@ static const UINT WM_APP_PROXY = WM_APP + 14;       // apply proxy & WebRTC pref
 static const UINT WM_APP_ANIM = WM_APP + 17;      // a screen refresh passed while the dock or the panel slides open
 static const UINT WM_APP_FASTDL = WM_APP + 16;      // fast multi-connection download progress, completion or save prompt
 static const UINT WM_APP_CRASHREPORT = WM_APP + 18; // check crash.pending after startup and offer to report
+static const UINT WM_APP_PERF = WM_APP + 19;        // lParam = new std::function<void()>: a performance sample is ready (from its thread)
 
 static const UINT_PTR TIMER_CLOCK = 1, TIMER_ZOOM = 2, TIMER_UPDATE = 3, TIMER_NOTICE = 4, TIMER_SAVE = 5,
                       TIMER_ALERT = 6, TIMER_TEMP = 7, TIMER_PERF = 8, TIMER_TRIM = 9, TIMER_AUDIO = 10,
@@ -4821,8 +4822,10 @@ static void UpdatePerfTimer() {
     }
 }
 
-static void SamplePerf() {
-    g.perfSnap = perf::Sample();
+// Applies one sample: the figures the panel and the two limiters use are written on this thread
+// only, never by the thread that took them.
+static void ApplyPerfSnapshot(perf::Snapshot&& snap) {
+    g.perfSnap = std::move(snap);
     g.perfTotal = g.perfSnap.totalBytes;
     g.perfCpu = g.perfSnap.totalCpu;
     auto self = g.perfSnap.byPid.find(GetCurrentProcessId());
@@ -4832,6 +4835,43 @@ static void SamplePerf() {
         t->memBytes = p != g.perfSnap.byPid.end() ? p->second.bytes : 0;
         t->cpu = p != g.perfSnap.byPid.end() ? p->second.cpu : 0;
     }
+}
+
+// A sample reads the whole process list, about 13 ms on a quiet machine and 46-68 ms at times, so
+// it runs on a thread of its own and the window applies the result when it arrives. Only one
+// runs at a time: perf::Sample() keeps the previous CPU times in its module, and two at once would
+// measure each other's interval. A request made while one runs waits for it and then takes its
+// own, so the caller's follow-up sees figures from after whatever it was following.
+static std::atomic<bool> s_perfBusy{ false };
+static std::thread s_perfThread;                          // the sample in flight, joined before the next
+static std::vector<std::function<void()>> s_perfWaiting;  // follow-ups of the requests that waited, this thread
+
+static void RequestPerfSample(std::function<void()> then = {});
+
+static void OnPerfSampled(perf::Snapshot snap, std::function<void()> then) {
+    if (g.closing) return;
+    ApplyPerfSnapshot(std::move(snap));
+    s_perfBusy = false;
+    if (then) then();
+    if (!s_perfWaiting.empty()) {
+        std::vector<std::function<void()>> waiting = std::move(s_perfWaiting);
+        s_perfWaiting.clear();
+        RequestPerfSample([waiting = std::move(waiting)] { for (const auto& f : waiting) if (f) f(); });
+    }
+}
+
+static void RequestPerfSample(std::function<void()> then) {
+    if (g.closing || !g.hwnd) return;
+    if (s_perfBusy.exchange(true)) { s_perfWaiting.push_back(std::move(then)); return; }
+    if (s_perfThread.joinable()) s_perfThread.join();   // it has posted its result already
+    const HWND hwnd = g.hwnd;
+    s_perfThread = std::thread([hwnd, then = std::move(then)]() mutable {
+        perf::Snapshot snap = perf::Sample();
+        auto* job = new std::function<void()>([snap = std::move(snap), then = std::move(then)]() mutable {
+            OnPerfSampled(std::move(snap), std::move(then));
+        });
+        if (!PostMessageW(hwnd, WM_APP_PERF, 0, (LPARAM)job)) delete job;   // the window is gone
+    });
 }
 
 static void PushPerf() {
@@ -5023,10 +5063,8 @@ static void OnAudioTimer() {
 static void OnPerfTimer() {
     if (g.closing) return;
     if (Tab* a = Active()) a->lastActive = GetTickCount64();
-    SamplePerf();
-    ApplyBackgroundLimit();
-    ApplyRamLimit();
-    PushPerf();
+    // The rest waits for the sample: the limiters and the panel want the figures from just now.
+    RequestPerfSample([] { ApplyBackgroundLimit(); ApplyRamLimit(); PushPerf(); });
 }
 
 // First every page collects its garbage (the DevTools command), then, a moment later, the
@@ -5106,7 +5144,7 @@ static void SetPanelOpen(bool open) {
             CefBrowserHost::CreateBrowserSync(ChildInfo(PanelRect()), g_client.get(), PANEL_UI, BrowserSettings(), nullptr, nullptr);
             g.creatingPanel = false;
         }
-        SamplePerf();
+        RequestPerfSample([] { PushPerf(); });
     } else if (g.panel) {
         g.panelReady = false;
         // closed for good, so the panel itself holds no memory while it is hidden
@@ -5305,8 +5343,7 @@ static void OnPerfCommand(const std::wstring& cmd, const std::wstring& arg) {
     else if (cmd == L"perf.net") settings::Set(Setting::NetLimitKB, arg);
     else if (cmd == L"perf.netall") settings::Set(Setting::NetLimitAll, arg);
     else if (cmd == L"perf.hide") SetPanelOpen(false);
-    SamplePerf();
-    PushPerf();
+    RequestPerfSample([] { PushPerf(); });
 }
 
 static void ToggleReaderMode() {
@@ -7157,6 +7194,10 @@ static void BeginClose() {
     SaveSession();   // before the browsers start closing and take the tabs with them
     g_dlJobs.SweepTemp();
     g.closing = true;
+    // A performance sample reads the process list on a thread of its own. Let it finish before the
+    // window goes: the worker never touches the window itself, but a std::thread must not be left
+    // joinable, and a result still in the queue is dropped by its handler once g.closing is set.
+    if (s_perfThread.joinable()) s_perfThread.join();
     for (Tab* t : AllTabs()) if (t->browser) t->browser->GetHost()->CloseDevTools();
     std::vector<CefRefPtr<CefBrowser>> all = g_all;
     for (auto& b : all) b->GetHost()->CloseBrowser(true);
@@ -7302,7 +7343,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp == TIMER_TEMP) g_dlJobs.SweepTemp();
         else if (wp == TIMER_PERF) OnPerfTimer();
         else if (wp == TIMER_AUDIO) OnAudioTimer();
-        else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); SamplePerf(); PushPerf(); InvalidateStatus(); }
+        else if (wp == TIMER_TRIM) { KillTimer(hwnd, TIMER_TRIM); g.lastTrimCount = perf::TrimWorkingSets(); RequestPerfSample([] { PushPerf(); InvalidateStatus(); }); }
         else if (wp == TIMER_NET) OnNetTimer();
         else if (wp == TIMER_EXTCTL) { KillTimer(hwnd, TIMER_EXTCTL); g.extSwitch.Flush(g_extHost); }
         else if (wp == TIMER_UPDATE) MaybeAutoCheck();
@@ -7318,6 +7359,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_ANIM: if (!g.closing) AnimTick(); return 0;
     case WM_APP_UPDATE: { std::unique_ptr<updwin::Msg> m((updwin::Msg*)lp); if (!g.closing) OnUpdateMsg(*m); return 0; }
     case WM_APP_API: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); (*job)(); return 0; }
+    case WM_APP_PERF: { std::unique_ptr<std::function<void()>> job((std::function<void()>*)lp); if (!g.closing) (*job)(); return 0; }
     case WM_APP_DOWNLOAD: DoDownloadAction((int)wp, (long long)lp); return 0;
     case WM_APP_FASTDL: OnFastDlMsg(wp, lp); return 0;
     case WM_APP_CRASHREPORT: CheckPendingCrash(); return 0;
@@ -7619,6 +7661,10 @@ static int RunMain(HINSTANCE hinst, int nShow, void* sandbox_info) {
     if (ownsProfile && !g.incognito) PostMessageW(g.hwnd, WM_APP_CRASHREPORT, 0, 0);
 
     CefRunMessageLoop();
+    // A window torn down without BeginClose (a Windows session ending, say) can still have a sample
+    // in flight: the worker posts to a window that is gone and its PostMessage fails, so joining
+    // here is all that is needed.
+    if (s_perfThread.joinable()) s_perfThread.join();
     g_client = nullptr;
     g.reqCtx = nullptr;
     store::SaveIfDirty();

@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/), and versions
 - The site information popup (the lock), the bookmark folder menu, the workspace popover and the command palette work from the keyboard and with a screen reader too: they take focus, name their buttons and choices, announce the chosen row, and give focus back when they close. Arrow keys move through the bookmark menu, Right opens a folder and Left goes up.
 - The zoom popup announces the new value, the downloads popover keeps the keyboard focus when its list refreshes, and the Zoom button stays on screen while it has the focus.
 - Extensions that are turned off are drawn without the extra fading, which had left their names at about 1.7:1 contrast; they are now about 3.2:1, as the disabled colour is meant to be.
+- The performance panel no longer makes the window wait while it measures memory and CPU: each reading runs in the background (about 13 ms, and up to 68 ms at times) and the panel is updated when it arrives.
 - The buttons in these popups are 32 px tall (the Shield switch 44 × 28), up from 24 px, and their text follows the interface language.
 - The command palette opens with **Ctrl+K** now, not Ctrl+Shift+P. A shortcut you set yourself under **Settings > Keybindings** stays as it is.
 - The Social Dock's header follows the browser's theme and accent colour (light mode and high contrast included) and draws the WhatsApp, Instagram and Discord logos in their own colours, not as one-colour sketches.
